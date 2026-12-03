@@ -583,7 +583,7 @@ def collect_for_airing(conn) -> dict:
     days or later — gets `refresh_show_schedules`: its candidates rebuilt from the stored data, the
     automatic rule applied, and a season's chosen schedule re-applied so it keeps following its
     source."""
-    cutoff = util.utc_iso_offset(-45)
+    cutoff = util.utc_iso_offset(-HISTORY_DAYS)
     total = {"shows": 0, "candidates": 0, "dates_updated": 0}
     for row in conn.execute(
         "SELECT sh.id FROM show sh WHERE sh.tracked = 1 AND sh.media_shape = 'episodic'"
