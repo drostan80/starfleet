@@ -265,6 +265,11 @@ const LAYOUT_KEY = 'starfleet_calendar_layout';
 /** Set of status values currently visible. Persisted in localStorage. */
 let activeStatuses = loadStatusFilter();
 
+/** Whether season-0 specials are shown regardless of status (otherwise only those whose own
+ *  season level is marked WATCHING). Persisted in localStorage. */
+const SHOW_SPECIALS_KEY = 'starfleet_show_specials';
+let _showSpecials = (() => { try { return localStorage.getItem(SHOW_SPECIALS_KEY) === '1'; } catch { return false; } })();
+
 /** Whether watched episodes are visible. Persisted in localStorage. */
 let _showWatched = loadShowWatched();
 
@@ -294,7 +299,7 @@ function toggleStatus(status) {
   saveStatusFilter();
 
   // Update pill appearance
-  document.querySelectorAll('.sf-pill').forEach(pill => {
+  document.querySelectorAll('.sf-pill[data-status]').forEach(pill => {
     pill.classList.toggle('active', activeStatuses.has(pill.dataset.status));
   });
 
@@ -906,6 +911,9 @@ function groupByDay(episodes, range) {
     const epStatus = ep.seasonEntity?.status || ep.show.status;
     if (!activeStatuses.has(epStatus)) continue;  // status filter
     if (!_showWatched && ep.state === 'WATCHED') continue;
+    // season 0 (specials/OVAs/bonus): hidden unless the toggle is on or the special's OWN level
+    // is explicitly WATCHING (the inherited show status does not count)
+    if (ep.season === 0 && !_showSpecials && ep.seasonEntity?.status !== 'WATCHING') continue;
 
     // a date-only episode sits on its own local day, whatever zone the viewer is in
     const localDate = isDateOnly(ep) ? new Date(`${ep.airLocalDate}T00:00:00`)
@@ -1517,11 +1525,23 @@ export async function init() {
   });
 
   // Status filter pills — sync initial state from localStorage, wire clicks
-  document.querySelectorAll('.sf-pill').forEach(pill => {
+  document.querySelectorAll('.sf-pill[data-status]').forEach(pill => {
     const status = pill.dataset.status;
     pill.classList.toggle('active', activeStatuses.has(status));
     pill.addEventListener('click', () => toggleStatus(status));
   });
+
+  // Specials toggle
+  const spPill = document.getElementById('sf-specials');
+  if (spPill) {
+    spPill.classList.toggle('active', _showSpecials);
+    spPill.addEventListener('click', () => {
+      _showSpecials = !_showSpecials;
+      try { localStorage.setItem(SHOW_SPECIALS_KEY, _showSpecials ? '1' : '0'); } catch {}
+      spPill.classList.toggle('active', _showSpecials);
+      renderEpisodes(lastFetchedEpisodes, getConfig());
+    });
+  }
 
   // Watched toggle
   const wtMount = document.getElementById('watched-toggle-mount');

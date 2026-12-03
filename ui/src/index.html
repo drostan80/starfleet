@@ -53,6 +53,7 @@
     <button class="sf-pill sf-ico-pill active" data-status="PLANNED" title="Planned"><span class="sf-ico si-planning">◷</span></button>
     <button class="sf-pill sf-ico-pill active" data-status="PAUSED" title="Paused"><span class="sf-ico si-paused">⏸</span></button>
     <button class="sf-pill sf-ico-pill" data-status="DROPPED" title="Dropped"><span class="sf-ico si-dropped">✕</span></button>
+    <button class="sf-pill sf-ico-pill" id="sf-specials" title="Specials (season 0) — hidden unless that special is marked Watching"><span class="sf-ico">S0</span></button>
   </div>
   <span id="watched-toggle-mount"></span>
     <a href="downloads.html" class="nav-icon-btn" title="Downloads">DL</a>
@@ -67,7 +68,7 @@
 <div class="calendar" id="calendar"></div>
 
 <script type="module">
-  import { init } from './js/calendar.js?v=74';
+  import { init } from './js/calendar.js?v=75';
   import { initSearch } from './js/search.js?v=13';
   await init();
   initSearch();
