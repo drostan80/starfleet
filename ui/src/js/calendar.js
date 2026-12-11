@@ -253,7 +253,7 @@ async function _doTmdbBackdropFetch(show, apiKey) {
 /* ── View state ───────────────────────────────────────────── */
 
 let state = {
-  mode: '3d',       // 'today' | '1d' | '3d' | 'week' | 'month'
+  mode: 'month',    // 'today' | '1d' | '3d' | 'week' | 'month'
   layout: 'rows',   // 'rows' | 'planner'
   anchor: new Date(), // local-time reference day (time portion ignored)
 };
@@ -1518,6 +1518,9 @@ export async function init() {
       render();
     });
   }
+
+  // The default month view opens scrolled to today, like picking it from the bar
+  if (state.mode === 'month') _centerMonthOnToday = true;
 
   // Set initial active mode button
   document.querySelectorAll('.view-mode[data-mode]').forEach(btn => {

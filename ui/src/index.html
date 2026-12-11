@@ -30,9 +30,9 @@
     <div class="view-modes">
       <button class="view-mode" data-mode="today">Today</button>
       <button class="view-mode" data-mode="1d">1D</button>
-      <button class="view-mode active" data-mode="3d">3D</button>
+      <button class="view-mode" data-mode="3d">3D</button>
       <button class="view-mode" data-mode="week">Week</button>
-      <button class="view-mode" data-mode="month">Month</button>
+      <button class="view-mode active" data-mode="month">Month</button>
     </div>
     <button class="view-mode layout-toggle" id="planner-btn" title="Planner view">▥</button>
     <div class="ctrl-sep"></div>
@@ -68,7 +68,7 @@
 <div class="calendar" id="calendar"></div>
 
 <script type="module">
-  import { init } from './js/calendar.js?v=75';
+  import { init } from './js/calendar.js?v=76';
   import { initSearch } from './js/search.js?v=13';
   await init();
   initSearch();
