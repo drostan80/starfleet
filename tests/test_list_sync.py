@@ -62,6 +62,19 @@ def test_a_cours_progress_counts_only_its_own_episodes(conn):
     assert list_sync.level_progress(conn, _season(conn, "z-list02")) == 1  # not 3
 
 
+def test_a_fractional_special_inside_the_span_is_not_counted(conn):
+    # A skipped mini at abs 3.5 sits inside part 2's span (3-4): it must not shift the position
+    # of episode 3 (live: progress 15 written to an 11-episode entry).
+    conn.execute("UPDATE season_span SET abs_to = 5 WHERE season_id = 'z-list02'")
+    conn.execute(
+        "INSERT INTO episode (id, show_id, season, episode, kind, absolute_number, state,"
+        " air_date_utc, created_at, updated_at) VALUES ('e-list99', 's-list01', 0, 9, 'special',"
+        " 3.5, 'unwatched', '2020-01-01T00:00:00Z', ?, ?)", (NOW, NOW))
+    z2 = _season(conn, "z-list02")
+    assert len(list_sync.level_episodes_ordered(conn, z2)) == 2
+    assert list_sync.level_progress(conn, z2) == 1
+
+
 def test_progress_is_pushed_per_level(conn, monkeypatch):
     sent = []
     monkeypatch.setattr(anilist_client, "save_media_list_entry",

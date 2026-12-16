@@ -100,17 +100,28 @@ def is_group_representative(conn, season) -> bool:
 def level_episodes_ordered(conn, season) -> list:
     from lcars import status_rules
 
+    number = {r[0]: r[1] for r in conn.execute(
+        "SELECT id, absolute_number FROM episode WHERE show_id = ?", (season["show_id"],))}
+
+    def own(level) -> list:
+        # A fractional absolute number (17.5, a mini/special slotted between two episodes) is not
+        # an episode of the list entry: counting it shifted every later position — progress 15
+        # for a part of 11. Only a special's own level counts its specials.
+        eps = status_rules.level_episodes(conn, level)
+        if level["kind"] == "special":
+            return eps
+        return [e for e in eps
+                if number.get(e["id"]) is None or float(number[e["id"]]).is_integer()]
+
     group = group_levels(conn, season)
     if len(group) > 1:  # one entry, several seasons: its episodes are all of theirs
         seen: dict = {}
         for level in group:
-            for e in status_rules.level_episodes(conn, level):
+            for e in own(level):
                 seen.setdefault(e["id"], e)
         eps = list(seen.values())
     else:
-        eps = status_rules.level_episodes(conn, season)
-    number = {r[0]: r[1] for r in conn.execute(
-        "SELECT id, absolute_number FROM episode WHERE show_id = ?", (season["show_id"],))}
+        eps = own(season)
     return sorted(eps, key=lambda e: (number.get(e["id"]) is None, number.get(e["id"]) or 0,
                                       e["season"], e["episode"]))
 
