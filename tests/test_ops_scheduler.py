@@ -687,6 +687,12 @@ async def test_run_forever_wires_up_all_five_loops(monkeypatch):
 
     monkeypatch.setattr("ops.scheduler._loop", fake_loop)
     monkeypatch.setattr("ops.scheduler._availability_loop", fake_availability_loop)
+    art_calls = []
+
+    async def fake_art_loop(client, interval_seconds):
+        art_calls.append(interval_seconds)
+
+    monkeypatch.setattr("ops.scheduler._art_loop", fake_art_loop)
     client = _FakeClient()
     await run_forever(
         client,
@@ -710,6 +716,7 @@ async def test_run_forever_wires_up_all_five_loops(monkeypatch):
         ("run_memory_alpha_once", 1200, "memory_alpha"),
     }
     assert availability_calls == [client]
+    assert art_calls == [3600]
 
 
 async def test_run_forever_defaults_anilist_activity_interval_to_240s(monkeypatch):
@@ -723,6 +730,11 @@ async def test_run_forever_defaults_anilist_activity_interval_to_240s(monkeypatc
 
     monkeypatch.setattr("ops.scheduler._loop", fake_loop)
     monkeypatch.setattr("ops.scheduler._availability_loop", fake_availability_loop)
+
+    async def fake_art_loop(client, interval_seconds):
+        pass
+
+    monkeypatch.setattr("ops.scheduler._art_loop", fake_art_loop)
     client = _FakeClient()
     await run_forever(client, interval_seconds=3600, monthly_interval_seconds=2592000)
     assert ("run_list_hub_once", 240, "list_hub") in calls
