@@ -154,6 +154,7 @@ class TestAutoSelectBestWritesBack:
                          "https://cdn/auto-banner.jpg", source_score=100)
         art.upsert_asset(conn, "s-test01", None, "poster", "anilist",
                          "https://cdn/auto-poster.jpg")
+        conn.execute("UPDATE show SET banner_url = NULL, poster_url = NULL")
         conn.commit()
 
         art.auto_select_best(conn, "s-test01")
@@ -163,6 +164,17 @@ class TestAutoSelectBestWritesBack:
         ).fetchone()
         assert row["banner_url"] == "https://cdn/auto-banner.jpg"
         assert row["poster_url"] == "https://cdn/auto-poster.jpg"
+
+    def test_auto_select_leaves_a_filled_column_alone(self, conn):
+        art.upsert_asset(conn, "s-test01", None, "banner", "tvdb", "https://cdn/b.jpg")
+        art.upsert_asset(conn, "s-test01", None, "poster", "anilist", "https://cdn/p.jpg")
+        conn.commit()
+
+        art.auto_select_best(conn, "s-test01")
+
+        row = conn.execute("SELECT banner_url, poster_url FROM show WHERE id = 's-test01'"
+                           ).fetchone()
+        assert (row["banner_url"], row["poster_url"]) == ("old-banner.jpg", "old-poster.jpg")
 
 
 class TestDeleteAsset:
@@ -295,6 +307,7 @@ class TestEpisodeKindArtIsolatedFromRegular:
                          "https://cdn/special.jpg", episode_kind="special", source_score=999)
         art.upsert_asset(conn, "s-test01", None, "poster", "anilist",
                          "https://cdn/regular.jpg")
+        conn.execute("UPDATE show SET poster_url = NULL")
         conn.commit()
 
         art.auto_select_best(conn, "s-test01")
@@ -384,6 +397,7 @@ class TestShowColumnsFollowTheSelection:
     def test_auto_select_fills_the_banner_slot_once(self, conn):
         self._banner(conn, "banner", "tvdb", "https://cdn/a.jpg")
         self._banner(conn, "background", "tvdb", "https://cdn/b.jpg")
+        conn.execute("UPDATE show SET banner_url = NULL")
         art.auto_select_best(conn, "s-test01")
         n = conn.execute("SELECT COUNT(*) FROM art_asset WHERE selected = 1").fetchone()[0]
         assert n == 1

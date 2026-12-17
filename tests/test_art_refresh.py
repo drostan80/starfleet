@@ -14,7 +14,9 @@ def conn(tmp_path):
     from alembic.config import Config
 
     path = tmp_path / "t.db"
-    cfg = Config("alembic.ini")
+    # no ini file: env.py would fileConfig() it and disable other loggers for later tests
+    cfg = Config()
+    cfg.set_main_option("script_location", "migrations")
     cfg.set_main_option("sqlalchemy.url", f"sqlite:///{path}")
     command.upgrade(cfg, "head")
     c = db.connect(path)
