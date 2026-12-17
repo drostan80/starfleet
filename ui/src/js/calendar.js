@@ -10,7 +10,7 @@
  */
 
 import { getConfig, requireConfig, bootstrapConfig, rewriteHost, applyAppName } from './config.js?v=7';
-import { fetchEpisodesInRange, addWatchEvent, deleteWatchEvent, setStatus, getShowArtAssets } from './api.js?v=36';
+import { fetchEpisodesInRange, addWatchEvent, deleteWatchEvent, setStatus, getShowArtAssets } from './api.js?v=37';
 import { openArtPicker } from './art-picker.js?v=14';
 import {
   buildStatusBtn, refreshStatusBtn,
@@ -22,7 +22,7 @@ import { startDownload, isOnDevice, playOffline } from './downloads.js?v=5';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   registerHelpers, buildCardV2, buildBannerRow, buildBannerGroup, buildMonthTile, patchBannerRows,
-} from './cards-v2.js?v=12';
+} from './cards-v2.js?v=13';
 
 /* ── Constants ────────────────────────────────────────────── */
 

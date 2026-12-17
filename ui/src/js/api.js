@@ -90,7 +90,7 @@ const EPISODES_IN_RANGE_QUERY = `
         availableViaSonarr availableViaRadarr availableLocally
         filePathSonarr filePathRadarr jellyfinUrl
         state
-        seasonEntity { id malId status posterUrl }
+        seasonEntity { id malId status posterUrl bannerUrl }
         watchEvents(first: 1) { edges { node { id } } }
         show {
           id displayTitle status score mediaShape trackingSpace tracked
@@ -536,7 +536,7 @@ export async function fetchBacklog(first = 100) {
           availableViaSonarr availableViaRadarr availableLocally
           filePathSonarr filePathRadarr jellyfinUrl
           state
-          seasonEntity { id malId status posterUrl }
+          seasonEntity { id malId status posterUrl bannerUrl }
           watchEvents(first: 1) { edges { node { id } } }
           show {
             id displayTitle status score mediaShape trackingSpace tracked

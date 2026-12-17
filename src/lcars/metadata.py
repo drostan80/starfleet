@@ -61,6 +61,7 @@ from lcars import (
     anilist_client,
     art,
     db,
+    fanart_client,
     freeze,
     fribb,
     ids,
@@ -1777,7 +1778,9 @@ def update_art_negative_cache(conn, show_id: str) -> None:
     )
 
 
-def fetch_show_art_for_seasons(conn, show_id: str, season_ids: list[str]) -> int:
+def fetch_show_art_for_seasons(
+    conn, show_id: str, season_ids: list[str], *, banners_only: bool = False,
+) -> int:
     """Per-season AniList art only, scoped to ``season_ids`` — the
     staged auto-fetch's stage 1 (current/highest season) and stage 3
     (other seasons still missing art), split out of the full cascade so
@@ -1819,13 +1822,13 @@ def fetch_show_art_for_seasons(conn, show_id: str, season_ids: list[str]) -> int
         )
         count += 2  # approximate
 
-    art.auto_select_best(conn, show_id)
+    art.auto_select_best(conn, show_id, banners_only=banners_only)
     update_art_negative_cache(conn, show_id)
     conn.commit()
     return count
 
 
-def fetch_show_art_show_level(conn, show_id: str) -> int:
+def fetch_show_art_show_level(conn, show_id: str, *, banners_only: bool = False) -> int:
     """The non-per-season half of the art cascade — show-level AniList
     fallback (only when no season carries an anilist_id at all), TVDB,
     TVmaze, TMDB, MAL. None of these are the throttled-per-season cost
@@ -1951,8 +1954,23 @@ def fetch_show_art_show_level(conn, show_id: str) -> int:
                 art.store_mal_art(conn, show_id, None, mal_data)
                 count += 1
 
+    # -- fanart.tv (banner + background, show and season) ------------------------
+    if cfg.fanart_api_key:
+        movie = show["media_shape"] == "movie"
+        if movie:
+            fanart_id = _external_id(conn, show_id, "tmdb") or _external_id(conn, show_id, "imdb")
+        else:
+            fanart_id = _external_id(conn, show_id, "tvdb")
+        if fanart_id and fanart_id != "-1":
+            try:
+                found = fanart_client.fetch(cfg.fanart_api_key, fanart_id, movie=movie)
+            except fanart_client.FanartError as e:
+                log.warning("fanart.tv for %s: %s", show_id, e)
+                found = []
+            count += art.store_fanart_art(conn, show_id, found)
+
     # Auto-select best candidates for slots that don't have one yet
-    art.auto_select_best(conn, show_id)
+    art.auto_select_best(conn, show_id, banners_only=banners_only)
     update_art_negative_cache(conn, show_id)
     conn.commit()
     return count
@@ -1976,6 +1994,73 @@ def fetch_show_art(conn, show_id: str) -> int:
     ).fetchall()
     count = fetch_show_art_for_seasons(conn, show_id, [sn["id"] for sn in seasons])
     count += fetch_show_art_show_level(conn, show_id)
+    return count
+
+
+# An open show's art is looked at again this often (new seasons get art as they near).
+ART_REFRESH_DAYS = 3
+
+
+def _art_show_is_open(conn, show) -> bool:
+    """Can this show still gain art: airing or planned seasons, a source that says it runs,
+    an announced season with no episodes yet, or a film not yet watched."""
+    if show["status"] in ("dropped", "skipped"):
+        return False
+    if show["media_shape"] == "movie":
+        return show["status"] in ("watching", "planned")
+    if (show["series_status"] or "").lower() in ("continuing", "upcoming"):
+        return True
+    if air_sources.has_airing_season(conn, show["id"]):
+        return True
+    return conn.execute(
+        "SELECT 1 FROM season s WHERE s.show_id = ? AND s.status IN ('watching', 'planned')"
+        " AND NOT EXISTS (SELECT 1 FROM episode e WHERE e.season_id = s.id) LIMIT 1",
+        (show["id"],),
+    ).fetchone() is not None
+
+
+def due_for_art_refresh(conn, limit: int) -> list[dict]:
+    """The shows the art refresh owes a visit: open shows not looked at for
+    ``ART_REFRESH_DAYS`` (first, so a coming season is not queued behind the backfill), then
+    every show with no banner that was never visited (the backfill, whatever its status)."""
+    if freeze.frozen():
+        return []
+    cutoff = util.utc_iso_offset(-ART_REFRESH_DAYS)
+    open_due, backfill = [], []
+    for row in conn.execute(
+        "SELECT * FROM show WHERE tracked = 1 AND status != 'skipped'"
+        " AND (art_checked_at IS NULL OR art_checked_at < ?)"
+        " ORDER BY art_checked_at IS NOT NULL, art_checked_at, created_at DESC",
+        (cutoff,),
+    ).fetchall():
+        if _art_show_is_open(conn, row):
+            open_due.append(dict(row))
+        elif row["art_checked_at"] is None and not row["banner_url"]:
+            backfill.append(dict(row))
+    return (open_due + backfill)[:limit]
+
+
+def refresh_show_art(conn, show_id: str) -> int:
+    """One show's scheduled art fetch. A closed show (the backfill) only gets a banner
+    selected; an open one also gets art selected for seasons that have none."""
+    if freeze.frozen():
+        return 0
+    show = conn.execute("SELECT * FROM show WHERE id = ?", (show_id,)).fetchone()
+    is_open = _art_show_is_open(conn, show)
+    seasons = [r["id"] for r in conn.execute(
+        "SELECT id FROM season s WHERE show_id = ? AND anilist_id IS NOT NULL"
+        " AND (status IN ('watching', 'planned') OR NOT EXISTS"
+        "  (SELECT 1 FROM art_asset a WHERE a.season_id = s.id AND a.source = 'anilist'))",
+        (show_id,))] if is_open else []
+    count = 0
+    try:
+        count += fetch_show_art_for_seasons(conn, show_id, seasons)
+        count += fetch_show_art_show_level(conn, show_id, banners_only=not is_open)
+    finally:
+        # stamped whatever happened: a show that always fails must not block the queue
+        conn.execute("UPDATE show SET art_checked_at = ? WHERE id = ?",
+                     (util.now_utc_iso(), show_id))
+        conn.commit()
     return count
 
 

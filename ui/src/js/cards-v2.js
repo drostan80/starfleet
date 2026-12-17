@@ -308,7 +308,17 @@ export function patchBannerRows(showId, url) {
     .forEach((box) => setBannerImage(box, url, null, null));
 }
 
-/** The banner-art picker (top left of a banner): sets the banner of the show everywhere it shows. */
+/** A banner shows the season's own art when it has some, else the show's. */
+function bannerFor(ep) {
+  return ep.seasonEntity?.bannerUrl || ep.show.bannerUrl || H.backdropCache.get(ep.show.id) || null;
+}
+
+/** Banners with the same key show the same picture (a pick updates them all). */
+function bannerKey(ep) {
+  return ep.seasonEntity?.id ? `season:${ep.seasonEntity.id}` : `show:${ep.show.id}`;
+}
+
+/** The banner-art picker (top left of a banner): picks for the episode's season (else the show). */
 function buildBannerPicker(ep, cfg) {
   const pick = el('button', 'bn-art');
   pick.title = 'Choose banner art';
@@ -317,11 +327,19 @@ function buildBannerPicker(ep, cfg) {
     pick.disabled = true;
     try {
       const result = await H.getShowArtAssets(ep.show.id);
-      H.openArtPicker({ id: ep.show.id, artAssets: result.artAssets || [] }, null, 'banner', null, (url) => {
-        ep.show.bannerUrl = url;
-        H.backdropCache.set(ep.show.id, url);
-        document.querySelectorAll(`.bn-banner[data-show-id="${ep.show.id}"]`)
-          .forEach((b) => setBannerImage(b, url, cfg, ep.show));
+      const seasonId = ep.seasonEntity?.id || null;
+      const key = bannerKey(ep);
+      H.openArtPicker({ id: ep.show.id, artAssets: result.artAssets || [] }, seasonId, 'banner', null, (url) => {
+        if (seasonId) ep.seasonEntity.bannerUrl = url;
+        else {
+          ep.show.bannerUrl = url;
+          H.backdropCache.set(ep.show.id, url);
+        }
+        const shown = bannerFor(ep);
+        if (shown) {
+          document.querySelectorAll(`.bn-banner[data-banner-key="${key}"]`)
+            .forEach((b) => setBannerImage(b, shown, cfg, ep.show));
+        }
       }, (msg) => H.showBanner(msg, 'error'));
     } catch {
       /* the picker reports its own errors; nothing to undo */
@@ -348,7 +366,8 @@ export function buildBannerRow(ep, cfg, { withCard = false } = {}) {
 
   const box = el('div', 'bn-banner');
   box.dataset.showId = ep.show.id;
-  const bannerSrc = ep.show.bannerUrl || H.backdropCache.get(ep.show.id) || null;
+  box.dataset.bannerKey = bannerKey(ep);
+  const bannerSrc = bannerFor(ep);
   if (bannerSrc) setBannerImage(box, bannerSrc, cfg, ep.show);
   else if (cfg.tmdb_api_key) H.fetchTmdbBackdrop(ep.show, cfg.tmdb_api_key);
 
@@ -406,7 +425,8 @@ export function buildBannerGroup(showGroup, cfg, onExpand) {
 
   const box = el('div', 'bn-banner');
   box.dataset.showId = show.id;
-  const bannerSrc = show.bannerUrl || H.backdropCache.get(show.id) || null;
+  box.dataset.bannerKey = bannerKey(episodes[0]);
+  const bannerSrc = bannerFor(episodes[0]);
   if (bannerSrc) setBannerImage(box, bannerSrc, cfg, show);
   else if (cfg.tmdb_api_key) H.fetchTmdbBackdrop(show, cfg.tmdb_api_key);
   box.appendChild(el('div', 'bn-scrim'));
@@ -508,7 +528,8 @@ export function buildMonthTile(ep, cfg) {
 
   const box = el('div', 'bn-banner mt-banner');
   box.dataset.showId = ep.show.id;
-  const bannerSrc = ep.show.bannerUrl || H.backdropCache.get(ep.show.id) || null;
+  box.dataset.bannerKey = bannerKey(ep);
+  const bannerSrc = bannerFor(ep);
   if (bannerSrc) setBannerImage(box, bannerSrc, cfg, ep.show);
   else if (cfg.tmdb_api_key) H.fetchTmdbBackdrop(ep.show, cfg.tmdb_api_key);
   const fallback = el('div', 'mt-fallback');  // until a banner is found

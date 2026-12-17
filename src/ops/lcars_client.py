@@ -112,6 +112,17 @@ class LcarsClient:
             after = connection["pageInfo"]["endCursor"]
         return items
 
+    async def due_for_art_refresh(self, limit: int) -> list[str]:
+        data = await self._query(
+            "query($limit: Int!) { dueForArtRefresh(limit: $limit) }", {"limit": limit},
+            timeout=120.0)
+        return data["dueForArtRefresh"]
+
+    async def refresh_show_art(self, show_id: str) -> None:
+        await self._query(
+            "mutation($id: ID!) { refreshShowArt(showId: $id) { id } }", {"id": show_id},
+            timeout=300.0)
+
     async def due_for_metadata_refresh(self) -> list[dict]:
         """§6.7/B.1 — every show the daily pass owes a refresh, walked
         across every page (Query.dueForMetadataRefresh, itself already

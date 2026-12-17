@@ -514,6 +514,36 @@ async def run_memory_alpha_once(client: LcarsClient) -> int:
     return total
 
 
+_ART_BATCH = 100  # shows per run
+_ART_PAUSE_SECONDS = 3  # between shows: each request holds LCARS up while it fetches
+_ART_BACKLOG_PAUSE_SECONDS = 60  # between full runs (a backlog is being worked off)
+
+
+async def run_art_refresh_once(client: LcarsClient) -> int:
+    """One run of the art refresh: the banner backfill and the open shows' new art. One show per
+    request. Returns how many shows were due (a full batch = more are waiting)."""
+    due = await client.due_for_art_refresh(_ART_BATCH)
+    for show_id in due:
+        try:
+            await client.refresh_show_art(show_id)
+        except LcarsError:
+            logger.exception("refreshShowArt failed for %s", show_id)
+        await asyncio.sleep(_ART_PAUSE_SECONDS)
+    return len(due)
+
+
+async def _art_loop(client: LcarsClient, interval_seconds: int) -> None:
+    while True:
+        count = 0
+        try:
+            count = await run_art_refresh_once(client)
+            logger.info("art_refresh: processed %d item(s)", count)
+        except Exception:
+            logger.exception("art_refresh: sweep failed, will retry next interval")
+        await asyncio.sleep(
+            _ART_BACKLOG_PAUSE_SECONDS if count >= _ART_BATCH else interval_seconds)
+
+
 async def _loop(coro_fn, client: LcarsClient, interval_seconds: int, label: str) -> None:
     """Shared while-loop shape for both timers below — never returns
     under normal operation. Catches bare Exception, not just LcarsError
@@ -688,6 +718,7 @@ async def run_forever(
             "monthly+catalog_presence+show_merge",
         ),
         _availability_loop(client),
+        _art_loop(client, interval_seconds),
         _loop(  # R4.9 / 7.5: AniList, then MAL when its interval is due: one ordered task
             functools.partial(
                 run_list_hub_once, state=ListHubState(mal_reconcile_interval_seconds)

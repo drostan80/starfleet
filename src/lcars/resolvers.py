@@ -2072,6 +2072,11 @@ def resolve_show_external_id_show(obj, info):
 # --- Season / EpisodeNumberingMapping / EpisodeMovieLink fields ------------
 
 
+@season_type.field("bannerUrl")
+def resolve_season_banner_url(obj, info):
+    return art.get_season_banner_url(db.get_connection(), obj["id"])
+
+
 @season_type.field("posterUrl")
 def resolve_season_poster_url(obj, info):
     """Selected season art → selected show art → show.poster_url column."""
@@ -5137,6 +5142,20 @@ def resolve_fetch_show_art_show_level(_, info, show_id):
         raise GraphQLError(f"Show {show_id} not found")
     if not anilist_client.manual_request_pending():
         metadata.fetch_show_art_show_level(conn, show_id)
+    return _get_show(conn, show_id)
+
+
+@query.field("dueForArtRefresh")
+def resolve_due_for_art_refresh(_, info, limit=100):
+    return [s["id"] for s in metadata.due_for_art_refresh(db.get_connection(), limit)]
+
+
+@mutation.field("refreshShowArt")
+def resolve_refresh_show_art(_, info, show_id):
+    conn = db.get_connection()
+    _require_show(conn, show_id)
+    if not anilist_client.manual_request_pending():
+        metadata.refresh_show_art(conn, show_id)
     return _get_show(conn, show_id)
 
 

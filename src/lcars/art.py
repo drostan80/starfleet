@@ -176,11 +176,13 @@ def select_asset(conn, asset_id: str) -> dict:
             (asset["show_id"], *kinds, asset["episode_kind"]),
         )
     else:
+        kinds = _slot_kinds(asset["kind"])
+        marks = ",".join("?" for _ in kinds)
         conn.execute(
-            "UPDATE art_asset SET selected = 0"
-            " WHERE show_id = ? AND season_id = ? AND kind = ? AND episode_kind = ?"
-            "   AND selected = 1",
-            (asset["show_id"], asset["season_id"], asset["kind"], asset["episode_kind"]),
+            f"UPDATE art_asset SET selected = 0"
+            f" WHERE show_id = ? AND season_id = ? AND kind IN ({marks}) AND episode_kind = ?"
+            f"   AND selected = 1",
+            (asset["show_id"], asset["season_id"], *kinds, asset["episode_kind"]),
         )
 
     conn.execute("UPDATE art_asset SET selected = 1 WHERE id = ?", (asset_id,))
@@ -482,26 +484,22 @@ def store_tmdb_art(
     return count
 
 
-def auto_select_best(conn, show_id: str) -> None:
-    """For each (show, season, kind, episode_kind) slot that has no
-    selection yet, auto-select the highest-scored candidate.  Called
-    after a bulk art fetch to seed initial selections without
-    overriding user choices.
+# Which source wins the banner slot: AniList's own banner, then fanart.tv, TheTVDB, TVmaze.
+_BANNER_SOURCE_RANK = "CASE source WHEN 'anilist' THEN 0 WHEN 'fanart' THEN 1" \
+    " WHEN 'tvdb' THEN 2 WHEN 'tvmaze' THEN 3 ELSE 4 END"
 
-    Prefers anilist posters (they match what the user already sees),
-    then tvdb/tvmaze by source_score descending (tvmaze has no
-    source_score, so it ranks below scored TVDB art).
 
-    episode_kind included in both queries (2026-09-22, added alongside
-    the column itself) so a manually-added special/OVA/bonus-movie
-    cover can never get silently lumped into the same "unselected" group
-    as the regular slot, or picked as its "best candidate" — in
-    practice this never fires for a non-'regular' row anyway
-    (addManualArtUrl selects immediately on insert), but the query
-    would otherwise be structurally wrong the moment that stops being
-    true.
+def auto_select_best(conn, show_id: str, *, banners_only: bool = False) -> None:
+    """For each (show, season, kind, episode_kind) slot that has no selection yet, select the
+    best candidate. Called after an art fetch; never overrides a choice.
+
+    It never changes what is already on screen: a show-level slot whose ``show`` column is
+    already filled only selects the asset with that same URL (if there is one). A real banner
+    goes before a background (the slot is shared); a season never gets a background by itself.
+    ``banners_only`` leaves every poster slot alone (the banner backfill).
+
+    Posters: AniList first, then ``source_score``.
     """
-    # Find slots with no selection
     unselected = conn.execute(
         """
         SELECT show_id, season_id, kind, episode_kind
@@ -509,43 +507,92 @@ def auto_select_best(conn, show_id: str) -> None:
         WHERE show_id = ?
         GROUP BY show_id, season_id, kind, episode_kind
         HAVING SUM(selected) = 0
+        ORDER BY CASE kind WHEN 'banner' THEN 0 ELSE 1 END
         """,
         (show_id,),
     ).fetchall()
 
     for slot in unselected:
-        if (slot["season_id"] is None and slot["episode_kind"] == "regular"
-                and slot["kind"] in _BANNER_KINDS):
-            # one banner slot: a selected banner OR background already fills it
-            filled = conn.execute(
-                "SELECT 1 FROM art_asset WHERE show_id = ? AND season_id IS NULL"
-                " AND episode_kind = 'regular' AND kind IN ('banner', 'background')"
-                " AND selected = 1 LIMIT 1", (slot["show_id"],)).fetchone()
-            if filled:
-                continue
-        # Pick best candidate: anilist first, then by source_score desc
-        best = conn.execute(
-            """
-            SELECT id, url FROM art_asset
-            WHERE show_id = ? AND season_id IS ? AND kind = ? AND episode_kind = ?
-            ORDER BY
-                CASE source WHEN 'anilist' THEN 0 ELSE 1 END,
-                COALESCE(source_score, 0) DESC,
-                created_at ASC
-            LIMIT 1
-            """,
-            (slot["show_id"], slot["season_id"], slot["kind"], slot["episode_kind"]),
-        ).fetchone()
+        kind, season_id = slot["kind"], slot["season_id"]
+        is_banner = kind in _BANNER_KINDS
+        if banners_only and not is_banner:
+            continue
+        if season_id is not None and kind == "background":
+            continue
+        show_slot = season_id is None and slot["episode_kind"] == "regular"
+        column = _KIND_TO_SHOW_COLUMN.get(kind) if show_slot else None
+        if is_banner and conn.execute(
+            "SELECT 1 FROM art_asset WHERE show_id = ? AND season_id IS ? AND episode_kind = ?"
+            " AND kind IN ('banner', 'background') AND selected = 1 LIMIT 1",
+            (show_id, season_id, slot["episode_kind"]),
+        ).fetchone():
+            continue  # one banner slot: a selected banner OR background already fills it
+        shown = None
+        if column:
+            shown = conn.execute(
+                f"SELECT {column} FROM show WHERE id = ?", (show_id,)).fetchone()[0]
+        if shown:
+            best = conn.execute(
+                "SELECT id, url FROM art_asset WHERE show_id = ? AND season_id IS NULL"
+                " AND kind = ? AND episode_kind = 'regular' AND url = ? LIMIT 1",
+                (show_id, kind, shown),
+            ).fetchone()
+        else:
+            rank = _BANNER_SOURCE_RANK if is_banner else \
+                "CASE source WHEN 'anilist' THEN 0 ELSE 1 END"
+            best = conn.execute(
+                f"""
+                SELECT id, url FROM art_asset
+                WHERE show_id = ? AND season_id IS ? AND kind = ? AND episode_kind = ?
+                ORDER BY {rank}, COALESCE(source_score, 0) DESC, created_at ASC
+                LIMIT 1
+                """,
+                (show_id, season_id, kind, slot["episode_kind"]),
+            ).fetchone()
         if best:
             conn.execute("UPDATE art_asset SET selected = 1 WHERE id = ?", (best["id"],))
-            # Denormalise show-level selections (regular slot only —
-            # see select_asset's own docstring on why).
-            if slot["season_id"] is None and slot["episode_kind"] == "regular":
-                col = _KIND_TO_SHOW_COLUMN.get(slot["kind"])
-                if col:
-                    conn.execute(
-                        f"UPDATE show SET {col} = ? WHERE id = ?",
-                        (best["url"], slot["show_id"]),
-                    )
+            if column and not shown:
+                conn.execute(
+                    f"UPDATE show SET {column} = ? WHERE id = ?", (best["url"], show_id))
 
     conn.commit()
+
+
+def store_fanart_art(conn, show_id: str, artworks: list[dict]) -> int:
+    """Store fanart.tv images (``fanart_client.parse``). A season image goes on the TVDB
+    season of that number (fanart.tv numbers seasons as TVDB does); none → skipped."""
+    season_map = {
+        r["season_number"]: r["id"] for r in conn.execute(
+            "SELECT id, season_number FROM season WHERE show_id = ? AND kind = 'tvdb_season'"
+            " ORDER BY part_number DESC", (show_id,))
+    }
+    count = 0
+    for art in artworks:
+        season_id = None
+        if art["season_number"] is not None:
+            season_id = season_map.get(art["season_number"])
+            if season_id is None:
+                continue
+        upsert_asset(
+            conn, show_id, season_id, art["kind"], "fanart", art["url"],
+            width=art["width"], height=art["height"], language=art["language"],
+            source_score=art["source_score"],
+        )
+        count += 1
+    return count
+
+
+def get_season_banner_url(conn, season_id: str) -> str | None:
+    """The season's selected banner/background; a part without one takes its TVDB season's."""
+    row = conn.execute("SELECT id, parent_id FROM season WHERE id = ?", (season_id,)).fetchone()
+    for sid in (row["id"], row["parent_id"]) if row else ():
+        if sid is None:
+            continue
+        found = conn.execute(
+            "SELECT url FROM art_asset WHERE season_id = ? AND episode_kind = 'regular'"
+            " AND kind IN ('banner', 'background') AND selected = 1"
+            " ORDER BY CASE kind WHEN 'banner' THEN 0 ELSE 1 END LIMIT 1", (sid,),
+        ).fetchone()
+        if found:
+            return found["url"]
+    return None

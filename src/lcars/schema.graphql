@@ -553,6 +553,8 @@ type Season {
   absStart: Int
   "S5 — see absStart."
   absEnd: Int
+  "The season's own selected banner/background (a part falls back to its TVDB season's). Null when it has none: use the show's."
+  bannerUrl: String
   "Resolved: selected art_asset poster for this season → show's own posterUrl fallback. Null when neither exists."
   posterUrl: String
   "All art assets linked to this season (posters, banners, backgrounds from all sources)."
@@ -1706,6 +1708,9 @@ type Query {
   "§8/§6.4 — cross-show next-up, across watching-status and paced/catch-up shows, soonest-available-first by default."
   nextUp(first: Int, after: String, last: Int, before: String): NextUpEntryConnection!
 
+  "Ids of the shows the scheduled art refresh owes a visit: open shows not looked at for a few days, then shows with no banner never visited. At most `limit`."
+  dueForArtRefresh(limit: Int! = 100): [ID!]!
+
   "§6.7/B.1 — watching- or planned-status shows still running (planned ones get their schedules refreshed only, R1.0c) (a known episode with no/future date, Sonarr series status continuing/upcoming, or an episode aired in the last 14 days) not yet metadata-refreshed since the start of today (home_timezone, §6.13). Ops's own daily-pass query; a client's on-open trigger calls this same query, not a separate mutation — whichever caller sees a show here first, refreshShowMetadata (A.8) satisfies it, and the ceiling is naturally 'not stacking' regardless of which fires first."
   dueForMetadataRefresh(first: Int, after: String, last: Int, before: String): ShowConnection!
 
@@ -2485,6 +2490,8 @@ type Mutation {
   fetchShowArtForSeasons(showId: ID!, seasonIds: [ID!]!): Show!
   "Staged auto-fetch, stage 2: the non-per-season half of the cascade (TVDB/TVmaze/TMDB/MAL, plus the AniList show-level fallback when no season has its own link). Background-only, same manual-priority skip as fetchShowArtForSeasons."
   fetchShowArtShowLevel(showId: ID!): Show!
+  "Ops's scheduled art fetch of one show from dueForArtRefresh (stamps it, so it leaves the queue)."
+  refreshShowArt(showId: ID!): Show!
   "Add a manually-pasted art URL as a new candidate for a (show, season, kind, episodeKind) slot and select it immediately — doesn't have to come from any known source. episodeKind defaults to REGULAR (the normal season/show art); pass SPECIAL/OVA/BONUS_MOVIE to set the shared cover for that episode category instead (df50e70a1faa). Clears the REGULAR slot's negative-cache marker when episodeKind is REGULAR."
   addManualArtUrl(showId: ID!, seasonId: ID, kind: ArtKind!, url: String!, episodeKind: EpisodeKind): ArtAsset!
   "Permanently remove a stored art asset (e.g. a stale/404'd URL). Deselects first if it was the active selection. Does not affect the negative cache — a manual re-fetch afterward will just find it again if it's still findable."
