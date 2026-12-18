@@ -118,8 +118,39 @@ def check_seasons_have_spans(conn):
         f"SELECT {_TITLE} AS show, z.season_number, z.kind, z.label FROM season z"
         " JOIN show sh ON sh.id = z.show_id WHERE sh.tracked = 1"
         " AND NOT EXISTS (SELECT 1 FROM season_span sp WHERE sp.season_id = z.id)"
-        " AND EXISTS (SELECT 1 FROM episode e WHERE e.season_id = z.id)",
+        # a part holds its episodes through its parent (they stay on the TVDB season)
+        " AND EXISTS (SELECT 1 FROM episode e WHERE e.season_id = z.id"
+        "  OR (z.kind = 'part' AND e.season_id = z.parent_id))",
         fmt=lambda r: f"{r['show']} S{r['season_number']} {r['kind']} {r['label'] or ''}".strip(),
+    )
+
+
+def check_parts_cover_their_season(conn):
+    """R1.11c — a TVDB season divided into parts: every one of its regular episodes sits in
+    some part's span. An episode in none is watched (or aired) in a level with no list id, so
+    no list entry ever hears of it (Romeria Senki's parts had no span; Chitose cour 2 stopped
+    at abs 15 of 25). `part_spans.repair_all` closes what it can; the rest is for a look."""
+    if not _has(conn, "season_span"):
+        return _not_yet("R1.11c", "Parts cover their season", "no span columns")
+    return _finding(
+        conn,
+        "R1.11c",
+        "A season's episodes that no part's span holds",
+        "violation",
+        f"SELECT {_TITLE} AS show, z.season_number AS season, COUNT(*) AS n,"
+        " MIN(e.absolute_number) AS lo, MAX(e.absolute_number) AS hi"
+        " FROM season z JOIN show sh ON sh.id = z.show_id"
+        " JOIN episode e ON e.show_id = z.show_id AND e.season = z.season_number"
+        "  AND e.kind = 'regular' AND e.absolute_number IS NOT NULL"
+        " WHERE z.kind = 'tvdb_season' AND sh.tracked = 1 AND z.status != 'skipped'"
+        " AND EXISTS (SELECT 1 FROM season p WHERE p.parent_id = z.id AND p.kind = 'part'"
+        "  AND p.status != 'skipped')"
+        " AND NOT EXISTS (SELECT 1 FROM season p JOIN season_span sp ON sp.season_id = p.id"
+        "  WHERE p.parent_id = z.id AND p.kind = 'part'"
+        "  AND e.absolute_number BETWEEN sp.abs_from AND sp.abs_to)"
+        " GROUP BY z.id ORDER BY show, z.season_number",
+        fmt=lambda r: (f"{r['show']} S{r['season']}: {r['n']} episodes in no part"
+                       f" (abs {r['lo']:g}–{r['hi']:g})"),
     )
 
 
@@ -836,6 +867,7 @@ CHECKS: list[Callable[[sqlite3.Connection], Finding]] = [
     check_every_episode_numbered,
     check_season_zero_redistributed,
     check_seasons_have_spans,
+    check_parts_cover_their_season,
     check_unplaced_extras,
     check_spans_do_not_overlap,
     check_parts_inside_their_season,

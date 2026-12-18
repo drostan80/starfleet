@@ -70,6 +70,21 @@
       transition: opacity 0.15s;
     }
     .btn-danger:hover { opacity: 0.85; }
+    .about-version {
+      font-family: 'DM Mono', ui-monospace, monospace;
+      font-size: 0.95rem;
+      margin-bottom: 14px;
+    }
+    .about-release { margin-bottom: 16px; }
+    .about-release h3 {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin: 0 0 6px;
+    }
+    .about-release h3 .about-date { font-weight: 400; color: var(--faint); margin-left: 8px; }
+    .about-release ul { margin: 0; padding-left: 20px; }
+    .about-release li { font-size: 0.88rem; line-height: 1.5; margin-bottom: 3px; }
     .pw-msg {
       font-size: 0.88rem;
       margin-top: 8px;
@@ -189,6 +204,13 @@
     </form>
   </div>
 
+  <!-- ── About: the live version and its changelog ───── -->
+  <div class="settings-section" id="about-section" style="display:none">
+    <h2>About</h2>
+    <div class="about-version" id="about-version"></div>
+    <div id="about-changelog"></div>
+  </div>
+
   <!-- ── Logout ──────────────────────────────────────── -->
   <div class="logout-bar">
     <span class="username" id="current-user"></span>
@@ -221,6 +243,39 @@
       if (res.ok) {
         const data = await res.json();
         document.getElementById('current-user').textContent = `Signed in as ${data.username}`;
+      }
+    } catch { /* ignore */ }
+
+    // The live version and the changelog (/auth/about).
+    try {
+      const res = await fetch('/auth/about');
+      if (res.ok) {
+        const about = await res.json();
+        const ver = document.getElementById('about-version');
+        ver.textContent = about.version === 'dev' ? 'Current version: development build'
+                                                  : `Current version v${about.version}`;
+        const box = document.getElementById('about-changelog');
+        for (const rel of about.changelog || []) {
+          const wrap = document.createElement('div');
+          wrap.className = 'about-release';
+          const h = document.createElement('h3');
+          h.textContent = `v${rel.version}`;
+          if (rel.date) {
+            const d = document.createElement('span');
+            d.className = 'about-date';
+            d.textContent = rel.date;
+            h.appendChild(d);
+          }
+          const ul = document.createElement('ul');
+          for (const item of rel.items) {
+            const li = document.createElement('li');
+            li.textContent = item;
+            ul.appendChild(li);
+          }
+          wrap.append(h, ul);
+          box.appendChild(wrap);
+        }
+        document.getElementById('about-section').style.display = '';
       }
     } catch { /* ignore */ }
   }

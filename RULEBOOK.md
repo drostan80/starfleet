@@ -199,6 +199,14 @@ rule applies to TV series, ask — do not assume.
   no episodes yet, and Memory Alpha has given it no number). **A film with a place in a
   series is not exempt**: when Memory Alpha numbers it (a decimal such as 24.1, or a whole
   number between two seasons) it needs its span.
+- **R1.11c A split season's episodes are all held by its parts** `[decided 2026-12-18]`:
+  when a TVDB season is divided into parts (cours), every regular episode of the season lies in
+  the span of one of its parts that is not skipped; otherwise a watch sits in a level with no
+  list entry and never reaches AniList or MAL. The nightly pass closes what it can: a part with
+  no span takes the next uncovered episodes, as many as its AniList episode count; the last part
+  grows over the uncovered episodes that follow it, up to its count. It never guesses without
+  that count, never moves a part placed by hand, and never touches a season that holds its own
+  list entry (R1.22). What is left is listed by `lcars rulecheck` (R1.11c) for a look.
 - **R1.12** A season is a span **or a list of spans** of absolute episode numbers:
   abs x → abs y, or abs a → abs d **and** abs f → abs k, where whatever lies
   between d and f is whichever episodes are mapped there by air date and other
@@ -811,6 +819,8 @@ An episode can be unaired but watched (pre-air showing, leak…).
   the user the address and says what to look at, and waits for the user's go. No version tag (which starts
   CI and publishes) and no deploy before that go. Claude cannot see a browser here, so "tested" for a UI
   change means the user looked at it. Backend-only changes are unaffected.
+- **Every release adds a `CHANGELOG.md` entry** `[decided 2026-12-18, user]`: plain-language lines, newest
+  first, written before the tag. The Settings page shows the live version (the image tag) and this list.
 
 ## 8. Glossary
 
@@ -1001,3 +1011,4 @@ Asked 2026-09-27. Answers move into the rules above and are logged in §10.
 - 2026-10-07 — R1.6a (seasons follow each other in time; the guards against a copied season date), R1.0b/R1.0c (seasons are airing / planned / history; planned refreshed weekly).
 - 2026-10-10 — §7: a UI change is validated by the user on a test server (`scripts/ui_test_server.sh`) before any tag or CI.
 - 2026-12-18 — R1.0c (a completed show Sonarr lists as continuing is refreshed weekly), R5.8 (only a TVDB season and its parts touch Sonarr; a part stops it only when every part is stopped).
+- 2026-12-18 — R1.11c (a split season's episodes are all held by its parts; the nightly repair of part spans); §7: every release adds a `CHANGELOG.md` entry, shown on the Settings page with the live version.

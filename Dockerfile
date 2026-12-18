@@ -46,6 +46,11 @@ RUN pip install --no-cache-dir .
 COPY alembic.ini ./
 COPY migrations/ ./migrations/
 
+# The running version (CI passes the tag) and the changelog the settings page shows.
+ARG APP_VERSION=dev
+ENV LCARS_VERSION=${APP_VERSION}
+COPY CHANGELOG.md ./
+
 # Non-root — no reason for this process to run as root inside the
 # Sonarr stack.
 RUN useradd --create-home --uid 1000 lcars

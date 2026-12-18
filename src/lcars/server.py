@@ -243,6 +243,7 @@ def build_app(
         Route("/auth/check", auth.check, methods=["GET"]),
         Route("/auth/settings", auth.settings_handler, methods=["GET", "PUT"]),
         Route("/auth/me", auth.me, methods=["GET"]),
+        Route("/auth/about", auth.about, methods=["GET"]),
         Route("/auth/setup", auth.setup, methods=["GET", "POST"]),
         Route("/auth/change-password", auth.change_password, methods=["POST"]),
         # ── Webhooks (secret-header auth) ────────────────────────

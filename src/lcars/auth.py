@@ -231,6 +231,15 @@ async def me(request: Request) -> Response:
     return JSONResponse({"username": user["username"]})
 
 
+async def about(request: Request) -> Response:
+    """GET /auth/about — the running version and the changelog (settings page, 2026-12-18)."""
+    if _get_session_user(request) is None and not _bearer_ok(request):
+        return JSONResponse({"error": "not authenticated"}, status_code=401)
+    from lcars import changelog
+
+    return JSONResponse({"version": changelog.app_version(), "changelog": changelog.load()})
+
+
 async def setup(request: Request) -> Response:
     """GET/POST /auth/setup — first-time account creation.
 

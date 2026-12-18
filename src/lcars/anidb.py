@@ -1940,6 +1940,21 @@ def poll_memory_alpha(conn) -> dict:
     except Exception:
         log.exception("Level reconcile failed")
 
+    # ── 2f2b. Part spans follow the episodes (part_spans.py, R1.10–R1.12) ──
+    # A part made without a span, or an airing last cour whose episodes arrived after its span
+    # was written, is re-spanned here, so its list entry counts the watches. Local, no push.
+    try:
+        with db.undo_on_error(conn):
+            from lcars import part_spans
+            from lcars import status_rules as _status_rules2
+            r = part_spans.repair_all(conn)
+            result["part_spans_repaired"] = r["parts"]
+            for show_id in r["shows"]:
+                _status_rules2.after_episodes_changed(conn, show_id, _status_rules2.AUTO)
+            conn.commit()
+    except Exception:
+        log.exception("Part spans repair failed")
+
     # ── 2f3. Every source's schedule as a choice (air_sources.collect_for_airing, 10-05) ──
     try:
         with db.undo_on_error(conn):

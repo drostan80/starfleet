@@ -270,3 +270,41 @@ async def test_change_password_wrong_current(client):
         cookies=cookies,
     )
     assert r.status_code == 401
+
+
+# ── About (version + changelog) ──────────────────────────
+
+
+async def test_about_serves_the_version_and_the_changelog(client, monkeypatch):
+    monkeypatch.setenv("LCARS_VERSION", "9.9.9")
+    cookies = await _create_user(client)
+    r = await client.get("/auth/about", cookies=cookies)
+    assert r.status_code == 200
+    data = r.json()
+    assert data["version"] == "9.9.9"
+    assert data["changelog"] and data["changelog"][0]["items"]  # the repo's own CHANGELOG.md
+    assert {"version", "date", "items"} <= set(data["changelog"][0])
+    r = await client.get("/auth/about", headers={"Authorization": f"Bearer {BEARER_TOKEN}"})
+    assert r.status_code == 200  # the apps authenticate with the bearer
+
+
+async def test_about_rejects_unauthenticated(client):
+    assert (await client.get("/auth/about")).status_code == 401
+
+
+def test_changelog_parse_and_dev_version(monkeypatch):
+    from lcars import changelog
+
+    got = changelog.parse("# Changelog\nintro\n\n## v1.2.3 — 2026-01-02\n- one\n- two\n\n"
+                          "## v1.2.2\n* older\n")
+    assert got == [{"version": "1.2.3", "date": "2026-01-02", "items": ["one", "two"]},
+                   {"version": "1.2.2", "date": None, "items": ["older"]}]
+    monkeypatch.delenv("LCARS_VERSION", raising=False)
+    assert changelog.app_version() == "dev"
+
+
+def test_the_repo_changelog_leads_with_a_dated_release_that_has_items():
+    from lcars import changelog
+
+    first = changelog.load()[0]
+    assert first["date"] and first["items"]
