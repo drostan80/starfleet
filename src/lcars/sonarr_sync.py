@@ -6,8 +6,11 @@ A season status change drives Sonarr's monitoring for that TVDB season:
 - paused / dropped / skipped → that season **and every later one** unmonitored
   (R5.8); earlier seasons are untouched;
 - completed → nothing (R5.7).
-A part or mini sub-season acts on its TVDB season; specials and individual
-seasons have none. Sonarr is only touched when the show is already there:
+Only a TVDB season (and its parts) touches Sonarr (user 2026-12-18, the Apothecary
+Diaries bug): a **mini**, special, mini group or individual season never does, so a skipped
+mini cannot unmonitor its main season. A part acts on its TVDB season: planned / watching
+monitors it; a stop applies only when **every** part of that season is stopped (a Part 2
+skipped alone leaves the season monitored). Sonarr is only touched when the show is already there:
 nothing is ever added to Sonarr from here (R5.9). Best effort: a failure opens a
 review and never blocks the status change. Same for anime and TV (R5.10).
 """
@@ -21,6 +24,8 @@ STOP = ("paused", "dropped", "skipped")
 
 
 def _tvdb_season(conn, season_id: str) -> tuple[str | None, int | None]:
+    """(show id, TVDB season number) of a TVDB season or one of its parts; (show, None) for
+    anything else (mini, special, mini group, individual season: none touches Sonarr)."""
     row = conn.execute(
         "SELECT show_id, season_number, kind, parent_id FROM season WHERE id = ?", (season_id,)
     ).fetchone()
@@ -28,12 +33,38 @@ def _tvdb_season(conn, season_id: str) -> tuple[str | None, int | None]:
         return None, None
     if row[2] == "tvdb_season":
         return row[0], row[1]
-    if row[3] is not None:  # a part / mini sub-season: its TVDB season
+    if row[2] == "part" and row[3] is not None:
         parent = conn.execute(
             "SELECT season_number FROM season WHERE id = ? AND kind = 'tvdb_season'", (row[3],)
         ).fetchone()
         return row[0], parent[0] if parent else None
     return row[0], None
+
+
+def monitoring_actions(
+    conn, statuses: dict[str, str | None]
+) -> dict[str, list[tuple[int, str]]]:
+    """{show id: [(TVDB season number, status)]} for `statuses` ({season id: its new status}).
+    A TVDB season acts as is. A part monitors its season when planned / watching; it stops
+    it only when every part of that season is stopped (the other parts' statuses come from
+    `statuses`, else the database). Everything else is left out."""
+    actions: dict[str, list[tuple[int, str]]] = {}
+    for season_id, new in statuses.items():
+        if new not in MONITOR and new not in STOP:
+            continue
+        show_id, number = _tvdb_season(conn, season_id)
+        if not (show_id and number and number > 0):
+            continue
+        row = conn.execute("SELECT kind, parent_id FROM season WHERE id = ?",
+                           (season_id,)).fetchone()
+        if row[0] == "part" and new in STOP:
+            siblings = conn.execute(
+                "SELECT id, status FROM season WHERE parent_id = ? AND kind = 'part'",
+                (row[1],)).fetchall()
+            if any(statuses.get(sid, st) not in STOP for sid, st in siblings):
+                continue
+        actions.setdefault(show_id, []).append((number, new))
+    return actions
 
 
 def apply(conn, changes: list[tuple[str, str | None, str]]) -> None:
@@ -54,13 +85,7 @@ def _apply_monitoring(conn, changes: list[tuple[str, str | None, str]]) -> None:
     cfg = config.get_current()
     if not (cfg.sonarr_url and cfg.sonarr_api_key):
         return
-    by_show: dict[str, list[tuple[int, str]]] = {}
-    for season_id, _old, new in changes:
-        if new not in MONITOR and new not in STOP:
-            continue
-        show_id, number = _tvdb_season(conn, season_id)
-        if show_id and number and number > 0:
-            by_show.setdefault(show_id, []).append((number, new))
+    by_show = monitoring_actions(conn, {season_id: new for season_id, _old, new in changes})
     for show_id, actions in by_show.items():
         tvdb = conn.execute(
             "SELECT external_id FROM show_external_id WHERE show_id = ? AND service = 'tvdb'",

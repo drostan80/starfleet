@@ -242,13 +242,9 @@ def sonarr_writes(run, conn) -> dict:
     cfg = config.get_current()
     if not (cfg.sonarr_url and cfg.sonarr_api_key):
         return {"shows": 0, "skipped": "Sonarr not configured"}
-    by_show: dict[str, list] = {}
-    for z in conn.execute("SELECT id, status FROM season WHERE show_id IS NOT NULL").fetchall():
-        if z["status"] not in sonarr_sync.MONITOR and z["status"] not in sonarr_sync.STOP:
-            continue
-        show, number = sonarr_sync._tvdb_season(conn, z["id"])
-        if show and number and number > 0:
-            by_show.setdefault(show, []).append((number, z["status"]))
+    by_show = sonarr_sync.monitoring_actions(conn, {
+        z["id"]: z["status"]
+        for z in conn.execute("SELECT id, status FROM season WHERE show_id IS NOT NULL")})
     changed, seasons_off, seasons_on, episodes = [], 0, 0, 0
     with sonarr_client.SonarrClient(cfg.sonarr_url, cfg.sonarr_api_key) as client:
         for show, actions in sorted(by_show.items()):

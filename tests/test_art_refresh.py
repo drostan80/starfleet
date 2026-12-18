@@ -73,13 +73,26 @@ def test_unknown_show_is_no_art_and_other_errors_raise():
         fanart_client.fetch("k", "1", movie=False, client=client(401))
 
 
-def test_a_banner_beats_a_background_and_fanart_beats_tvdb(conn):
+def test_a_banner_beats_a_background(conn):
     _show(conn)
-    _asset(conn, "background", "tmdb", "bg", score=90)
-    _asset(conn, "banner", "tvdb", "tvdb", score=100005)
+    _asset(conn, "background", "tvdb", "bg", score=90)
     _asset(conn, "banner", "fanart", "fanart", score=3)
     art.auto_select_best(conn, SHOW)
     assert _column(conn) == "fanart"
+
+
+@pytest.mark.parametrize("sources,winner", [
+    (["fanart", "tvmaze", "anilist", "tvdb"], "tvdb"),
+    (["fanart", "tvmaze", "anilist"], "anilist"),
+    (["fanart", "tvmaze"], "tvmaze"),
+    (["fanart"], "fanart"),
+])
+def test_banner_source_order_is_tvdb_anilist_tvmaze_fanart(conn, sources, winner):
+    _show(conn)
+    for i, src in enumerate(sources):
+        _asset(conn, "banner", src, src, score=1000 - i)  # score must not outrank the order
+    art.auto_select_best(conn, SHOW)
+    assert _column(conn) == winner
 
 
 def test_a_shown_banner_is_never_replaced(conn):
@@ -136,3 +149,25 @@ def test_refresh_stamps_the_show_even_when_a_source_fails(conn, monkeypatch):
     with pytest.raises(RuntimeError):
         metadata.refresh_show_art(conn, SHOW)
     assert metadata.due_for_art_refresh(conn, 100) == []
+
+
+def _due_ids(conn):
+    from lcars import config, resolvers
+
+    config.set_current(config.Config())
+    out = resolvers.resolve_due_for_metadata_refresh(None, None)
+    return {e["node"]["id"] for e in out["edges"]}
+
+
+def test_a_completed_show_sonarr_calls_continuing_is_refreshed_weekly(conn):
+    """User 2026-12-18: a new season found on a completed show moves it to planned (R2.17)."""
+    _show(conn, "s-comp01", status="completed", series="continuing")
+    _show(conn, "s-comp02", status="completed", series="ended")
+    _show(conn, "s-comp03", status="completed", series=None)
+    _show(conn, "s-comp04", status="completed", series="upcoming")
+    _show(conn, "s-drop01", status="dropped", series="continuing")
+    assert _due_ids(conn) == {"s-comp01", "s-comp04"}
+    conn.execute("UPDATE show SET metadata_last_refreshed_at = ?", (util.utc_iso_offset(-2),))
+    assert _due_ids(conn) == set()  # looked at two days ago: not before a week
+    conn.execute("UPDATE show SET metadata_last_refreshed_at = ?", (util.utc_iso_offset(-8),))
+    assert _due_ids(conn) == {"s-comp01", "s-comp04"}

@@ -110,3 +110,40 @@ def test_a_show_not_in_sonarr_is_never_added(conn, monkeypatch):
     fake = _fake(monkeypatch, None)
     sonarr_sync.apply(conn, [("z-sona02", "skipped", "planned")])
     assert fake.updates == []  # R5.9
+
+
+def _sub(conn, sid, kind, parent, number=2, part=1, status="watching"):
+    conn.execute(
+        "INSERT INTO season (id, show_id, season_number, part_number, kind, parent_id, source,"
+        " status, created_at, updated_at) VALUES (?, 's-sona01', ?, ?, ?, ?, 'manual', ?, ?, ?)",
+        (sid, number, part, kind, parent, status, NOW, NOW))
+
+
+@pytest.mark.parametrize("kind", ["special"])
+def test_a_skipped_mini_never_touches_sonarr(conn, monkeypatch, kind):
+    """The Apothecary Diaries bug: a skipped mini (a special under its
+    parent) unmonitored its main season and every later one."""
+    fake = _fake(monkeypatch, _series())
+    _sub(conn, "z-mini01", kind, "z-sona02", number=2, status="skipped")
+    sonarr_sync.apply(conn, [("z-mini01", "watching", "skipped")])
+    assert fake.updates == []
+    sonarr_sync.apply(conn, [("z-mini01", None, "planned")])
+    assert fake.updates == []  # a planned mini does not monitor anything either
+
+
+def test_a_part_stops_its_season_only_when_every_part_is_stopped(conn, monkeypatch):
+    fake = _fake(monkeypatch, _series())
+    _sub(conn, "z-part01", "part", "z-sona02", part=1, status="watching")
+    _sub(conn, "z-part02", "part", "z-sona02", part=2, status="skipped")
+    sonarr_sync.apply(conn, [("z-part02", "watching", "skipped")])
+    assert fake.updates == []  # Part 1 still watching: the season stays monitored
+    conn.execute("UPDATE season SET status = 'dropped' WHERE id = 'z-part01'")
+    sonarr_sync.apply(conn, [("z-part01", "watching", "dropped")])
+    assert fake.updates[-1] == {0: True, 1: True, 2: False, 3: False}  # both stopped: R5.8
+
+
+def test_a_part_that_is_watching_monitors_its_season(conn, monkeypatch):
+    fake = _fake(monkeypatch, _series())
+    _sub(conn, "z-part01", "part", "z-sona02", part=1, status="watching")
+    sonarr_sync.apply(conn, [("z-part01", "planned", "watching")])
+    assert fake.updates[-1][2] is True

@@ -68,7 +68,10 @@ rule applies to TV series, ask — do not assume.
 - **R1.0c A show is refreshed daily while it is still running** `[decided 2026-10-04]`: a
   *watching* show gets the daily episode refresh when a known episode has no date or a
   future one, **or** Sonarr says the series is continuing/upcoming, **or** an episode aired
-  in the last 14 days — so the episodes after the last known one are found. A show page
+  in the last 14 days — so the episodes after the last known one are found. `[decided
+  2026-12-18]` A **completed** show that Sonarr still lists as continuing/upcoming gets the
+  same refresh **weekly**, so a new season is found and moves the show back to planned
+  (R2.17); dropped, paused and skipped shows get none. A show page
   has a **refresh** button that does this for that one show at once: episode data (TVmaze
   for TV; AniDB and Syoboi for anime, within AniDB's limits), every source's schedule, and
   art. `[decided 2026-10-07]` A **planned** show running by the same test is owed its
@@ -766,6 +769,11 @@ An episode can be unaired but watched (pre-air showing, leak…).
     exists there) set **unmonitored**; `[clarified 2026-09-27, Q-K]` per season:
     dropping S3 unmonitors **S3 and every later season**; the season currently
     being watched (e.g. S2) is untouched, and the show status follows R2.13;
+    `[decided 2026-12-18]` **only a TVDB season and its parts touch Sonarr.** A mini, a
+    special, a mini group or an individual season never does (a skipped mini had
+    unmonitored its main season and every later one: The Apothecary Diaries). A part
+    monitors its TVDB season when planned/watching and stops it only when **every** part
+    of that season is stopped (a Part 2 skipped alone leaves it monitored);
   - **R5.10** Sonarr status changes apply the same way to anime and TV series.
     `[clarified 2026-09-27, Q-L]`
   - **R5.9 No Sonarr change is retroactive.** `[clarified 2026-09-27, Q-D2]` A show
@@ -992,3 +1000,4 @@ Asked 2026-09-27. Answers move into the rules above and are logged in §10.
 - 2026-10-07 — R1.0b (only airing seasons are refreshed or changed; every schedule refreshed and diffed; earliest timed candidate applied on change; empty dates take the earliest; TV follows Sonarr; a chosen schedule applies from then on, filling only the dates it lacks; `!` / `?` change icons), R1.0c (planned shows owed their schedules daily), R1.0e (an air date is a time or a date: precision, JST/US end-of-day "aired at", all-day display).
 - 2026-10-07 — R1.6a (seasons follow each other in time; the guards against a copied season date), R1.0b/R1.0c (seasons are airing / planned / history; planned refreshed weekly).
 - 2026-10-10 — §7: a UI change is validated by the user on a test server (`scripts/ui_test_server.sh`) before any tag or CI.
+- 2026-12-18 — R1.0c (a completed show Sonarr lists as continuing is refreshed weekly), R5.8 (only a TVDB season and its parts touch Sonarr; a part stops it only when every part is stopped).

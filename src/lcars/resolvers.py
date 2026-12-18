@@ -1140,8 +1140,11 @@ def resolve_due_for_metadata_refresh(_, info, **page_args):
     pagination.paginate_list, same pattern as nextUp."""
     conn = db.get_connection()
     cutoff = util.start_of_today_utc(config.get_current().home_timezone)
+    # A completed show Sonarr still lists as continuing/upcoming is owed a weekly visit too
+    # (user 2026-12-18): a new season found then moves it back to planned (R2.17).
     candidates = conn.execute(
-        "SELECT * FROM show WHERE status IN ('watching', 'planned')"
+        "SELECT * FROM show WHERE (status IN ('watching', 'planned')"
+        " OR (status = 'completed' AND lower(series_status) IN ('continuing', 'upcoming')))"
         " AND (metadata_last_refreshed_at IS NULL OR metadata_last_refreshed_at < ?)",
         (cutoff,),
     ).fetchall()
@@ -1149,6 +1152,8 @@ def resolve_due_for_metadata_refresh(_, info, **page_args):
     due = []
     for show in candidates:
         if not _show_needs_episode_refresh(conn, show):
+            continue
+        if show["status"] == "completed" and (show["metadata_last_refreshed_at"] or "") >= weekly:
             continue
         if show["status"] == "planned":
             # a planned show is owed only its schedules (R1.0c): daily while a season is airing,

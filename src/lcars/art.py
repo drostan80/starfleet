@@ -484,9 +484,10 @@ def store_tmdb_art(
     return count
 
 
-# Which source wins the banner slot: AniList's own banner, then fanart.tv, TheTVDB, TVmaze.
-_BANNER_SOURCE_RANK = "CASE source WHEN 'anilist' THEN 0 WHEN 'fanart' THEN 1" \
-    " WHEN 'tvdb' THEN 2 WHEN 'tvmaze' THEN 3 ELSE 4 END"
+# Which source wins the banner slot (user 2026-12-18): TheTVDB, AniList, TVmaze, fanart.tv.
+# (MAL has no banners, only a poster.) Applies to empty slots only; a shown banner stays.
+_BANNER_SOURCE_RANK = "CASE source WHEN 'tvdb' THEN 0 WHEN 'anilist' THEN 1" \
+    " WHEN 'tvmaze' THEN 2 WHEN 'fanart' THEN 3 ELSE 4 END"
 
 
 def auto_select_best(conn, show_id: str, *, banners_only: bool = False) -> None:
