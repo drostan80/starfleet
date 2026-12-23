@@ -1,0 +1,149 @@
+/* Shared by every design: the switcher itself, and the shape rules the designs
+   drive through variables. Everything but the switcher is under html[data-design], which
+   Midnight (the original look) does not have. */
+
+/* ── The switcher (all designs, Midnight too) ───── */
+.dz { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 2147481000;
+  font-family: var(--font-ui); }
+body:has(.sf-refresh) .dz { bottom: calc(74px + env(safe-area-inset-bottom, 0px)); } /* above the touch refresh button */
+.dz-btn { display: flex; align-items: center; gap: 8px; height: 40px; margin-left: auto; padding: 0 15px 0 11px;
+  border: 1px solid rgba(255,255,255,.22); border-radius: 999px; background: #17181d; color: #fff;
+  font: 600 13px/1 var(--font-ui); cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
+.dz-btn:hover { background: #26282f; }
+.dz-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+.dz-btn:focus-visible, .dz-opt:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.dz-panel { position: absolute; right: 0; bottom: 50px; width: 256px; padding: 6px; border-radius: 14px;
+  background: #17181d; border: 1px solid rgba(255,255,255,.18); box-shadow: 0 12px 40px rgba(0,0,0,.6); }
+.dz-panel[hidden] { display: none; }
+.dz-opt { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 10px; border: 0; border-radius: 9px;
+  background: transparent; color: #f2f2f4; text-align: left; font-family: var(--font-ui); cursor: pointer; }
+.dz-opt:hover { background: rgba(255,255,255,.07); }
+.dz-opt[aria-checked="true"] { background: rgba(255,255,255,.15); }
+.dz-opt b { display: block; font-size: 13.5px; font-weight: 600; }
+.dz-opt small { display: block; margin-top: 2px; font-size: 11.5px; color: #a9abb5; }
+.dz-sw { display: flex; flex: none; border-radius: 7px; overflow: hidden; border: 1px solid rgba(255,255,255,.25); }
+.dz-sw i { width: 13px; height: 28px; }
+.dz-tag { margin-left: auto; padding: 2px 7px; border-radius: 99px; background: rgba(255,255,255,.16); font-size: 10.5px; font-style: normal; font-weight: 600; }
+.dz-tag[hidden] { display: none; }
+.dz-defaults { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
+.dz-defaults .dz-opt { background: #17181d; color: #f3f3f6; border: 1px solid rgba(255,255,255,.16); }
+.dz-defaults .dz-opt:hover { background: #26282f; }
+.dz-defaults .dz-opt[aria-checked="true"] { background: #2d3038; border-color: #fff; }
+
+/* ── Shape layer ───────────────────────────────────────── */
+html[data-design] {
+  color-scheme: dark;
+  --r: 8px;        /* panels and cards */
+  --rb: 6px;       /* buttons and fields */
+  --bw: 1px;       /* line weight */
+  --sh: none;      /* panel shadow */
+  --pop: var(--surface);          /* fill of things that float over content */
+  --pop-sh: 0 16px 48px rgba(0,0,0,.6);
+  --nav-ico: none; /* `block` shows icons on the nav links */
+  background: var(--bg);
+  --i-cal: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5' width='17' height='15.5' rx='2'/%3E%3Cpath d='M3.5 10h17M8 2.8v4M16 2.8v4'/%3E%3C/svg%3E");
+  --i-backlog: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h12M4 12h9M4 17h7'/%3E%3Cpath d='M16 12.5l5 3-5 3z'/%3E%3C/svg%3E");
+  --i-list: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='3.5' width='7' height='7' rx='1.2'/%3E%3Crect x='13.5' y='3.5' width='7' height='7' rx='1.2'/%3E%3Crect x='3.5' y='13.5' width='7' height='7' rx='1.2'/%3E%3Crect x='13.5' y='13.5' width='7' height='7' rx='1.2'/%3E%3C/svg%3E");
+  --i-add: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.7'/%3E%3Cpath d='M12 8v8M8 12h8'/%3E%3C/svg%3E");
+  --i-reviews: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 13l2.5-8h11L20 13v6H4z'/%3E%3Cpath d='M4 13h5l1 2.5h4L15 13h5'/%3E%3C/svg%3E");
+  --i-dl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14'/%3E%3C/svg%3E");
+  --i-search: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10.8' cy='10.8' r='6.6'/%3E%3Cpath d='M15.8 15.8L20.5 20.5'/%3E%3C/svg%3E");
+  --i-gear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h9M17 7h3M4 17h3M11 17h9'/%3E%3Ccircle cx='15' cy='7' r='2.1'/%3E%3Ccircle cx='9' cy='17' r='2.1'/%3E%3C/svg%3E");
+
+  .show-card, .group-card, .month-cell, .banner-row, .planner-card, .cand-card, .browse-card, .sp-season-card,
+  .sp-special-card, .sp-movie-info, .dl-entry, .conflict-card, .group-expanded, .indiv, .login-card, .sp-source-card,
+  .search-box, .sp-art-modal, .sp-sources-modal, .sequel-confirm-dialog, .season-box, .sp-add-season-form {
+    border-width: var(--bw); border-style: solid; border-radius: var(--r); box-shadow: var(--sh); }
+  .search-box, .sp-art-modal, .sp-sources-modal, .sequel-confirm-dialog, .season-box, .browse-link-tip,
+  .cand-confirm { background: var(--pop); }
+  .search-box, .sp-art-modal, .sp-sources-modal, .sequel-confirm-dialog, .season-box { box-shadow: var(--pop-sh); }
+  .month-cell.day-today { border-color: var(--accent); }
+  .mt { border-width: var(--bw); border-radius: calc(var(--r) * .72); }
+  .mt:not(.mt-first):not(.mt-last) { box-shadow: none; }
+
+  /* inner corners follow the panel's */
+  --ri: max(0px, calc(var(--r) - var(--bw)));
+  --rm: max(0px, calc(var(--r) * .72 - var(--bw)));
+  .card-meta { border-radius: var(--ri) var(--ri) 0 0; }
+  .card-footer { border-radius: 0 0 var(--ri) var(--ri); }
+  .card2 > .svc-strip, .banner-row > .svc-strip:not(.h), .browse-cover { border-radius: var(--ri) 0 0 var(--ri); }
+  .card2-art, .banner-row.with-card .bn-banner { border-radius: 0 var(--ri) var(--ri) 0; }
+  .banner-row:not(.with-card) > .bn-banner { border-radius: var(--ri) var(--ri) 0 0; }
+  .banner-row.group-row > .bn-banner { border-radius: var(--ri); }
+  .banner-row > .svc-strip.h { border-radius: 0 0 var(--ri) var(--ri); }
+  .banner-row.with-card > .card2-plain { border: none; box-shadow: none; border-radius: var(--ri) 0 0 var(--ri); }
+  .mt > .mt-banner { border-radius: var(--rm) var(--rm) 0 0; }
+  .mt.mt-group > .bn-banner { border-radius: var(--rm); }
+  .mt > .svc-strip.h { border-radius: 0 0 var(--rm) var(--rm); }
+  .sp-season-hdr { border-radius: var(--ri) var(--ri) 0 0; }
+  .sp-season-card:not(.open) .sp-season-hdr { border-radius: var(--ri); }
+  .sp-season-body { border-radius: 0 0 var(--ri) var(--ri); }
+  .sp-poster { border-radius: var(--r); }
+
+  .btn-primary, .btn-secondary, .btn-danger, .today-btn, .date-btn, .nav-icon-btn, .nav-search-btn, .list-select,
+  .fb-btn, .type-btn, .add-search-input, .add-search-btn, .filter-pill, .refresh-btn, .browse-nav-btn,
+  .browse-season-select, .browse-load-more, .sp-add-season-btn, .sp-anidb-toggle-btn, .dl-clear-btn,
+  .dl-action-btn, .field-group input, .inline-edit input, .id-form-grid input, .resolve-form textarea,
+  .sp-art-fetch-btn, .group-expanded-collapse, .mt-group-head, .season-add-btn, .sp-sources-btn,
+  .proposed-message, .diff-box, .resolution-box { border-radius: var(--rb); }
+
+  /* text sitting on an accent fill */
+  .add-search-btn:hover, .season-add-btn:hover, .sp-add-season-btn:hover, .sp-anidb-toggle-btn:hover,
+  .planner-fetch-art:hover, .btn-primary:not(.btn-dismiss) { color: var(--on-accent); }
+
+  .top-nav a:focus-visible, button:focus-visible, a:focus-visible, select:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* the banner fades out by itself, so it works over any page background */
+  .sp-banner { background: none; -webkit-mask-image: linear-gradient(#000 35%, transparent); mask-image: linear-gradient(#000 35%, transparent); }
+  .sp-banner::after { background: none; }
+  .sp-section-label-row .sp-section-label { margin: 0; }
+
+  /* line icons for the nav (the letters DL, the gear and the glass stay for screen readers) */
+  .nav-links a::before { content: ''; display: var(--nav-ico); flex: none; width: 20px; height: 20px;
+    background: currentColor; -webkit-mask: var(--ico) center / contain no-repeat; mask: var(--ico) center / contain no-repeat; }
+  .nav-links a[href^="index"] { --ico: var(--i-cal); }
+  .nav-links a[href^="backlog"] { --ico: var(--i-backlog); }
+  .nav-links a[href^="list"] { --ico: var(--i-list); }
+  .nav-links a[href^="add"] { --ico: var(--i-add); }
+  .nav-links a[href^="reviews"] { --ico: var(--i-reviews); }
+  .nav-icon-btn, .nav-search-btn { font-size: 0; flex: none; }
+  .nav-search-btn span { font-size: 0; }
+  .nav-icon-btn::before, .nav-search-btn::before { content: ''; flex: none; width: 17px; height: 17px;
+    background: currentColor; -webkit-mask: var(--ico) center / contain no-repeat; mask: var(--ico) center / contain no-repeat; }
+  .nav-icon-btn[href^="downloads"] { --ico: var(--i-dl); }
+  .nav-icon-btn[href^="settings"] { --ico: var(--i-gear); }
+  .nav-search-btn { --ico: var(--i-search); }
+
+  /* month tiles: the bar uses its full width (Midnight reserves 34px for a tab that is not there) */
+  .mt > .svc-strip.h { padding: 5px 6px; gap: 5px 3px; }
+  .svc-dl { color: var(--muted); }
+  .month-grid { padding-bottom: 12px; } /* the closed status flower reaches past the last cell: no scrollbar for it */
+
+  /* status colours: the design's own set, everywhere */
+  .si-watching { background: var(--st-watching); }
+  .si-completed { background: var(--st-completed); }
+  .si-planning { background: var(--st-planning); }
+  .si-paused { background: var(--st-paused); }
+  .si-dropped { background: var(--st-dropped); }
+  .status-icon-btn, .sr-opt, .sf-ico, .nav-badge { color: var(--on-status, #fff); }
+  .sf-ico:not([class*="si-"]) { color: var(--sf-plain, var(--text)); }
+  .search-overlay { align-items: flex-start; } /* the box is as tall as its results */
+  .indiv { margin: 12px 20px 4px; }
+  .card-footer { flex: 1; }
+  .mt-first { border-color: var(--st-watching); box-shadow: 0 0 0 1px var(--st-watching); }
+  .mt-last { border-color: var(--st-paused); box-shadow: 0 0 0 1px var(--st-paused); }
+
+  /* phone: links whole (the scroll box clipped them), filters and tools on one row */
+  @media (max-width: 640px) {
+    .nav-links a { display: flex; align-items: center; }
+    .nav-brand { margin-right: 0; }
+    .status-filter-label, .wt-label { display: none; }
+    .status-filter { gap: 1px; margin-right: 0; padding-inline: 0; flex: none; }
+    .sf-ico-pill { width: 26px; height: 26px; } .sf-ico { width: 20px; height: 20px; }
+    .wt-toggle { margin-left: 0; }
+    .top-nav { column-gap: 7px; }
+    .nav-icon-btn, .nav-search-btn { width: 32px !important; height: 32px !important; margin: 0; }
+    #watched-toggle-mount { margin-left: auto; }
+  }
+}

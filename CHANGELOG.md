@@ -3,6 +3,13 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.49 — 2026-12-23
+- Six dark designs: Slab (the new default), Midnight (the original look), Glass, Modern, LCARS and Cinema. The
+  round button at the bottom right switches the design on the device you are on.
+- New Default Design setting on the Settings page, kept on the server: every device follows it unless it picked
+  its own design with the button.
+- Starfleet is now always dark, even on a device set to light mode.
+
 ## v0.4.48 — 2026-12-18
 - Settings page now shows the version that is live and this changelog.
 - A cour (part) of a season that has no episode range now gets one automatically each night, so its

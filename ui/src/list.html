@@ -11,13 +11,13 @@
   <link rel="preconnect" href="https://s4.anilist.co">
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/main.css?v=34">
+  <link rel="stylesheet" href="css/main.css?v=35">
   <style>
     /* ── List-page controls ──────────────────────────────────── */
 
     /* Type badges in card-meta */
     .lt-badge {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 8.5px;
       font-weight: 500;
       letter-spacing: 0.05em;
@@ -26,13 +26,13 @@
       border-radius: 3px;
       flex-shrink: 0;
     }
-    .lt-tv    { background: rgba(91,140,255,0.15); color: var(--accent); }
+    .lt-tv    { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
     .lt-anime { background: rgba(249,115,22,0.15); color: var(--st-paused); }
     .lt-movie { background: rgba(245,158,11,0.15); color: var(--st-planning); }
 
     /* Score in meta bar */
     .lt-score {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 9px;
       color: var(--muted);
       margin-left: auto;
@@ -55,7 +55,7 @@
     }
 
     .list-select {
-      font-family: 'DM Sans', sans-serif;
+      font-family: var(--font-ui);
       font-size: 11.5px;
       font-weight: 500;
       padding: 4px 26px 4px 10px;
@@ -77,7 +77,7 @@
     }
     .list-select:hover  { border-color: var(--faint); color: var(--text); }
     .list-select:focus  { border-color: var(--accent); }
-    .list-select option { background: #1b2030; color: var(--text); }
+    .list-select option { background: var(--surface-2); color: var(--text); }
     .list-select option:disabled { color: var(--faint); font-style: italic; }
 
     /* ── Filter blocks in the nav (names optional: hidden when space is short) ── */
@@ -95,7 +95,7 @@
 
     /* ── Count label ─────────────────────────────────────────── */
     .list-count {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 11px;
       color: var(--muted);
       letter-spacing: 0.04em;
@@ -119,7 +119,7 @@
     .indiv > summary::before { content: '▸'; font-size: 10px; transition: transform .12s; }
     .indiv[open] > summary::before { transform: rotate(90deg); }
     .indiv > summary:hover { color: var(--text); }
-    .indiv-count { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text);
+    .indiv-count { font-family: var(--font-mono); font-size: 11px; color: var(--text);
                    background: var(--surface-3); border-radius: 10px; padding: 0 7px; }
     .indiv-list { padding: 2px 12px 8px; border-top: 1px solid var(--border); }
     .indiv-row { display: flex; align-items: center; gap: 12px; padding: 4px 0; }
@@ -128,7 +128,7 @@
                   padding: 0 0 6px 4px; font-size: 12px; color: var(--text-dim, var(--text)); }
     .indiv-link input { width: 90px; padding: 3px 6px; border: 1px solid var(--border);
                         border-radius: 5px; background: transparent; color: var(--text);
-                        font-family: 'DM Mono', monospace; font-size: 12px; }
+                        font-family: var(--font-mono); font-size: 12px; }
     .indiv-link input.season { width: 64px; }
     .indiv-link button { padding: 3px 10px; border: 1px solid var(--border); border-radius: 5px;
                          background: transparent; color: var(--text); cursor: pointer; }
@@ -149,6 +149,7 @@
       padding: 60px 20px;
     }
   </style>
+  <script src="js/design.js?v=3"></script>
 </head>
 <body class="has-nav-controls">
 

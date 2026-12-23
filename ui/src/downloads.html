@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/main.css?v=34">
+  <link rel="stylesheet" href="css/main.css?v=35">
   <style>
     /* ── Downloads page ─────────────────────────────────────── */
     .dl-page {
@@ -25,7 +25,7 @@
       margin-bottom: 20px;
     }
     .dl-title {
-      font-family: 'Syne', sans-serif;
+      font-family: var(--font-head);
       font-size: 22px;
       font-weight: 700;
     }
@@ -69,12 +69,12 @@
     }
     .dl-ep-label {
       font-size: 12px; color: var(--muted);
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .dl-timestamp {
       font-size: 10px; color: var(--faint);
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       margin-top: 2px;
     }
 
@@ -89,7 +89,7 @@
     }
     .dl-action-btn:hover { border-color: var(--accent); color: var(--text); }
     .dl-action-btn.retry { color: var(--accent); border-color: var(--accent-d); }
-    .dl-action-btn.retry:hover { background: rgba(91,140,255,0.1); }
+    .dl-action-btn.retry:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
     .dl-action-btn.remove { color: var(--st-dropped); border-color: rgba(239,68,68,0.3); }
     /* on this device: play is blue, as on the cards (user 2026-11-11) */
     .dl-action-btn.dl-play { color: #fff; background: var(--st-completed); border-color: var(--st-completed); }
@@ -105,7 +105,7 @@
     .dl-deleted .dl-entry { opacity: .55; grid-template-columns: 1fr; }
     .dl-header-actions { display: flex; gap: 8px; align-items: center; }
     .dl-header-actions .dl-clear-btn { white-space: nowrap; }
-    .dl-check-note { font-size: 11px; color: var(--muted); font-family: 'DM Mono', monospace; margin: -12px 0 14px; }
+    .dl-check-note { font-size: 11px; color: var(--muted); font-family: var(--font-mono); margin: -12px 0 14px; }
     .dl-check-note:empty { display: none; }
 
     @media (max-width: 600px) {
@@ -114,6 +114,7 @@
       .dl-actions { justify-content: flex-end; }
     }
   </style>
+  <script src="js/design.js?v=3"></script>
 </head>
 <body>
 

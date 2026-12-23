@@ -220,6 +220,22 @@ async def test_settings_put_no_longer_persists_token(client):
     assert r2.json()["tmdb_api_key"] == TMDB_API_KEY
 
 
+async def test_settings_default_design_is_shared(client):
+    """The default design is kept on the server; a PUT without it leaves it alone,
+    null removes it."""
+    cookies = await _create_user(client)
+
+    async def put(body):
+        r = await client.put("/auth/settings", json=body, cookies=cookies)
+        assert r.status_code == 200
+        return (await client.get("/auth/settings", cookies=cookies)).json().get("default_design")
+
+    assert await put({}) is None
+    assert await put({"default_design": "glass"}) == "glass"
+    assert await put({"something_else": 1}) == "glass"
+    assert await put({"default_design": None}) is None
+
+
 async def test_settings_rejects_unauthenticated(client):
     """GET/PUT /auth/settings returns 401 without a session."""
     r = await client.get("/auth/settings")

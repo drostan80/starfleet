@@ -123,7 +123,7 @@
   padding: 0 26px;        /* clear of the picker (left) and the indicator (right) */
   min-height: 24px;       /* a one-line title still leaves room for them: the line below starts under them */
   color: #fff;
-  font: 600 13px/1.25 'DM Sans', sans-serif;
+  font: 600 13px/1.25 var(--font-ui);
   text-decoration: none;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
   overflow: hidden;
@@ -138,7 +138,7 @@
   justify-content: space-between;
   gap: 8px;
   margin-top: 3px;
-  font: 500 11px 'DM Mono', monospace;
+  font: 500 11px var(--font-mono);
   letter-spacing: 0.03em;
   color: rgba(255, 255, 255, 0.88);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
@@ -201,7 +201,7 @@
   min-height: 96px;           /* no banner yet */
   border-radius: 0 7px 7px 0;
   overflow: hidden;
-  background: linear-gradient(155deg, #141c2e 0%, #1a2340 50%, #202840 100%);
+  background: var(--art-bg);
 }
 /* the whole banner, scaled to the width: the row is as tall as the banner */
 .bn-img { display: block; width: 100%; height: auto; }
@@ -229,7 +229,7 @@
   align-self: flex-start;
   max-width: 100%;
   color: #fff;
-  font: 700 15px/1.2 'Syne', 'DM Sans', sans-serif;
+  font: 700 15px/1.2 var(--font-head);
   text-decoration: none;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
   overflow: hidden;
@@ -237,10 +237,10 @@
   white-space: nowrap;
 }
 .bn-title:hover { color: var(--accent); }
-.bn-line { display: flex; align-items: center; gap: 10px; font: 500 11px 'DM Mono', monospace; color: rgba(255, 255, 255, 0.9); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
+.bn-line { display: flex; align-items: center; gap: 10px; font: 500 11px var(--font-mono); color: rgba(255, 255, 255, 0.9); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
 .bn-badge { letter-spacing: 0.04em; }
 .bn-ep-title {
-  font: 400 12px 'DM Sans', sans-serif;
+  font: 400 12px var(--font-ui);
   color: rgba(255, 255, 255, 0.8);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
   overflow: hidden;
@@ -345,9 +345,9 @@
   padding: 6px 9px;
   border-bottom: 1px solid var(--border);
 }
-.month-num { font: 700 22px/1 'Syne', sans-serif; color: var(--text); }
-.month-ord { font: 500 10px 'DM Mono', monospace; color: var(--muted); align-self: flex-start; margin-top: 2px; }
-.month-dname { margin-left: 4px; font: 500 11px 'DM Sans', sans-serif; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.month-num { font: 700 22px/1 var(--font-head); color: var(--text); }
+.month-ord { font: 500 10px var(--font-mono); color: var(--muted); align-self: flex-start; margin-top: 2px; }
+.month-dname { margin-left: 4px; font: 500 11px var(--font-ui); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
 .month-cell.day-today .month-num, .month-cell.day-today .month-dname { color: var(--accent); }
 .month-body { display: flex; flex-direction: column; gap: 7px; padding: 7px; }
 
@@ -366,7 +366,7 @@
   justify-content: center;
   padding: 4px 30px;
   text-align: center;
-  font: 600 12px 'DM Sans', sans-serif;
+  font: 600 12px var(--font-ui);
   color: var(--muted);
 }
 .mt-banner.has-img .mt-fallback { display: none; }
@@ -412,9 +412,9 @@
   transition: opacity 0.12s ease;
 }
 .mt-tip.show { visibility: visible; opacity: 1; }
-.mt-tip-head { font: 700 12px/1.35 'DM Sans', sans-serif; }
-.mt-tip-ep { margin-top: 2px; font: 700 13px/1.35 'DM Sans', sans-serif; }
-.mt-tip-time { margin-top: 6px; font: 600 11px 'DM Mono', monospace; color: #f59e0b; letter-spacing: 0.03em; }
+.mt-tip-head { font: 700 12px/1.35 var(--font-ui); }
+.mt-tip-ep { margin-top: 2px; font: 700 13px/1.35 var(--font-ui); }
+.mt-tip-time { margin-top: 6px; font: 600 11px var(--font-mono); color: #f59e0b; letter-spacing: 0.03em; }
 
 /* Touchscreens have no hover: the small art-picker buttons stay visible (they can't be reached
    otherwise) and a long press shows the band / popup (cards-v2.js attachInfo). The band is hover-only
@@ -451,8 +451,8 @@
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
   padding: 4px 7px; border: 1px solid var(--accent); border-radius: 6px;
   background: var(--surface-2); cursor: pointer;
-  font: 600 11px 'DM Sans', system-ui, sans-serif; color: var(--text);
+  font: 600 11px var(--font-ui); color: var(--text);
 }
 .mt-group-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mt-group-collapse { font: 10px 'DM Mono', monospace; color: var(--muted); flex-shrink: 0; }
+.mt-group-collapse { font: 10px var(--font-mono); color: var(--muted); flex-shrink: 0; }
 .mt-group-head:hover { opacity: 0.8; }

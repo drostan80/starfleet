@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://s4.anilist.co">
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/main.css?v=34">
+  <link rel="stylesheet" href="css/main.css?v=35">
   <style>
     /* Force hidden attribute to work even on elements with explicit display */
     [hidden] { display: none !important; }
@@ -27,7 +27,7 @@
 
     /* Type buttons — EPISODIC/MOVIE × ANIME/TV */
     .type-btn {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 10.5px;
       font-weight: 500;
       letter-spacing: 0.04em;
@@ -61,7 +61,7 @@
     }
     .add-search-input {
       flex: 1;
-      font-family: 'DM Sans', system-ui, sans-serif;
+      font-family: var(--font-ui);
       font-size: 14px;
       padding: 7px 12px;
       border-radius: 5px;
@@ -78,7 +78,7 @@
       color: var(--faint);
     }
     .add-search-btn {
-      font-family: 'DM Sans', system-ui, sans-serif;
+      font-family: var(--font-ui);
       font-size: 13px;
       padding: 7px 16px;
       border-radius: 5px;
@@ -145,20 +145,20 @@
       padding: 10px 12px 6px;
     }
     .cand-title {
-      font-family: 'DM Sans', system-ui, sans-serif;
+      font-family: var(--font-ui);
       font-size: 14px;
       font-weight: 600;
       color: var(--text);
       line-height: 1.3;
     }
     .cand-year {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 11px;
       color: var(--muted);
       margin-left: 6px;
     }
     .cand-overview {
-      font-family: 'DM Sans', system-ui, sans-serif;
+      font-family: var(--font-ui);
       font-size: 12px;
       color: var(--muted);
       line-height: 1.45;
@@ -172,7 +172,7 @@
 
     /* IDs row */
     .cand-ids {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 9.5px;
       color: var(--faint);
       padding: 0 12px 6px;
@@ -187,7 +187,7 @@
       flex-wrap: nowrap;
     }
     .cand-chip {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 9px;
       font-weight: 500;
       letter-spacing: 0.04em;
@@ -238,7 +238,7 @@
 
     /* Season-of link */
     .cand-season-link {
-      font-family: 'DM Sans', system-ui, sans-serif;
+      font-family: var(--font-ui);
       font-size: 11px;
       color: var(--accent);
       padding: 2px 12px 8px;
@@ -250,8 +250,8 @@
 
     /* Auto-detect banner */
     .cand-match-banner {
-      background: rgba(91,140,255,0.08);
-      border-top: 1px solid rgba(91,140,255,0.15);
+      background: color-mix(in srgb, var(--accent) 8%, transparent);
+      border-top: 1px solid color-mix(in srgb, var(--accent) 15%, transparent);
       padding: 6px 12px;
       font-size: 11px;
       color: var(--accent);
@@ -288,7 +288,7 @@
       flex: 1;
     }
     .cand-confirm button {
-      font-family: 'DM Sans', system-ui, sans-serif;
+      font-family: var(--font-ui);
       font-size: 11px;
       padding: 4px 12px;
       border-radius: 4px;
@@ -347,7 +347,7 @@
       border-bottom: 1px solid var(--border);
       background: var(--surface-2);
       color: var(--text);
-      font-family: 'DM Sans', system-ui, sans-serif;
+      font-family: var(--font-ui);
       font-size: 13px;
       outline: none;
     }
@@ -385,7 +385,7 @@
       text-overflow: ellipsis;
     }
     .season-result-meta {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 10px;
       color: var(--muted);
     }
@@ -454,7 +454,7 @@
       overflow-y: auto;
     }
     .res-season-row {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 10.5px;
       color: var(--muted);
       padding: 3px 0;
@@ -483,7 +483,7 @@
       gap: 6px;
     }
     .season-form label {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 10px;
       color: var(--muted);
       text-transform: uppercase;
@@ -496,7 +496,7 @@
     }
     .season-form input[type="number"],
     .season-form input[type="text"] {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 12px;
       padding: 5px 8px;
       border-radius: 4px;
@@ -512,7 +512,7 @@
     .season-form .sf-anilist { width: 90px; }
     .season-form .sf-mal { width: 80px; }
     .season-add-btn {
-      font-family: 'DM Sans', system-ui, sans-serif;
+      font-family: var(--font-ui);
       font-size: 12px;
       padding: 6px 14px;
       border-radius: 5px;
@@ -546,7 +546,7 @@
       margin-top: 4px;
     }
     .reconcile-actions button {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 10px;
       padding: 3px 10px;
       border-radius: 3px;
@@ -567,7 +567,7 @@
       color: var(--st-paused);
     }
     .gap-resolve button {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 10px;
       padding: 3px 10px;
       border-radius: 3px;
@@ -622,7 +622,7 @@
     .browse-nav-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
     .browse-nav-btn:disabled { opacity: 0.3; cursor: default; }
     .browse-season-select {
-      font-family: 'DM Sans', system-ui, sans-serif;
+      font-family: var(--font-ui);
       font-size: 13px;
       padding: 5px 8px;
       border-radius: 5px;
@@ -729,7 +729,7 @@
       gap: 4px;
     }
     .browse-title {
-      font-family: 'DM Sans', system-ui, sans-serif;
+      font-family: var(--font-ui);
       font-size: 14px;
       font-weight: 600;
       color: var(--text);
@@ -741,7 +741,7 @@
       -webkit-box-orient: vertical;
     }
     .browse-meta {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 10px;
       color: var(--muted);
       letter-spacing: 0.02em;
@@ -754,7 +754,7 @@
       white-space: nowrap;
     }
     .browse-synopsis {
-      font-family: 'DM Sans', system-ui, sans-serif;
+      font-family: var(--font-ui);
       font-size: 11.5px;
       color: var(--muted);
       line-height: 1.4;
@@ -764,7 +764,7 @@
     }
     .browse-load-more {
       grid-column: 1 / -1;
-      font-family: 'DM Sans', system-ui, sans-serif;
+      font-family: var(--font-ui);
       font-size: 13px;
       padding: 10px 24px;
       border-radius: 5px;
@@ -811,17 +811,17 @@
       box-shadow: 0 4px 12px rgba(0,0,0,0.25);
     }
     .browse-link-tip strong {
-      font-family: 'DM Sans', system-ui, sans-serif;
+      font-family: var(--font-ui);
       font-size: 12px;
       color: var(--text);
     }
     .browse-link-tip .tip-id {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 11px;
       color: var(--accent);
     }
     .browse-link-tip .tip-hint {
-      font-family: 'DM Sans', system-ui, sans-serif;
+      font-family: var(--font-ui);
       font-size: 10px;
       color: var(--muted);
     }
@@ -850,7 +850,7 @@
     }
     .preview-title {
       flex: 1;
-      font-family: 'DM Sans', system-ui, sans-serif;
+      font-family: var(--font-ui);
       font-size: 13px;
       font-weight: 600;
       color: var(--text);
@@ -894,16 +894,17 @@
     @media (prefers-color-scheme: light) {
       :root:not([data-theme="dark"]) {
         .cand-card { box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
-        .cand-match-banner { background: rgba(91,140,255,0.06); }
+        .cand-match-banner { background: color-mix(in srgb, var(--accent) 6%, transparent); }
         .browse-card { box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
       }
     }
     :root[data-theme="light"] {
       .cand-card { box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
-      .cand-match-banner { background: rgba(91,140,255,0.06); }
+      .cand-match-banner { background: color-mix(in srgb, var(--accent) 6%, transparent); }
       .browse-card { box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
     }
   </style>
+  <script src="js/design.js?v=3"></script>
 </head>
 <body>
 

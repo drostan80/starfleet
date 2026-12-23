@@ -1,0 +1,95 @@
+/* CINEMA — true black, no boxes. The interface has no colour of its own: posters and status marks are the
+   only colour on the screen. Link icons sit out of the way until a poster is pointed at. */
+html[data-design="cinema"] {
+  --bg: #000; --surface: #0c0c0c; --surface-2: #141414; --surface-3: #242424; --border: #2b2b2b;
+  --text: #f4f4f4; --muted: #a0a0a0; --faint: #757575;
+  --accent: #fff; --accent-h: #d9d9d9; --accent-d: #3a3a3a; --on-accent: #000;
+  --st-watching: #3ddc84; --st-completed: #4d94ff; --st-planning: #ffc233; --st-paused: #ff8a3d; --st-dropped: #ff5252; --on-status: #000;
+  --av-ready: #3ddc84; --av-downloading: #ffc233; --av-airing: #4d94ff; --av-missing: #ff5252; --av-future: #8a8a8a;
+  --danger: #ff5252; --art-bg: #161616;
+  --font-head: 'Big Shoulders Display', 'Arial Narrow', sans-serif; --font-ui: 'Barlow', system-ui, sans-serif; --font-mono: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --r: 4px; --rb: 4px; --bw: 0px; --sh: none; --pop: #111;
+  --nav-h: 68px;
+  font-variant-numeric: tabular-nums;
+
+  .top-nav { background: #000; border: none; padding-inline: 32px; gap: 12px; }
+  .nav-brand img { height: 30px; width: 30px; } .nav-brand { margin-right: 14px; }
+  .nav-links { gap: 22px; }
+  .nav-links a { font: 800 23px/1 var(--font-head); letter-spacing: .005em; padding: 8px 0 7px; border-radius: 0; color: #7d7d7d; border-bottom: 3px solid transparent; background: none; }
+  .nav-links a:hover { color: #fff; background: none; } .nav-links a.active { color: #fff; background: none; border-bottom-color: #fff; }
+  .nav-badge { right: -15px; top: 0; font: 700 12px/17px var(--font-mono); height: 17px; min-width: 17px; }
+  .nav-controls { margin-left: 26px; }
+  .nav-icon-btn, .nav-search-btn { background: none; width: 34px; color: #b5b5b5; margin: 0; } .nav-icon-btn::before, .nav-search-btn::before { width: 21px; height: 21px; }
+  .view-modes { background: none; padding: 0; gap: 0; } .view-mode { font: 600 15px/1 var(--font-mono); letter-spacing: 0; padding: 8px 10px; border-radius: 3px; }
+  .view-mode.active { background: #fff; color: #000; }
+  .date-btn { background: none; border: none; font-size: 19px; color: #b5b5b5; } .date-range-label { font: 600 17px/1 var(--font-mono); color: #fff; letter-spacing: 0; }
+  .today-btn { background: none; border: 1px solid #5a5a5a; color: #fff; } .ctrl-sep { display: none; }
+  .status-filter-label { display: none; } .sf-ico-pill { border: none; background: none; color: #ddd; }
+  .fb-block { border: none; } .fb-btn { background: none; border: none; } .fb-btn.active { background: none; color: #fff; } .fb-btn svg { width: 21px; height: 21px; }
+  .list-select { background-color: #000; border-color: #444; color: #ddd; } .list-count, .bl-note { font-size: 16px !important; }
+  .reviews-controls { background: #000; padding-inline: 32px; }
+  .status-banner { padding-inline: 32px; }
+
+  /* month: a hairline and a big number, nothing around the day */
+  .calendar { padding: 14px 32px 60px; gap: 30px; }
+  .month-grid { gap: 26px 14px; padding-right: 24px; }
+  .month-cell { background: none; border: none; border-top: 1px solid #333; border-radius: 0; }
+  .month-head { border: none; padding: 9px 0 5px; align-items: baseline; }
+  .month-num { font-size: 38px; font-weight: 800; line-height: .9; } .month-ord { display: none; }
+  .month-dname { margin-left: 8px; font: 600 14.5px/1 var(--font-mono); text-transform: none; letter-spacing: 0; }
+  .month-cell.day-today { border-top: 4px solid #fff; box-shadow: none; } .month-cell.month-out { opacity: .38; }
+  .month-body { padding: 4px 0 0; gap: 10px; }
+  .mt { background: #111; border: none; } .mt-watched { opacity: .38; }
+  .mt-tip { background: #fff; color: #000; border: none; border-radius: 4px; -webkit-backdrop-filter: none; backdrop-filter: none; } .mt-tip-time { color: #444; font-size: 14px; }
+
+  .day-group { gap: 24px; } .day-label { width: 108px; border: none; padding: 0; gap: 3px; } .day-label .day-date { font: 900 84px/.8 var(--font-head); color: #6a6a6a; opacity: 1; letter-spacing: -.02em; }
+  .day-today .day-label .day-date { color: #fff; } .day-label .day-month { font: 600 16px/1 var(--font-mono); margin-top: 9px; }
+  .day-label .day-name { writing-mode: horizontal-tb; transform: none; align-self: flex-start; font: 600 16px/1 var(--font-mono); text-transform: none; letter-spacing: 0; }
+  .card-row { gap: 16px; }
+  .day-col.day-today { background: #0e0e0e; } .day-col-header { font: 800 19px/1 var(--font-head); color: #8d8d8d; border: none; } .day-col.day-today .day-col-header { color: #fff; }
+
+  /* posters: whole, larger, unframed */
+  .calendar, #list-grid { --card-w: 196px; --art-h: 294px; } #backlog-grid { --card-w: 226px; --art-h: 339px; }
+  .show-card, .group-card, .banner-row { background: none; }
+  .card2 { height: var(--art-h); } .card2-art, .card-body > .card-art { border-radius: 4px; }
+  .show-card:hover, .banner-row:hover, .group-card:hover { box-shadow: 0 0 0 2px #fff; }
+  .show-card .svc-strip:not(.h) { position: absolute; left: 0; top: 0; bottom: 0; width: 34px; z-index: 4; border: none; border-radius: 4px 0 0 4px; opacity: 0; pointer-events: none; transition: opacity .16s;
+    background: linear-gradient(90deg, rgba(0,0,0,.94), rgba(0,0,0,.62)); }
+  .show-card:hover .svc-strip:not(.h), .show-card:focus-within .svc-strip:not(.h), .show-card.info-on .svc-strip:not(.h), .banner-row:hover .svc-strip:not(.h) { opacity: 1; pointer-events: auto; }
+  @media (hover: none) { .show-card .svc-strip:not(.h) { opacity: 1; pointer-events: auto; } }
+  .card2-top { top: auto; bottom: 0; text-align: left; padding: 42px 26px 12px 44px; border: none; background: linear-gradient(transparent, rgba(0,0,0,.93) 46%); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .card2-title { padding: 0; min-height: 0; font: 800 21px/1.02 var(--font-head); -webkit-line-clamp: 3; } .card2-line { font-size: 14px; letter-spacing: 0; margin-top: 6px; }
+  .card2-art-btn { left: 42px; }
+  .card-meta { background: none; border: none; padding-inline: 0; height: 25px; } .card-footer { background: none; border: none; padding: 9px 0 6px; }
+  .show-card:not(.card2) .status-btn-wrap { right: 2px; } .show-card:not(.card2):hover { box-shadow: none; } .show-card:not(.card2):hover .card-body { box-shadow: 0 0 0 2px #fff; border-radius: 4px; }
+  .indiv { margin-inline: 32px; }
+  .show-title { font-size: 14px; } .ep-counts { justify-content: flex-start; padding: 0 26px 0 0; font-size: 14px; }
+  .lt-badge { background: none; padding: 0; font-size: 13.5px; text-transform: none; letter-spacing: 0; color: var(--muted); } .lt-score { font-size: 13.5px; }
+  .art-score { font: 800 19px/1 var(--font-head); background: rgba(0,0,0,.78); padding: 4px 8px; left: auto; right: 6px; }
+  .bn-title { font-size: 24px; font-weight: 800; } .bn-line { font-size: 15px; } .svc-strip.h { background: #0c0c0c; border: none; }
+  .status-tab .status-icon-btn { border-radius: 4px 0 4px 0; } .status-tab.radial-open .status-icon-btn, .status-tab:hover .status-icon-btn { border-radius: 50%; }
+
+  .sp-banner { height: 520px; } .sp-banner img { opacity: .66; } .sp-hero { margin-top: -270px; max-width: 1360px; grid-template-columns: 260px 1fr; gap: 40px; } .sp-body { max-width: 1360px; }
+  .sp-poster { width: 260px; height: 390px; border: none; } .sp-header { padding-top: 96px; }
+  .sp-title { font-size: 64px; font-weight: 900; line-height: .92; letter-spacing: -.01em; }
+  .sp-section-label { font-size: 28px; font-weight: 800; text-transform: none; letter-spacing: 0; color: #fff; } .sp-synopsis { font-size: 16px; }
+  .sp-meta-value, .sp-ext-badge, .sp-season-dates, .sp-season-ep-count, .sp-season-score, .sp-season-range-label, .sp-ep-num, .sp-ep-abs, .sp-ep-airdate { font-size: 14.5px; }
+  .sp-ext-badge { background: #161616; }
+  .sp-season-card, .sp-special-card { background: none; border: none; border-top: 1px solid #333; border-radius: 0; margin: 0; } .sp-season-hdr { padding: 18px 0; } .sp-season-hdr:hover { background: none; }
+  .sp-season-num { font-size: 26px; font-weight: 800; } .sp-season-body { border: none; margin-bottom: 26px; } .sp-season-poster { background: none; border: none; justify-content: flex-start; } .sp-ep-row { border-color: #1c1c1c; }
+  .settings-page h1, .dl-title, .login-card h1 { font-size: 44px; font-weight: 900; color: #fff; } .settings-page { padding: 32px; } .settings-section h2, .detail-show-title { font-size: 27px; font-weight: 800; text-transform: none; letter-spacing: 0; color: #fff; }
+  .type-btn, .filter-pill { font-size: 14.5px; text-transform: none; letter-spacing: 0; background: none; border-color: #444; } .type-btn.active, .filter-pill.active { background: #fff; color: #000; border-color: #fff; }
+  .add-search-btn { background: #fff; color: #000; } .ri-field, .ri-date, .ri-entity-type { font-size: 13px; } .dg-val, .diff-value, .ext-id-value { font: 500 13px/1.45 var(--font-ui); }
+  .review-item.selected { border-left-width: 4px; }
+  .search-overlay { background: rgba(0,0,0,.88); -webkit-backdrop-filter: none; backdrop-filter: none; } .search-input { font: 800 28px/1.1 var(--font-head); }
+
+  @media (max-width: 1600px) { .has-nav-controls { --nav-h: 112px; } .has-nav-controls .top-nav { padding-inline: 32px; } .has-nav-controls .nav-controls { margin-left: 0; } .fb-block:first-child { padding-left: 0; } }
+  @media (max-width: 900px) {
+    .sp-banner { height: 260px; } .sp-hero { grid-template-columns: 130px 1fr; gap: 18px; margin-top: -120px; } .sp-poster { width: 130px; height: 195px; } .sp-header { padding-top: 60px; } .sp-title { font-size: 38px; }
+  }
+  @media (max-width: 640px) {
+    --nav-h: 100px; .has-nav-controls { --nav-h: 148px; }
+    .top-nav, .has-nav-controls .top-nav { padding-inline: 14px; } .nav-links { gap: 13px; } .nav-links a { font-size: 19px; } .calendar { padding-inline: 14px; }
+    .day-label { width: 64px; } .day-label .day-date { font-size: 52px; } .nav-controls { margin-left: 0; }
+  }
+}

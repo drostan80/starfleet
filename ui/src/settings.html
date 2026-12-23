@@ -7,8 +7,8 @@
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/main.css?v=34">
-  <link rel="stylesheet" href="css/cards-v2.css?v=16">
+  <link rel="stylesheet" href="css/main.css?v=35">
+  <link rel="stylesheet" href="css/cards-v2.css?v=17">
   <style>
     .settings-section {
       margin-top: 32px;
@@ -16,7 +16,7 @@
       border-top: 1px solid var(--border);
     }
     .settings-section h2 {
-      font-family: 'Syne', system-ui, sans-serif;
+      font-family: var(--font-head);
       font-weight: 600;
       font-size: 1.1rem;
       margin-bottom: 16px;
@@ -61,7 +61,7 @@
       background: rgba(239, 68, 68, 0.12);
       border: 1px solid rgba(239, 68, 68, 0.3);
       color: #ef4444;
-      font-family: 'DM Sans', system-ui, sans-serif;
+      font-family: var(--font-ui);
       font-size: 0.88rem;
       font-weight: 500;
       padding: 8px 20px;
@@ -71,7 +71,7 @@
     }
     .btn-danger:hover { opacity: 0.85; }
     .about-version {
-      font-family: 'DM Mono', ui-monospace, monospace;
+      font-family: var(--font-mono);
       font-size: 0.95rem;
       margin-bottom: 14px;
     }
@@ -93,6 +93,7 @@
     .pw-msg.ok { display: block; color: var(--st-watching); }
     .pw-msg.err { display: block; color: #ef4444; }
   </style>
+  <script src="js/design.js?v=3"></script>
 </head>
 <body>
 
@@ -137,6 +138,20 @@
       <span class="settings-saved" id="settings-saved">✓ Saved</span>
     </div>
   </form>
+
+  <!-- ── Default design (js/design.js fills it in) ────── -->
+  <div class="settings-section">
+    <h2>Default Design</h2>
+    <div class="field-group">
+      <div class="dz-defaults" id="default-design" aria-label="Default design"></div>
+      <span class="field-hint">
+        Used on every device where you haven't picked another one with the
+        button at the bottom right. That button only changes the device you're on;
+        pick the design marked Default there to follow this setting again.
+      </span>
+      <span class="field-hint" id="default-design-msg" role="status"></span>
+    </div>
+  </div>
 
   <!-- ── Android app downloads (native only) ───────────── -->
   <div class="settings-section" id="app-downloads-section" style="display:none">

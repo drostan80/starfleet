@@ -1,0 +1,109 @@
+/* MODERN — after Seerr / Jellyseerr (tokens from its source: Tailwind gray + indigo, Inter, a 16rem sidebar,
+   rounded-xl posters with a hairline ring, details sliding over the art on hover). */
+html[data-design="modern"] {
+  --bg: #111827; --surface: #1f2937; --surface-2: #263244; --surface-3: #374151; --border: #374151;
+  --text: #f3f4f6; --muted: #a3abb9; --faint: #7b8494;
+  --accent: #818cf8; --accent-h: #6366f1; --accent-d: rgba(79,70,229,.45); --on-accent: #fff;
+  --indigo: #4f46e5;
+  --st-watching: #22c55e; --st-completed: #3b82f6; --st-planning: #eab308; --st-paused: #f97316; --st-dropped: #ef4444;
+  --av-ready: #22c55e; --av-downloading: #eab308; --av-airing: #818cf8; --av-missing: #ef4444; --av-future: #9ca3af;
+  --art-bg: #1f2937;
+  --font-head: 'Inter', system-ui, sans-serif; --font-ui: 'Inter', system-ui, sans-serif; --font-mono: 'Inter', system-ui, sans-serif;
+  --r: 12px; --rb: 6px; --sh: 0 1px 3px rgba(0,0,0,.3);
+  --nav-h: 64px; --side: 0px;
+  font-variant-numeric: tabular-nums;
+
+  body { background: linear-gradient(to top, #111827, transparent) 0 0 / 100% 256px no-repeat, linear-gradient(to bottom left, #1f2937, #111827) 0 0 / 100% 256px no-repeat, #111827; }
+  .top-nav { background: rgba(31,41,55,.97); border-bottom-color: transparent; gap: 10px; }
+  .nav-links a { color: #fff; border-radius: 6px; }
+  .nav-links a:hover { background: #374151; }
+  .nav-links a.active, .nav-links a.active:hover { background: linear-gradient(to bottom right, #4f46e5, #9333ea); }
+  .nav-badge { background: linear-gradient(to bottom right, #4f46e5, #9333ea); border: 1px solid #6366f1; line-height: 15px; }
+  .nav-icon-btn, .nav-search-btn { width: 36px; height: 36px; border-radius: 999px; background: rgba(17,24,39,.8); border: 1px solid #4b5563; color: #e5e7eb; }
+  .view-modes { background: rgba(17,24,39,.8); border: 1px solid #4b5563; padding: 2px; }
+  .view-mode { font-size: 12px; letter-spacing: 0; padding: 6px 11px; } .view-mode.active { background: var(--indigo); color: #fff; }
+  .date-btn { width: 30px; height: 30px; border-color: #4b5563; background: rgba(31,41,55,.8); }
+  .date-range-label { font-size: 13px; font-weight: 600; color: #d1d5db; letter-spacing: 0; }
+  .today-btn, .btn-primary:not(.btn-approve):not(.btn-revert):not(.btn-dismiss), .add-search-btn, .season-add-btn, .sp-art-fetch-btn, .sp-add-season-btn {
+    background: rgba(79,70,229,.85); border: 1px solid #6366f1; color: #fff; text-transform: none; letter-spacing: 0; font-weight: 500; font-family: var(--font-ui); }
+  .today-btn:hover, .btn-primary:not(.btn-approve):not(.btn-revert):not(.btn-dismiss):hover, .add-search-btn:hover, .season-add-btn:hover, .sp-add-season-btn:hover { background: #4f46e5; opacity: 1; }
+  .type-btn, .filter-pill { text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 500; }
+  .type-btn.active, .filter-pill.active { background: var(--indigo); border-color: #6366f1; color: #fff; }
+  .fb-btn.active { background: var(--indigo); border-color: #6366f1; }
+  .wt-track { background: var(--indigo); }
+  .field-group input, .add-search-input, .list-select, .browse-season-select { background-color: #374151; border-color: #6b7280; color: #fff; }
+  .add-search-input { border-radius: 999px; padding-inline: 18px; background-color: rgba(17,24,39,.8); }
+  .field-group label { text-transform: none; letter-spacing: 0; font-size: 13.5px; color: #d1d5db; }
+
+  /* the sidebar */
+  @media (min-width: 1024px) {
+    --side: 208px;
+    body:has(.top-nav) { padding-left: var(--side); }
+    .top-nav { padding-left: 24px; }
+    .top-nav::before { content: ''; position: fixed; left: 0; top: 0; bottom: 0; width: var(--side); border-right: 1px solid #374151; background: linear-gradient(180deg, #1f2937 0%, #131928 100%); }
+    .nav-brand { position: fixed; left: 22px; top: 22px; margin: 0; gap: 12px; color: #fff; }
+    .nav-brand img { width: 36px; height: 36px; }
+    .nav-brand::after { content: 'Starfleet'; font: 800 21px/1 var(--font-ui); letter-spacing: -.035em; }
+    .nav-links { position: fixed; left: 0; top: 92px; width: var(--side); padding: 0 14px; flex-direction: column; gap: 9px; --nav-ico: block; }
+    .nav-links a { display: flex; align-items: center; gap: 13px; padding: 10px 11px; font-size: 16px; }
+    .nav-links a::before { width: 22px; height: 22px; }
+    .nav-badge { position: static; margin-left: auto; border-radius: 6px; height: 20px; min-width: 22px; font-size: 11px; line-height: 19px; }
+    /* Downloads and Settings end the sidebar's list */
+    .nav-icon-btn { position: fixed; left: 14px; width: calc(var(--side) - 28px); height: 42px; padding: 0 11px; justify-content: flex-start; gap: 0; border: none; border-radius: 6px; background: transparent; color: #fff; }
+    .nav-icon-btn:hover { background: #374151; }
+    .nav-icon-btn::before { width: 22px; height: 22px; } .nav-icon-btn::after { font: 500 16px/1 var(--font-ui); margin-left: 13px; }
+    .nav-icon-btn[href^="downloads"] { top: 354px; } .nav-icon-btn[href^="downloads"]::after { content: 'Downloads'; }
+    .nav-icon-btn[href^="settings"] { top: 405px; } .nav-icon-btn[href^="settings"]::after { content: 'Settings'; }
+    .status-banner { left: var(--side); }
+    .month-grid { grid-template-columns: repeat(7, minmax(140px, 1fr)); gap: 8px; padding-right: 20px; }
+    .planner-grid[data-mode="3d"] .day-col { min-width: 290px; }
+    /* pages without controls: the search button becomes the wide search bar */
+    body:not(.has-nav-controls) .nav-spacer { display: none; }
+    body:not(.has-nav-controls) .nav-search-btn { flex: 1; order: -1; justify-content: flex-start; gap: 12px; padding: 0 16px; height: 40px; }
+    body:not(.has-nav-controls) .nav-search-btn::after { content: 'Search shows'; font: 400 15px/1 var(--font-ui); color: #d1d5db; }
+  }
+  @media (min-width: 1024px) and (max-width: 1840px) {
+    .has-nav-controls { --nav-h: 104px; }
+    .has-nav-controls .top-nav { flex-wrap: wrap; height: auto; min-height: var(--nav-h); padding-block: 8px; row-gap: 8px; }
+    .has-nav-controls .nav-controls { order: 10; flex-basis: 100%; margin-left: 0; }
+  }
+
+  .calendar { padding: 18px 24px 40px; }
+  .month-head { border-bottom: none; padding: 10px 11px 3px; align-items: center; } .month-num { font-size: 19px; } .month-ord { display: none; }
+  .month-dname { text-transform: none; letter-spacing: 0; font-size: 12px; }
+  .month-cell { background: rgba(31,41,55,.72); }
+  .month-cell.day-today { border-color: #6366f1; box-shadow: 0 0 0 1px #6366f1; }
+  .month-cell.day-today .month-num { background: linear-gradient(to bottom right, #4f46e5, #9333ea); color: #fff; padding: 5px 8px; border-radius: 7px; }
+  .month-cell.day-today .month-dname { color: #fff; }
+  .mt { background: #111827; }
+  .day-group { gap: 20px; }
+  .day-label { border: none; width: 92px; } .day-label .day-date { font-size: 30px; color: #fff; opacity: 1; }
+  .day-label .day-month { font-size: 14px; color: #9ca3af; } .day-label .day-name { writing-mode: horizontal-tb; transform: none; align-self: flex-start; text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 600; color: #d1d5db; }
+  .day-today .day-label .day-name { color: var(--accent); }
+  .card-row { gap: 16px; }
+
+  /* the title card: the poster grows, its details slide over it */
+  .show-card, .group-card { border-color: #374151; transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }
+  .show-card:not(.card2-plain):hover, .group-card:hover { transform: scale(1.035); border-color: #6b7280; box-shadow: 0 10px 20px rgba(0,0,0,.45); }
+  .card2-frost { background: linear-gradient(180deg, rgba(45,55,72,.35) 0%, rgba(45,55,72,.94) 100%); }
+  .card2-top { top: auto; bottom: 0; padding: 8px 10px 24px; text-align: left; background: none; border: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .card2-title { padding: 0; min-height: 0; font-size: 17px; line-height: 1.15; font-weight: 700; -webkit-line-clamp: 4; }
+  .card2-line { font-size: 11.5px; letter-spacing: 0; margin-top: 6px; }
+  .svc-strip { background: #182130; }
+  .status-tab .status-icon-btn { border-radius: 8px 0 var(--ri) 0; width: 15px; height: 15px; }
+  .status-tab.radial-open .status-icon-btn, .status-tab:hover .status-icon-btn { border-radius: 50%; }
+  .lt-badge { border-radius: 999px; font-size: 9.5px; font-weight: 600; padding: 2px 8px; color: #fff; border: 1px solid; }
+  .lt-tv { background: rgba(147,51,234,.8); border-color: #9333ea; } .lt-movie { background: rgba(37,99,235,.8); border-color: #3b82f6; } .lt-anime { background: rgba(79,70,229,.8); border-color: #6366f1; }
+  .card-meta { height: 28px; } .show-title { font-size: 12.5px; }
+  .art-score { border-radius: 999px; padding: 3px 8px; font-size: 11px; font-weight: 600; }
+
+  .sp-banner { height: 380px; } .sp-hero { margin-top: -220px; }
+  .sp-title { font-size: 36px; font-weight: 700; letter-spacing: -.02em; color: #fff; }
+  .sp-poster { border: none; border-radius: 8px; box-shadow: 0 25px 50px rgba(0,0,0,.5); }
+  .sp-section-label { text-transform: none; letter-spacing: 0; font-size: 22px; font-weight: 700; color: #d1d5db; }
+  .sp-synopsis { color: #9ca3af; opacity: 1; font-size: 15.5px; }
+  .sp-season-num { font-size: 17px; } .sp-ext-badge { background: #1f2937; border: 1px solid #374151; color: #d1d5db; }
+  .detail-show-title { font-size: 21px; } .settings-section h2, .settings-page h1, .dl-title { color: #d1d5db; text-transform: none; letter-spacing: 0; font-size: 22px; font-weight: 700; }
+  @media (max-width: 1023px) { .sp-banner { height: 220px; } .sp-hero { margin-top: -100px; } }
+  @media (max-width: 640px) { .nav-links a { padding: 7px 8px; font-size: 13px; } .nav-links { gap: 0; } --nav-h: 96px; .has-nav-controls { --nav-h: 150px; } }
+}

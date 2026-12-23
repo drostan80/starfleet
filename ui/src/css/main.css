@@ -40,6 +40,14 @@
   --av-missing:     #ef4444;  /* red   — aired but not available and not downloading */
   --av-future:      #6b7494;
 
+  --accent-h:  #4a7bef;   /* accent, hovered */
+  --on-accent: #fff;      /* text on an accent fill */
+  --art-bg: linear-gradient(155deg, #141c2e 0%, #1a2340 50%, #202840 100%);
+
+  --font-head: 'Syne', 'DM Sans', system-ui, sans-serif;
+  --font-ui:   'DM Sans', system-ui, sans-serif;
+  --font-mono: 'DM Mono', ui-monospace, monospace;
+
   --nav-h:  48px;
   --ctrl-h: 44px;
   --card-w: 185px;
@@ -73,7 +81,7 @@
 }
 
 body {
-  font-family: 'DM Sans', system-ui, sans-serif;
+  font-family: var(--font-ui);
   background: var(--bg);
   color: var(--text);
   min-height: 100vh;
@@ -139,7 +147,7 @@ body {
   border-radius: 8px;
   background: var(--st-dropped);
   color: #fff;
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 600;
   line-height: 16px;
@@ -403,7 +411,7 @@ body {
 }
 
 .view-mode {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10.5px;
   font-weight: 500;
   padding: 4px 10px;
@@ -437,7 +445,7 @@ body {
 .date-btn:hover { color: var(--text); background: var(--surface-3); }
 
 .date-range-label {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11.5px;
   color: var(--muted);
   letter-spacing: 0.04em;
@@ -447,7 +455,7 @@ body {
 
 .today-btn {
   margin-left: 0;
-  font-family: 'DM Sans', sans-serif;
+  font-family: var(--font-ui);
   font-size: 12px;
   font-weight: 600;
   padding: 5px 13px;
@@ -459,7 +467,7 @@ body {
   transition: all 0.12s;
   letter-spacing: 0.02em;
 }
-.today-btn:hover { background: var(--accent); color: #fff; }
+.today-btn:hover { background: var(--accent); color: var(--on-accent); }
 
 /* ── Calendar body ───────────────────────────────────────── */
 .calendar {
@@ -508,7 +516,7 @@ body {
 }
 
 .day-label .day-month {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   color: var(--muted);
   letter-spacing: 0.04em;
@@ -537,7 +545,7 @@ body {
 }
 
 .day-name {
-  font-family: 'Syne', sans-serif;
+  font-family: var(--font-head);
   font-weight: 800;
   font-size: 18px;
   color: var(--text);
@@ -546,7 +554,7 @@ body {
 }
 
 .day-date {
-  font-family: 'Syne', sans-serif;
+  font-family: var(--font-head);
   font-weight: 800;
   font-size: 12px;
   color: var(--muted);
@@ -625,7 +633,7 @@ body {
 }
 
 .day-col-header {
-  font-family: 'Syne', sans-serif;
+  font-family: var(--font-head);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -754,7 +762,7 @@ body {
 }
 
 .planner-title {
-  font-family: 'Syne', sans-serif;
+  font-family: var(--font-head);
   font-size: 17px;
   font-weight: 700;
   color: var(--text);
@@ -778,7 +786,7 @@ body {
 }
 
 .planner-badge {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 15px;
   font-weight: 600;
   color: var(--accent);
@@ -787,7 +795,7 @@ body {
 }
 
 .planner-airtime {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   color: var(--muted);
   letter-spacing: 0.02em;
@@ -941,7 +949,7 @@ body {
   gap: 6px;
 }
 .group-card .group-count {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 28px;
   font-weight: 700;
   color: #fff;
@@ -949,7 +957,7 @@ body {
   line-height: 1;
 }
 .group-card .group-label {
-  font-family: 'DM Sans', system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 11px;
   color: rgba(255,255,255,0.8);
   text-shadow: 0 1px 4px rgba(0,0,0,0.6);
@@ -960,7 +968,7 @@ body {
   padding: 8px 10px;
 }
 .group-card .group-title {
-  font-family: 'DM Sans', system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 12px;
   font-weight: 600;
   color: var(--text);
@@ -969,7 +977,7 @@ body {
   text-overflow: ellipsis;
 }
 .group-card .group-meta {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   color: var(--muted);
   margin-top: 2px;
@@ -1004,18 +1012,18 @@ body {
 }
 .group-expanded-info { flex: 1; min-width: 0; }
 .group-expanded-title {
-  font-family: 'DM Sans', system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 14px;
   font-weight: 600;
   color: var(--text);
 }
 .group-expanded-meta {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   color: var(--muted);
 }
 .group-expanded-collapse {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   padding: 4px 10px;
   border-radius: 4px;
@@ -1077,7 +1085,7 @@ body {
 }
 
 .ep-badge {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 9.5px;
   font-weight: 500;
   color: var(--text);
@@ -1087,7 +1095,7 @@ body {
 }
 
 .airtime {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 9px;
   color: var(--muted);
   flex: 1;
@@ -1101,11 +1109,11 @@ body {
 .air-change-other, .air-change-chosen {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 13px; height: 13px; padding: 0 3px; border-radius: 7px;
-  font-family: 'DM Mono', monospace; font-size: 10px; font-weight: 700; line-height: 1;
+  font-family: var(--font-mono); font-size: 10px; font-weight: 700; line-height: 1;
   color: #0d0f14;
 }
 .air-change-other  { background: var(--st-planning); }   /* ! another source moved */
-.air-change-chosen { background: var(--accent); color: #fff; }  /* ? the followed schedule moved */
+.air-change-chosen { background: var(--accent); color: var(--on-accent); }  /* ? the followed schedule moved */
 
 .avail-icon {
   font-size: 10px;
@@ -1194,7 +1202,7 @@ body {
   flex: 1;
   position: relative;
   overflow: hidden;
-  background: linear-gradient(155deg, #141c2e 0%, #1a2340 50%, #202840 100%);
+  background: var(--art-bg);
 }
 
 .card-art img {
@@ -1235,7 +1243,7 @@ body {
   position: absolute;
   bottom: 6px;
   left: 6px;
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 500;
   color: rgba(255,255,255,0.9);
@@ -1403,7 +1411,7 @@ body {
 .show-title:hover { color: var(--accent); }
 
 .ep-counts {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 9.5px;
   color: var(--muted);
   display: flex;
@@ -1491,7 +1499,7 @@ body {
 }
 
 .settings-page h1 {
-  font-family: 'Syne', sans-serif;
+  font-family: var(--font-head);
   font-weight: 800;
   font-size: 22px;
   margin-bottom: 24px;
@@ -1511,7 +1519,7 @@ body {
 }
 
 .field-group input {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   padding: 9px 12px;
   border-radius: 6px;
@@ -1534,21 +1542,21 @@ body {
 .settings-actions { display: flex; gap: 10px; margin-top: 6px; }
 
 .btn-primary {
-  font-family: 'DM Sans', sans-serif;
+  font-family: var(--font-ui);
   font-size: 13px;
   font-weight: 600;
   padding: 9px 20px;
   border-radius: 7px;
   background: var(--accent);
   border: none;
-  color: #fff;
+  color: var(--on-accent);
   cursor: pointer;
   transition: opacity 0.12s;
 }
 .btn-primary:hover { opacity: 0.85; }
 
 .btn-secondary {
-  font-family: 'DM Sans', sans-serif;
+  font-family: var(--font-ui);
   font-size: 13px;
   font-weight: 500;
   padding: 9px 16px;
@@ -1587,11 +1595,11 @@ body {
   transition: color 0.12s;
   flex-shrink: 0;
   margin-right: 4px;
-  font-family: 'DM Sans', system-ui, sans-serif;
+  font-family: var(--font-ui);
 }
 .nav-search-btn:hover { color: var(--text); }
 .nav-search-btn kbd {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   color: var(--faint);
   margin-left: 3px;
@@ -1647,14 +1655,14 @@ body {
   border: none;
   outline: none;
   color: var(--text);
-  font-family: 'DM Sans', system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 15px;
   caret-color: var(--accent);
 }
 .search-input::placeholder { color: var(--faint); }
 
 .search-hint {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   line-height: normal;
   color: var(--faint);
@@ -1741,13 +1749,13 @@ body {
   max-height: 80vh; overflow-y: auto; position: relative;
 }
 .sp-art-modal-title {
-  font-family: 'Syne', sans-serif; font-size: 18px; font-weight: 700;
+  font-family: var(--font-head); font-size: 18px; font-weight: 700;
   margin: 0 0 16px 0; color: var(--text);
 }
 .sp-art-fetch-btn {
-  background: var(--accent); color: #fff; border: none;
+  background: var(--accent); color: var(--on-accent); border: none;
   border-radius: 6px; padding: 8px 18px; cursor: pointer;
-  font-family: 'DM Sans', sans-serif; font-size: 13px;
+  font-family: var(--font-ui); font-size: 13px;
   margin-bottom: 16px;
 }
 .sp-art-fetch-btn:disabled { opacity: 0.6; cursor: wait; }
@@ -1790,12 +1798,12 @@ body {
   align-items: center;
 }
 .sp-art-source {
-  font-family: 'DM Mono', monospace; font-size: 10px;
+  font-family: var(--font-mono); font-size: 10px;
   text-transform: uppercase; padding: 2px 6px;
   border-radius: 3px; background: var(--surface-3); color: var(--muted);
 }
 .sp-art-dims {
-  font-family: 'DM Mono', monospace; font-size: 10px;
+  font-family: var(--font-mono); font-size: 10px;
   color: var(--muted);
 }
 .sp-art-selected-badge {

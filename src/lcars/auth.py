@@ -15,8 +15,8 @@ A0 (Android app plan, DESIGN.md §8) — lcars_token/tmdb_api_key are
 served by GET /auth/settings straight from LCARS config, never typed
 by a user or stored in `web_setting`; lcars_url/home_server_host are
 derived client-side (location.origin/location.hostname). The
-`web_setting` table remains for any future genuinely-shared setting
-(SHARED_SETTING_KEYS is empty, not removed). Machine-specific settings
+`web_setting` table holds the genuinely-shared settings
+(SHARED_SETTING_KEYS: the default design, 2026-12-23). Machine-specific settings
 (mpv helper URL) stay in localStorage on the client.
 """
 
@@ -38,9 +38,10 @@ SESSION_TTL_DAYS = 30
 # Allowed shared-setting keys — everything else stays in localStorage.
 # A0 (Android app plan, DESIGN.md §8): lcars_url/lcars_token/home_server_host/
 # tmdb_api_key are now derived or served from LCARS config instead of being
-# typed by a user and shared via this table — emptied, not removed, since a
-# future genuinely-shared setting could still use this mechanism.
-SHARED_SETTING_KEYS: frozenset[str] = frozenset()
+# typed by a user and shared via this table.
+# default_design (user 2026-12-23): the design used by every device that has not
+# picked its own with the switcher (ui/src/js/design.js owns the list of designs).
+SHARED_SETTING_KEYS: frozenset[str] = frozenset({"default_design"})
 
 
 def _now_iso() -> str:
@@ -208,8 +209,8 @@ async def settings_handler(request: Request) -> Response:
     except Exception:
         return JSONResponse({"error": "invalid request body"}, status_code=400)
 
-    for key in SHARED_SETTING_KEYS:
-        value = body.get(key)
+    for key in SHARED_SETTING_KEYS & body.keys():
+        value = body[key]
         if value is not None:
             conn.execute(
                 "INSERT INTO web_setting (key, value) VALUES (?, ?)"
@@ -217,7 +218,7 @@ async def settings_handler(request: Request) -> Response:
                 (key, str(value)),
             )
         else:
-            # If explicitly null/absent, remove it.
+            # Explicitly null: remove it. An absent key is left alone.
             conn.execute("DELETE FROM web_setting WHERE key = ?", (key,))
     conn.commit()
     return JSONResponse({"ok": True})

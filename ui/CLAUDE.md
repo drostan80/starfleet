@@ -65,6 +65,15 @@ cannot set. Calendar uses 30s polling instead. Future: add
   with real SVG icons when available)
 - Card max 10/row, portrait ~150×240px, `posterUrl` for cover art
 
+## Designs (user 2026-12-23: all six kept, with the switcher)
+
+`src/js/design.js` (a blocking classic script in every page's `<head>`) lists the designs, sets
+`<html data-design>` and builds the switcher; the CSS is `src/css/designs/shared.css` + one file per design.
+Midnight = `main.css` alone, no attribute. The default design is the server setting `default_design`
+(`/auth/settings`); the switcher overrides it per device (localStorage). A UI change must look right in all six:
+use the CSS variables, no hard-coded colours or fonts. After an edit bump `V` in `design.js` (design CSS) and its
+`?v=` in every page. `nginx.conf` serves `design.js` without login (the login page needs it).
+
 ## What NOT to build (Phase 1)
 
 Lists, global search, web player, Android wrapping, Tailscale selector.

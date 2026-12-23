@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/main.css?v=34">
+  <link rel="stylesheet" href="css/main.css?v=35">
   <style>
     /* ── Reviews page ────────────────────────────────────────── */
     .reviews-controls {
@@ -25,7 +25,7 @@
     }
 
     .reviews-count {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 11px;
       color: var(--muted);
       letter-spacing: 0.04em;
@@ -38,7 +38,7 @@
       margin-left: 8px;
     }
     .filter-pill {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 10px;
       padding: 3px 8px;
       border-radius: 4px;
@@ -50,7 +50,7 @@
       user-select: none;
     }
     .filter-pill:hover { color: var(--text); background: var(--surface-3); }
-    .filter-pill.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .filter-pill.active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 
     .toggle-resolved {
       display: flex;
@@ -70,7 +70,7 @@
     .toggle-resolved:hover { color: var(--text); }
 
     .refresh-btn {
-      font-family: 'DM Sans', sans-serif;
+      font-family: var(--font-ui);
       font-size: 12px;
       font-weight: 600;
       padding: 5px 12px;
@@ -142,7 +142,7 @@
       gap: 6px;
     }
     .ri-entity-type {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 9px;
       font-weight: 500;
       letter-spacing: 0.05em;
@@ -154,7 +154,7 @@
       flex-shrink: 0;
     }
     .ri-field {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 10px;
       color: var(--accent);
     }
@@ -176,7 +176,7 @@
       color: var(--faint);
     }
     .ri-date {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 9px;
       color: var(--faint);
       margin-left: auto;
@@ -216,14 +216,14 @@
     }
     .detail-header-info { flex: 1; min-width: 0; }
     .detail-show-title {
-      font-family: 'Syne', sans-serif;
+      font-family: var(--font-head);
       font-size: 16px;
       font-weight: 700;
       color: var(--text);
       margin: 0 0 4px;
     }
     .detail-episode-ctx {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 12px;
       color: var(--accent);
       margin-bottom: 2px;
@@ -265,7 +265,7 @@
       color: var(--muted);
     }
     .dg-val {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 11px;
       color: var(--text);
       word-break: break-all;
@@ -302,7 +302,7 @@
     .diff-box.before .diff-label { color: var(--st-dropped); }
     .diff-box.after .diff-label { color: var(--st-watching); }
     .diff-value {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 12px;
       color: var(--text);
       word-break: break-all;
@@ -331,7 +331,7 @@
       margin-top: 6px;
     }
     .chain-item {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 10px;
       color: var(--muted);
       padding: 3px 8px;
@@ -395,7 +395,7 @@
       margin-top: 4px;
     }
     .inline-edit input {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 12px;
       padding: 5px 10px;
       border-radius: 5px;
@@ -424,7 +424,7 @@
 
     /* ── Resolve form ────────────────────────────────────────── */
     .resolve-form textarea {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 12px;
       padding: 8px 10px;
       border-radius: 6px;
@@ -501,7 +501,7 @@
       flex-shrink: 0;
     }
     .conflict-card-title {
-      font-family: 'Syne', sans-serif;
+      font-family: var(--font-head);
       font-size: 13px;
       font-weight: 700;
       color: var(--text);
@@ -512,7 +512,7 @@
       gap: 6px;
     }
     .conflict-tag {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 9px;
       padding: 2px 6px;
       border-radius: 3px;
@@ -521,10 +521,10 @@
     }
     .conflict-tag.watching { background: rgba(34,197,94,0.15); color: var(--st-watching); }
     .conflict-tag.planned { background: rgba(245,158,11,0.15); color: var(--st-planning); }
-    .conflict-tag.tracked { background: rgba(91,140,255,0.15); color: var(--accent); }
+    .conflict-tag.tracked { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
     .conflict-tag.untracked { background: rgba(239,68,68,0.1); color: var(--st-dropped); }
     .conflict-ids {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 10px;
       color: var(--muted);
       line-height: 1.6;
@@ -563,14 +563,14 @@
       align-items: center;
     }
     .ext-id-label {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 11px;
       font-weight: 500;
       color: var(--muted);
       text-transform: uppercase;
     }
     .ext-id-value {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 11px;
       color: var(--text);
     }
@@ -585,13 +585,13 @@
       align-items: center;
     }
     .id-form-grid label {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 11px;
       font-weight: 500;
       color: var(--muted);
     }
     .id-form-grid input {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 12px;
       padding: 5px 10px;
       border-radius: 5px;
@@ -611,7 +611,7 @@
       margin-top: 6px;
     }
     .season-row-label {
-      font-family: 'DM Mono', monospace;
+      font-family: var(--font-mono);
       font-size: 10px;
       color: var(--faint);
       grid-column: 1 / -1;
@@ -622,6 +622,7 @@
     /* PLAN-CODE 8.8: a choice waiting for its tick */
     .btn-choice:disabled { opacity: .35; cursor: not-allowed; filter: grayscale(1); }
   </style>
+  <script src="js/design.js?v=3"></script>
 </head>
 <body>
 
