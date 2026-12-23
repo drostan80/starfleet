@@ -1,6 +1,7 @@
 package com.drostan.starfleet
 
 import android.content.Context
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -21,6 +22,8 @@ object WatchEventRetryQueue {
     private const val PREFS_NAME = "starfleet_watch_retry"
     private const val KEY = "pending"
 
+    // Synchronized with flush: a watch queued while the others are being sent was overwritten by flush's write.
+    @Synchronized
     fun enqueue(context: Context, showId: String, season: Int?, episode: Int?, watchedAtIso: String) {
         val prefs = prefs(context)
         val arr = JSONArray(prefs.getString(KEY, "[]"))
@@ -35,21 +38,23 @@ object WatchEventRetryQueue {
         prefs.edit().putString(KEY, arr.toString()).apply()
     }
 
-    /** Attempts every queued event; entries that still fail stay queued. */
+    /** Sends every queued event again; those that fail stay queued, those LCARS refuses for good are dropped. */
+    @Synchronized
     fun flush(context: Context) {
         val prefs = prefs(context)
         val arr = JSONArray(prefs.getString(KEY, "[]"))
         val remaining = JSONArray()
         for (i in 0 until arr.length()) {
             val item = arr.getJSONObject(i)
-            val ok = LcarsClient.addWatchEvent(
+            val sent = LcarsClient.addWatchEvent(
                 context,
                 item.getString("showId"),
                 if (item.isNull("season")) null else item.getInt("season"),
                 if (item.isNull("episode")) null else item.getInt("episode"),
                 item.getString("watchedAt"),
             )
-            if (!ok) remaining.put(item)
+            if (sent == WatchSend.FAILED) remaining.put(item)
+            else if (sent == WatchSend.REFUSED) Log.w("WatchEventRetryQueue", "dropped, not in LCARS: $item")
         }
         prefs.edit().putString(KEY, remaining.toString()).apply()
     }

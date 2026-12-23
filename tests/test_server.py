@@ -12954,7 +12954,9 @@ async def test_a_watch_of_something_lcars_does_not_have_is_refused_by_name(
         caplog.clear()
         response = await client.post(
             "/", json={"query": watch, "variables": variables}, headers=auth_headers())
-        assert name in response.json()["errors"][0]["message"]
+        error = response.json()["errors"][0]
+        assert name in error["message"]
+        assert error["extensions"]["code"] == "WATCH_NOT_IN_LCARS"  # the Android app reads it
         assert "watch refused" in caplog.text and name in caplog.text
     count = db.get_connection().execute("SELECT count(*) FROM watch_event").fetchone()[0]
     assert count == 0

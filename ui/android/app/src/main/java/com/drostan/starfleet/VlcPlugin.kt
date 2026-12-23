@@ -233,9 +233,9 @@ class VlcPlugin : Plugin() {
         val appContext = context.applicationContext
         Thread {
             val watchedAtIso = java.time.Instant.now().toString()
-            val ok = LcarsClient.addWatchEvent(appContext, resolvedShowId, season, episodeNum, watchedAtIso)
-            Log.d("VlcPlugin", "addWatchEvent ok=$ok showId=$resolvedShowId season=$season episode=$episodeNum")
-            if (!ok) {
+            val sent = LcarsClient.addWatchEvent(appContext, resolvedShowId, season, episodeNum, watchedAtIso)
+            Log.d("VlcPlugin", "addWatchEvent $sent showId=$resolvedShowId season=$season episode=$episodeNum")
+            if (sent == WatchSend.FAILED) {
                 WatchEventRetryQueue.enqueue(appContext, resolvedShowId, season, episodeNum, watchedAtIso)
             }
         }.start()

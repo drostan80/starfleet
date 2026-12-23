@@ -4076,6 +4076,10 @@ def resolve_add_watch_event(
     return dict(row)
 
 
+# The Android app stops resending a watch refused with this code (LcarsClient.kt): do not rename it.
+WATCH_NOT_IN_LCARS = "WATCH_NOT_IN_LCARS"
+
+
 def _refuse_unknown_watch(conn, show_id, season, episode, watched_at, platform) -> None:
     """A watch of something LCARS does not have is refused by name (2026-12-23: the app kept sending
     one, and "FOREIGN KEY constraint failed" did not tell which)."""
@@ -4089,7 +4093,8 @@ def _refuse_unknown_watch(conn, show_id, season, episode, watched_at, platform) 
         what += f" S{season:02d}E{episode:02d}"
     log.warning("watch refused, not in LCARS: %s, watched %s, from %s", what, watched_at,
                 platform or "unknown")
-    raise GraphQLError(f"{what} is not in LCARS, so this watch was not saved")
+    raise GraphQLError(f"{what} is not in LCARS, so this watch was not saved",
+                       extensions={"code": WATCH_NOT_IN_LCARS})
 
 
 def _complete_watched_film(conn, show_id: str, platform: str | None) -> None:

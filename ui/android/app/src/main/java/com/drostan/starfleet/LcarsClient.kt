@@ -37,7 +37,10 @@ object LcarsClient {
 
     private val JSON_MEDIA_TYPE = "application/json".toMediaType()
 
-    private fun graphql(context: Context, query: String, variables: JSONObject): JSONObject? {
+    /** `keepErrors`: LCARS's answer also when it is an error (HTTP 400); null then only means no JSON answer. */
+    private fun graphql(
+        context: Context, query: String, variables: JSONObject, keepErrors: Boolean = false,
+    ): JSONObject? {
         val serverUrl = serverUrl(context) ?: return null
         val token = bearerToken(context) ?: return null
         val body = JSONObject().apply {
@@ -52,7 +55,7 @@ object LcarsClient {
             .build()
         return http.newCall(request).execute().use { response ->
             val text = response.body?.string() ?: return null
-            if (!response.isSuccessful) return null
+            if (!response.isSuccessful && !keepErrors) return null
             JSONObject(text)
         }
     }
@@ -228,11 +231,11 @@ object LcarsClient {
 
     /**
      * A4 step 37 — fired from VlcPlugin's own onActivityResult, independent
-     * of the local SQLite `watched` write eviction (step 36) reads. Returns
-     * whether the network call succeeded; VlcPlugin queues a retry (via
-     * WatchEventRetryQueue) on false rather than blocking or losing it.
+     * of the local SQLite `watched` write eviction (step 36) reads. On
+     * FAILED VlcPlugin queues a retry (via WatchEventRetryQueue) rather
+     * than blocking or losing it; REFUSED is final.
      */
-    fun addWatchEvent(context: Context, showId: String, season: Int?, episode: Int?, watchedAtIso: String): Boolean {
+    fun addWatchEvent(context: Context, showId: String, season: Int?, episode: Int?, watchedAtIso: String): WatchSend {
         val variables = JSONObject().apply {
             put("showId", showId)
             put("season", season ?: JSONObject.NULL)
@@ -241,11 +244,34 @@ object LcarsClient {
             put("platform", "android-vlc")
         }
         val json = try {
-            graphql(context, ADD_WATCH_EVENT_MUTATION, variables)
+            graphql(context, ADD_WATCH_EVENT_MUTATION, variables, keepErrors = true)
         } catch (e: Exception) {
             null
-        } ?: return false
-        return json.has("data") && !json.has("errors")
+        }
+        return WatchSend.of(json)
+    }
+}
+
+/** What became of a watch sent to LCARS. */
+enum class WatchSend {
+    SAVED,
+    /** LCARS has no such episode (2026-12-23: one renumbered since): sending it again cannot help. */
+    REFUSED,
+    /** Anything else (offline, server down, another error): send it again later. */
+    FAILED;
+
+    companion object {
+        private const val NOT_IN_LCARS = "WATCH_NOT_IN_LCARS"  // resolvers.py
+
+        fun of(answer: JSONObject?): WatchSend {
+            if (answer == null) return FAILED
+            val errors = answer.optJSONArray("errors")
+                ?: return if (answer.optJSONObject("data")?.optJSONObject("addWatchEvent") != null) SAVED else FAILED
+            val refused = (0 until errors.length()).any {
+                errors.optJSONObject(it)?.optJSONObject("extensions")?.optString("code") == NOT_IN_LCARS
+            }
+            return if (refused) REFUSED else FAILED
+        }
     }
 }
 
