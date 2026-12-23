@@ -11,9 +11,9 @@
   <link rel="preconnect" href="https://s4.anilist.co">
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/main.css?v=39">
-  <link rel="stylesheet" href="css/cards-v2.css?v=19">
-  <script src="js/design.js?v=9"></script>
+  <link rel="stylesheet" href="css/main.css?v=40">
+  <link rel="stylesheet" href="css/cards-v2.css?v=20">
+  <script src="js/design.js?v=10"></script>
 </head>
 <body class="has-nav-controls">
 
@@ -36,6 +36,10 @@
       <button class="view-mode active" data-mode="month">Month</button>
     </div>
     <button class="view-mode layout-toggle" id="planner-btn" title="Planner view">▥</button>
+    <div class="view-modes" id="planner-art" role="group" aria-label="Planner art" hidden>
+      <button class="view-mode" data-art="posters">Posters</button>
+      <button class="view-mode" data-art="banners">Banners</button>
+    </div>
     <div class="ctrl-sep"></div>
     <div class="date-nav">
       <button class="date-btn" id="prev-period-btn" title="Previous period">«</button>
@@ -69,7 +73,7 @@
 <div class="calendar" id="calendar"></div>
 
 <script type="module">
-  import { init } from './js/calendar.js?v=80';
+  import { init } from './js/calendar.js?v=81';
   import { initSearch } from './js/search.js?v=14';
   await init();
   initSearch();

@@ -22,9 +22,9 @@ import { arrIcon, _anilistSvg, _malSvg, _mpvSvg, _jellyfinSvg, _tvdbSvg, _imdbMa
 import { startDownload, isOnDevice, playOffline } from './downloads.js?v=5';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
-  registerHelpers, buildCardV2, buildBannerRow, buildBannerGroup, buildMonthTile, patchBannerRows,
-  markSeasonEnds,
-} from './cards-v2.js?v=15';
+  registerHelpers, buildCardV2, buildBannerRow, buildBannerGroup, buildBannerTile, patchBannerRows,
+  markSeasonEnds, detailsOpen,
+} from './cards-v2.js?v=16';
 
 /* ── Constants ────────────────────────────────────────────── */
 
@@ -261,6 +261,16 @@ let state = {
 };
 
 const LAYOUT_KEY = 'starfleet_calendar_layout';
+
+/** The 3D and week planners show posters or banners, each remembering its own choice (per device). */
+const PLANNER_ART_KEY = 'starfleet_planner_art';
+const plannerArt = { '3d': 'banners', week: 'posters' };
+try {
+  const saved = JSON.parse(localStorage.getItem(PLANNER_ART_KEY)) || {};
+  for (const mode of Object.keys(plannerArt)) {
+    if (['posters', 'banners'].includes(saved[mode])) plannerArt[mode] = saved[mode];
+  }
+} catch {}
 
 /* ── Status filter state ─────────────────────────────────── */
 
@@ -1158,8 +1168,9 @@ function renderPlanner(dayGroups, todayStr, cfg) {
   const calendar = document.getElementById('calendar');
   const container = document.createElement('div');
   container.className = 'planner-grid';
-  const wideMode = state.mode === '1d' || state.mode === 'today' || state.mode === '3d';
+  const art = plannerArt[state.mode];  // undefined for one day: the card and its banner
   container.dataset.mode = state.mode;
+  if (art) container.dataset.art = art;
 
   for (const group of dayGroups) {
     const isEmpty = group.episodes.length === 0;
@@ -1184,11 +1195,8 @@ function renderPlanner(dayGroups, todayStr, cfg) {
         if (!b.airDateUtc) return -1;
         return new Date(a.airDateUtc) - new Date(b.airDateUtc);
       });
-      // the 1D / 3D rows are banner rows; the week keeps the card
-      const cardFn = wideMode
-        ? (e, c) => buildBannerRow(e, c, { withCard: state.mode !== '3d' })
-        : buildCard;
-      appendGroupedEpisodes(col, group.episodes, cfg, cardFn, wideMode);
+      const cardFn = { posters: buildCard, banners: buildBannerTile }[art] || buildBannerRow;
+      appendGroupedEpisodes(col, group.episodes, cfg, cardFn, art !== 'posters');
     }
 
     container.appendChild(col);
@@ -1254,7 +1262,12 @@ function renderMonth(dayGroups, todayStr, cfg) {
         });
         body.appendChild(head);
       }
-      for (const ep of sg.episodes) body.appendChild(buildMonthTile(ep, cfg));
+      for (const ep of sg.episodes) {
+        const tile = buildBannerTile(ep, cfg);
+        // watched tiles are dimmed like the days of the neighbouring months
+        if (ep.state === 'WATCHED') tile.classList.add('mt-watched');
+        body.appendChild(tile);
+      }
     }
     cell.appendChild(body);
     grid.appendChild(cell);
@@ -1300,6 +1313,7 @@ async function render(silent = false) {
     if (btn) btn.disabled = state.mode === 'today';
   });
 
+  if (silent && detailsOpen()) return;  // the next refresh will do
   if (!silent) showBanner('Loading…', 'loading');
 
   try {
@@ -1310,6 +1324,7 @@ async function render(silent = false) {
   }
 
   hideBanner();
+  if (silent && detailsOpen()) return;
   renderEpisodes(lastFetchedEpisodes, cfg);
 }
 
@@ -1341,10 +1356,12 @@ function setMode(mode) {
   if (mode === 'today') state.anchor = new Date();
   if (mode === 'week') state.anchor = isoWeekMon(new Date());
   if (mode === 'month') { state.anchor = new Date(); _centerMonthOnToday = true; }
+  else window.scrollTo(0, 0);  // Month leaves the page far down
 
   document.querySelectorAll('.view-mode[data-mode]').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.mode === mode);
   });
+  syncLayoutBtn();
 
   render();
 }
@@ -1362,6 +1379,7 @@ const KEYBIND_HELP = [
   ['7',       'Week view'],
   ['m',       'Month view'],
   ['p',       'Toggle planner view'],
+  ['b',       'Posters / banners (3-day and week planner)'],
   ['r',       'Refresh now'],
   ['?',       'Show this help'],
 ].map(([k, d]) => `<b>${k}</b> — ${d}`).join('  ·  ');
@@ -1408,6 +1426,11 @@ function initKeyboardNav() {
       case 'p':
         e.preventDefault();
         toggleLayout();
+        break;
+
+      case 'b':
+        e.preventDefault();
+        setPlannerArt(plannerArt[state.mode] === 'posters' ? 'banners' : 'posters');
         break;
 
       case '0':
@@ -1470,6 +1493,22 @@ function toggleLayout() {
 function syncLayoutBtn() {
   const btn = document.getElementById('planner-btn');
   if (btn) btn.classList.toggle('active', state.layout === 'planner');
+  const art = plannerArt[state.mode];
+  const box = document.getElementById('planner-art');
+  if (!box) return;
+  box.hidden = !art || state.layout !== 'planner';
+  box.querySelectorAll('[data-art]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.art === art);
+    b.setAttribute('aria-pressed', String(b.dataset.art === art));
+  });
+}
+
+function setPlannerArt(art) {
+  if (!plannerArt[state.mode] || state.layout !== 'planner' || plannerArt[state.mode] === art) return;
+  plannerArt[state.mode] = art;
+  try { localStorage.setItem(PLANNER_ART_KEY, JSON.stringify(plannerArt)); } catch {}
+  syncLayoutBtn();
+  renderEpisodes(lastFetchedEpisodes, getConfig());
 }
 
 /* ── Init ────────────────────────────────────────────────── */
@@ -1505,6 +1544,9 @@ export async function init() {
   // Planner layout toggle
   const plannerBtn = document.getElementById('planner-btn');
   if (plannerBtn) plannerBtn.addEventListener('click', () => toggleLayout());
+  document.querySelectorAll('#planner-art [data-art]').forEach((btn) => {
+    btn.addEventListener('click', () => setPlannerArt(btn.dataset.art));
+  });
   // Restore persisted layout
   try {
     const saved = localStorage.getItem(LAYOUT_KEY);

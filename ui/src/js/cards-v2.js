@@ -5,10 +5,8 @@
  *  - card:   art only, the left link bar (download button included), a status indicator circle,
  *            a small status-colour tab bottom right (hover → the flower picker); hovering the card
  *            adds a frosted title / SxxExx / air time.
- *  - banner: the 1D / 3D planner row: the whole banner (its height follows the image) with the same
- *            info as the classic planner card (no episode counters), same indicator and status tab.
- *            3D: the link bar lies along the foot of the banner. 1D: the regular card sits on the
- *            left of the banner (so the vertical link bar is the card's).
+ *  - tile:   a banner alone (Month, 3D / week planner); its details and links open in a panel beside it.
+ *  - row:    the 1D planner: the regular card on the left of its banner, the details over the banner on hover.
  *
  * calendar.js hands its helpers over with registerHelpers() (no import cycle).
  */
@@ -144,7 +142,7 @@ function wireInfoDismiss() {
 }
 
 /**
- * Touchscreens have no hover (user 2026-10-23): a long press on the card shows its band / popup (the
+ * Touchscreens have no hover (user 2026-10-23): a long press on the card shows its band / panel (the
  * press that ends the hold neither plays the episode nor opens the browser's menu); a tap elsewhere
  * hides it.
  */
@@ -299,7 +297,7 @@ export function buildCardV2(ep, cfg, { plain = false } = {}) {
   return card;
 }
 
-/* ── The banner row (1D / 3D planner) ────────────────────── */
+/* ── The banner row (1D planner) ────────────────────── */
 
 function setBannerImage(box, url, cfg, show) {
   box.querySelector('img.bn-img')?.remove();
@@ -363,21 +361,13 @@ function buildBannerPicker(ep, cfg) {
   return pick;
 }
 
-/** `withCard` (1D): the regular card on the left; else (3D) the link bar lies along the banner foot. */
-export function buildBannerRow(ep, cfg, { withCard = false } = {}) {
-  const row = el('article', withCard ? 'banner-row with-card' : 'banner-row');
+/** The 1D row: the regular card on the left, its banner beside it; the details lie over the banner on hover. */
+export function buildBannerRow(ep, cfg) {
+  const row = el('article', 'banner-row with-card');
   row.dataset.episodeId = ep.id;
   row.dataset.showId = ep.show.id;
   markSeasonEnds(row, [ep]);
-
-  let filePath;
-  let strip = null;
-  if (withCard) {
-    row.appendChild(buildCardV2(ep, cfg, { plain: true }));
-    filePath = ep.show.mediaShape === 'MOVIE' ? ep.filePathRadarr : ep.filePathSonarr;
-  } else {
-    ({ strip, filePath } = buildBar(ep, cfg, true));
-  }
+  row.appendChild(buildCardV2(ep, cfg, { plain: true }));
 
   const box = el('div', 'bn-banner');
   box.dataset.showId = ep.show.id;
@@ -411,28 +401,17 @@ export function buildBannerRow(ep, cfg, { withCard = false } = {}) {
   }
   box.appendChild(info);
 
-  if (ep.availableLocally && !withCard) {  // with the card, its art already plays
-    const play = el('button', 'bn-play');
-    play.title = 'Play in mpv';
-    play.textContent = '▶';
-    play.addEventListener('click', () => H.launchMpv(filePath, cfg, H.episodeCtx(ep)));
-    box.appendChild(play);
-  }
-
   box.appendChild(buildIndicator(ep));
 
   box.appendChild(buildBannerPicker(ep, cfg));
+  attachInfo(box);
 
   row.appendChild(box);
-  if (strip) {
-    strip.classList.add('under');  // 3D: the link bar lies under the banner
-    row.appendChild(strip);
-  }
   row.appendChild(buildStatusTab(ep));
   return row;
 }
 
-/** A collapsed run of episodes (1D / 3D): a banner row like the others, the count in place of the episode line. */
+/** A collapsed run of episodes (1D, tiles): a banner row like the others, the count in place of the episode line. */
 export function buildBannerGroup(showGroup, cfg, onExpand) {
   const { show, episodes } = showGroup;
   const row = el('article', 'banner-row group-row');
@@ -470,74 +449,111 @@ export function buildBannerGroup(showGroup, cfg, onExpand) {
   return row;
 }
 
-/* ── The Month tile's popup: a small frosted box at the pointer (hover, or a long press) ── */
+/* ── The details panel of a banner tile ──────────────────── */
 
-let _tip = null;
+const PANEL_DELAY_MS = 120;  // crossing a tile on the way to another does not open its panel
+const FLOWER_DELAY_MS = 220;
+let _panel = null;           // the open one
+let _panelTimer = 0;
+let _panelWired = false;
 
-function tipEl() {
-  if (!_tip) {
-    _tip = el('div', 'mt-tip');
-    document.body.appendChild(_tip);
-    window.addEventListener('scroll', () => _tip.classList.remove('show'), { passive: true });
+/** A banner's details are being looked at: the calendar must not redraw under them. */
+export function detailsOpen() { return Boolean(_panel?.isConnected); }
+
+function closePanel() {
+  clearTimeout(_panelTimer);
+  if (!_panel) return;
+  if (_panel.isConnected) _panel.hidePopover?.();
+  _panel.classList.remove('show');
+  _panel = null;
+}
+
+/** Beside the tile, so the next tiles of the column stay free; under it where there is no room (a phone). */
+function placePanel(panel, tile) {
+  const r = tile.getBoundingClientRect();
+  const w = panel.offsetWidth;
+  const h = panel.offsetHeight;
+  const edge = 8;
+  const lap = 3;  // over the tile's edge: the pointer never crosses a gap
+  let left = r.right - lap;
+  let top = r.top;
+  if (left + w > window.innerWidth - edge) left = r.left - w + lap;
+  if (left < edge) {
+    left = Math.max(edge, Math.min(r.left, window.innerWidth - w - edge));
+    top = r.bottom + h > window.innerHeight - edge ? r.top - h + lap : r.bottom - lap;
   }
-  return _tip;
+  panel.style.left = `${left}px`;
+  panel.style.top = `${Math.max(edge, Math.min(top, window.innerHeight - h - edge))}px`;
 }
 
-function hideTip() {
-  _tip?.classList.remove('show');
-}
-
-function placeTip(x, y) {
-  const tip = tipEl();
-  const w = tip.offsetWidth;
-  const h = tip.offsetHeight;
-  let left = x + 14;
-  if (left + w > window.innerWidth - 8) left = Math.max(8, x - w - 14);
-  let top = y + 16;
-  if (top + h > window.innerHeight - 8) top = Math.max(8, y - h - 12);
-  tip.style.left = `${left}px`;
-  tip.style.top = `${top}px`;
-}
-
-/** Open the popup for a tile's episode at the pointer (x, y) — it then follows the mouse. */
-function showTip(ep, x, y) {
-  const tip = tipEl();
-  tip.replaceChildren();
-  const head = el('div', 'mt-tip-head');
+function buildPanel(ep, cfg) {
+  const panel = el('div', 'mt-tip');
+  panel.popover = 'manual';  // the top layer: no scrolling box cuts it off
+  const head = el('a', 'mt-tip-head');
+  head.href = `show.html?id=${encodeURIComponent(ep.show.id)}`;
   head.textContent = `${ep.show.displayTitle} - ${H.fmtEpBadge(ep)}`;
-  tip.appendChild(head);
+  panel.appendChild(head);
   if (ep.title) {
     const name = el('div', 'mt-tip-ep');
     name.textContent = ep.title;
-    tip.appendChild(name);
+    panel.appendChild(name);
   }
   const time = el('div', 'mt-tip-time');
   time.textContent = airTimeText(ep);
   const change = H.airChangeBadge(ep);
   if (change) time.appendChild(change);
-  tip.appendChild(time);
-  tip.classList.add('show');
-  placeTip(x ?? 0, y ?? 0);
+  panel.append(time, buildBar(ep, cfg, true).strip);
+  return panel;
 }
 
-/* ── The month view tile ─────────────────────────────────── */
+/** Title, SxxExx, episode name, air time and links on hover, on a long press or with the keyboard. */
+function attachPanel(tile, ep, cfg) {
+  if (!_panelWired) {
+    _panelWired = true;
+    window.addEventListener('scroll', closePanel, { passive: true, capture: true });
+  }
+  let panel = null;
+  const open = () => {
+    clearTimeout(_panelTimer);
+    if (!tile.isConnected || (panel && _panel === panel)) return;
+    closePanel();
+    if (!panel) {
+      panel = buildPanel(ep, cfg);
+      tile.appendChild(panel);
+    }
+    _panel = panel;
+    panel.classList.add('show');
+    panel.showPopover?.();
+    placePanel(panel, tile);
+  };
+  tile.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    clearTimeout(_panelTimer);
+    // Resting on the status corner makes room for its flower; crossing it on the way to the panel does not.
+    if (e.target.closest('.status-btn-wrap')) _panelTimer = setTimeout(closePanel, FLOWER_DELAY_MS);
+    else _panelTimer = setTimeout(open, PANEL_DELAY_MS);
+  });
+  tile.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') closePanel(); });
+  tile.addEventListener('focusin', (e) => {
+    if (e.target.matches(':focus-visible') && !e.target.closest('.status-btn-wrap')) open();
+  });
+  tile.addEventListener('focusout', (e) => { if (!tile.contains(e.relatedTarget)) closePanel(); });
+  tile.addEventListener('info-change', (e) => (e.detail.on ? open() : closePanel()));
+  attachInfo(tile);
+}
+
+/* ── The banner tile (Month, and the 3D / week planner) ──── */
 
 /**
- * One show airing on a day of the month grid: its banner, the play triangle when the episode is
- * available, the art picker on the left and the indicator on the right, the link bar under it (the
- * status picker at its end); the title, SxxExx, episode name and air time appear in a small popup
- * at the pointer on hover (a long press on a touchscreen).
+ * One episode as its banner alone, like the posters (user 2026-12-23): the play triangle when it is
+ * available, the indicator and the status tab; everything else is in the panel. A click on the banner
+ * opens the show.
  */
-export function buildMonthTile(ep, cfg) {
+export function buildBannerTile(ep, cfg) {
   const tile = el('article', 'mt');
   tile.dataset.episodeId = ep.id;
   tile.dataset.showId = ep.show.id;
   markSeasonEnds(tile, [ep]);
-  // watched tiles are dimmed like the days of the neighbouring months
-  if (ep.state === 'WATCHED') tile.classList.add('mt-watched');
-
-  const { strip, filePath } = buildBar(ep, cfg, true);
-  strip.classList.add('under');
 
   const box = el('div', 'bn-banner mt-banner');
   box.dataset.showId = ep.show.id;
@@ -550,35 +566,20 @@ export function buildMonthTile(ep, cfg) {
   box.appendChild(fallback);
 
   if (ep.availableLocally) {
+    const filePath = ep.show.mediaShape === 'MOVIE' ? ep.filePathRadarr : ep.filePathSonarr;
     const play = el('button', 'mt-play');
     play.title = 'Play in mpv';
     play.textContent = '▶';
     play.addEventListener('click', () => H.launchMpv(filePath, cfg, H.episodeCtx(ep)));
     box.appendChild(play);
   }
-  box.appendChild(buildBannerPicker(ep, cfg));
-  box.appendChild(buildIndicator(ep));
-
-  attachInfo(tile);
-  // the details (title - SxxExx, episode name, air time) in a small popup, not over the banner
-  tile.addEventListener('mouseenter', (e) => showTip(ep, e.clientX, e.clientY));
-  tile.addEventListener('mousemove', (e) => placeTip(e.clientX, e.clientY));
-  tile.addEventListener('mouseleave', hideTip);
-  tile.addEventListener('info-change', (e) =>
-    (e.detail.on ? showTip(ep, e.detail.x, e.detail.y) : hideTip()));
-  // a click on the banner itself opens the show
-  box.style.cursor = 'pointer';
+  box.append(buildBannerPicker(ep, cfg), buildIndicator(ep));
   box.addEventListener('click', (e) => {
     if (e.target.closest('button, a')) return;
     window.location.href = `show.html?id=${encodeURIComponent(ep.show.id)}`;
   });
 
-  // the status picker lives at the end of the link bar (user 2026-10-22)
-  const status = ep.seasonEntity?.status || ep.show.status || 'WATCHING';
-  const flower = buildStatusBtn({ id: ep.show.id, currentStatus: status, onPick: H.onStatusChange });
-  flower.classList.add('status-in-bar');
-  strip.appendChild(flower);
-
-  tile.append(box, strip);
+  tile.append(box, buildStatusTab(ep));
+  attachPanel(tile, ep, cfg);
   return tile;
 }

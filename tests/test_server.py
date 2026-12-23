@@ -12932,3 +12932,30 @@ async def test_grabbed_movies_radarr_unconfigured_or_dropped_gives_nothing(clien
     conn.commit()
     config.get_current().radarr_url = ""
     assert (await gql(client, GRABBED_MOVIES, headers=auth_headers()))["grabbedMovies"] == []
+
+
+async def test_a_watch_of_something_lcars_does_not_have_is_refused_by_name(
+    client, migrated_db, caplog
+):
+    show = await add_show(client)
+    _insert_episode_with_air_date(migrated_db, "e-known1", show["id"], "2020-01-01T00:00:00Z")
+    watch = """
+        mutation($id: ID!, $season: Int, $episode: Int) {
+          addWatchEvent(showId: $id, season: $season, episode: $episode, platform: "android-vlc") {
+            id
+          }
+        }
+    """
+    for variables, name in (
+        ({"id": show["id"], "season": 1, "episode": 99}, f"({show['id']}) S01E99"),
+        ({"id": "s-gone01", "season": 2, "episode": 3}, "show s-gone01 S02E03"),
+        ({"id": "s-gone01"}, "show s-gone01"),  # a film that was removed
+    ):
+        caplog.clear()
+        response = await client.post(
+            "/", json={"query": watch, "variables": variables}, headers=auth_headers())
+        assert name in response.json()["errors"][0]["message"]
+        assert "watch refused" in caplog.text and name in caplog.text
+    count = db.get_connection().execute("SELECT count(*) FROM watch_event").fetchone()[0]
+    assert count == 0
+    await gql(client, watch, {"id": show["id"], "season": 1, "episode": 1}, headers=auth_headers())

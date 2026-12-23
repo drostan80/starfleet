@@ -69,13 +69,10 @@ html[data-design] {
   .card2 > .svc-strip, .banner-row > .svc-strip:not(.h), .browse-cover { border-radius: var(--ri) 0 0 var(--ri); }
   .card2-art { border-radius: var(--ri); } .banner-row .card2-art { border-radius: var(--ri) 0 0 var(--ri); }
   .banner-row.with-card .bn-banner { border-radius: 0 var(--ri) var(--ri) 0; }
-  .banner-row:not(.with-card) > .bn-banner { border-radius: var(--ri) var(--ri) 0 0; }
   .banner-row.group-row > .bn-banner { border-radius: var(--ri); }
-  .banner-row > .svc-strip.h { border-radius: 0 0 var(--ri) var(--ri); }
   .banner-row.with-card > .card2-plain { border: none; box-shadow: none; border-radius: var(--ri) 0 0 var(--ri); }
-  .mt > .mt-banner { border-radius: var(--rm) var(--rm) 0 0; }
+  .mt > .mt-banner { border-radius: var(--rm); }
   .mt.mt-group > .bn-banner { border-radius: var(--rm); }
-  .mt > .svc-strip.h { border-radius: 0 0 var(--rm) var(--rm); }
   .sp-season-hdr { border-radius: var(--ri) var(--ri) 0 0; }
   .sp-season-card:not(.open) .sp-season-hdr { border-radius: var(--ri); }
   .sp-season-body { border-radius: 0 0 var(--ri) var(--ri); }
@@ -116,8 +113,6 @@ html[data-design] {
   .nav-icon-btn[href^="settings"] { --ico: var(--i-gear); }
   .nav-search-btn { --ico: var(--i-search); }
 
-  /* month tiles: the bar uses its full width (Midnight reserves 34px for a tab that is not there) */
-  .mt > .svc-strip.h { padding: 5px 6px; gap: 5px 3px; }
   .svc-dl { color: var(--muted); }
   .month-grid { padding-bottom: 12px; } /* the closed status flower reaches past the last cell: no scrollbar for it */
 

@@ -100,9 +100,6 @@ html { --strip-w: 26px; }
   .card2:hover > .svc-strip, .banner-row:hover > .card2 > .svc-strip { opacity: 1; pointer-events: auto; }
 }
 .card2.info-on > .svc-strip, .card2:has(:focus-visible) > .svc-strip { opacity: 1; pointer-events: auto; }
-/* week planner: a small poster still holds a full strip */
-.day-col > .card2 > .svc-strip:has(> .svc:nth-child(9)) { gap: 1px; padding: 2px 0; }
-.day-col > .card2 > .svc-strip:has(> .svc:nth-child(9)) .svc { width: 14px; height: 14px; }
 .card2 .svc-dl { background: transparent; border-radius: 50%; color: var(--muted); opacity: 0.85; }
 .card2 .svc-dl svg { width: 13px; height: 13px; }
 .card2 .svc-dl:hover { color: var(--accent); opacity: 1; }
@@ -188,16 +185,7 @@ html { --strip-w: 26px; }
 .card2:hover .card2-art-btn { opacity: 1; }
 .card2-art-btn:hover { background: var(--accent); }
 .card2-art-btn:disabled { opacity: 0.4; cursor: default; }
-/* Week planner: the regular card, its art uncropped (the column sets the width). */
-.day-col > .card2 { height: auto; }
-.day-col > .card2 .card2-art { min-height: 0; }
-.day-col > .card2 .card2-art img {
-  width: 100%;
-  height: auto;
-  object-fit: contain;
-}
-
-/* ── The banner row (1D / 3D planner) ──────────────────── */
+/* ── The banner row (1D planner) ──────────────────── */
 .banner-row {
   display: flex;
   flex-direction: row;
@@ -226,7 +214,7 @@ html { --strip-w: 26px; }
   background: var(--art-bg);
 }
 /* the whole banner, scaled to the width: the row is as tall as the banner */
-.bn-img { display: block; width: 100%; height: auto; }
+.bn-img { display: block; width: 100%; height: auto; aspect-ratio: auto 1000 / 185; }  /* its usual height until it has loaded */
 .bn-scrim {
   position: absolute;
   inset: 0;
@@ -269,25 +257,6 @@ html { --strip-w: 26px; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.bn-play {
-  position: absolute;
-  right: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 38px;
-  height: 38px;
-  border: none;
-  border-radius: 50%;
-  background: rgba(10, 12, 18, 0.55);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-  color: #fff;
-  font-size: 16px;
-  cursor: pointer;
-  z-index: 3;
-  transition: transform 0.12s, background 0.15s;
-}
-.bn-play:hover { transform: translateY(-50%) scale(1.1); background: var(--st-watching); }
 .bn-art {
   position: absolute;
   left: 8px;
@@ -308,22 +277,15 @@ html { --strip-w: 26px; }
 .bn-art:hover { background: var(--accent); }
 .bn-art:disabled { opacity: 0.4; cursor: default; }
 
-/* 3D: the banner, the link bar under it */
-.svc-strip.h {
-  width: auto;
-  flex-direction: row;
-  justify-content: flex-start;
-  flex-wrap: wrap;
-  gap: 7px;
-  padding: 6px 34px 6px 10px;  /* clear of the status tab */
-  background: var(--surface-2);
-  border: none;
-  border-top: 1px solid var(--border);
-  border-radius: 0 0 7px 7px;
+/* 1D: the banner alone too; its details over it on hover, on a long press or with the keyboard */
+.with-card .has-img > :is(.bn-scrim, .bn-info) { opacity: 0; transition: opacity 0.18s ease; }
+.with-card .has-img .bn-title { pointer-events: none; }
+@media (hover: hover) {
+  .with-card:hover .has-img > :is(.bn-scrim, .bn-info) { opacity: 1; }
+  .with-card:hover .has-img .bn-title { pointer-events: auto; }
 }
-.svc-strip.h:has(> .svc:nth-child(11)) { gap: 5px; padding: 6px 34px 6px 10px; }
-.banner-row:not(.with-card) { flex-direction: column; }
-.banner-row:not(.with-card) .bn-banner { border-radius: 7px 7px 0 0; }
+.with-card .has-img:is(.info-on, :has(:focus-visible)) > :is(.bn-scrim, .bn-info) { opacity: 1; }
+.with-card .has-img:is(.info-on, :has(:focus-visible)) .bn-title { pointer-events: auto; }
 
 /* a collapsed group of episodes: a banner row with no link bar under it */
 .banner-row.group-row { cursor: pointer; }
@@ -378,7 +340,7 @@ html { --strip-w: 26px; }
       background: var(--surface-2); }
 .mt:has(.status-btn-wrap.radial-open) { z-index: 100; }
 .mt:hover { border-color: var(--faint); }
-.mt-banner { min-height: 0; border-radius: 6px 6px 0 0; }  /* the banner's own height; .bn-banner's 96px is for 3D rows */
+.mt-banner { min-height: 0; border-radius: 6px; cursor: pointer; }  /* the banner's own height */
 .mt-banner:not(.has-img) { min-height: 44px; }
 .mt-banner .bn-img { width: 100%; height: auto; }
 .mt-fallback {
@@ -393,12 +355,11 @@ html { --strip-w: 26px; }
   color: var(--muted);
 }
 .mt-banner.has-img .mt-fallback { display: none; }
-.mt .ind { width: 20px; height: 20px; top: 5px; right: 5px; }
+/* beside the status tab, not above it: most banners are only 35px tall here */
+.mt .ind { width: 20px; height: 20px; top: calc(50% - 10px); right: 21px; }
 .mt .ind .g { width: 16px; height: 16px; }
-.mt .bn-art { width: 20px; height: 20px; top: 5px; left: 5px; font-size: 10px; opacity: 0.7; }
-.mt:hover .bn-art { opacity: 1; }
-.mt .svc-strip.h { gap: 5px; padding: 4px 6px; border-radius: 0 0 6px 6px; }
-.mt .svc-strip.h .svc { width: 15px; height: 15px; }
+.mt .bn-art { width: 20px; height: 20px; top: calc(50% - 10px); left: 5px; font-size: 10px; }
+.mt:is(:hover, .info-on) .bn-art, .bn-art:focus-visible { opacity: 1; }
 .mt-play {
   position: absolute;
   inset: 0;
@@ -416,51 +377,52 @@ html { --strip-w: 26px; }
   transition: transform 0.12s, color 0.12s;
 }
 .mt-play:hover { transform: scale(1.15); color: #fff; }
-/* hover: title - SxxExx, episode name and air time in a small frosted popup beside the tile */
+/* the 3-day planner's banners are twice as wide */
+[data-mode="3d"] .mt :is(.ind, .bn-art) { width: 24px; height: 24px; top: 7px; }
+[data-mode="3d"] .mt .ind { right: 7px; }
+[data-mode="3d"] .mt .ind .g { width: 20px; height: 20px; }
+[data-mode="3d"] .mt-play { width: 40px; height: 40px; font-size: 30px; }
+/* the details panel: a frosted box beside the banner, in the top layer */
 .mt-tip {
   position: fixed;
   z-index: 1000;
   max-width: 280px;
   padding: 8px 11px;
   border-radius: 8px;
-  background: rgba(16, 19, 30, 0.74);
+  background: rgba(16, 19, 30, 0.95);
   -webkit-backdrop-filter: blur(12px) saturate(1.3);
   backdrop-filter: blur(12px) saturate(1.3);
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
   color: #fff;
-  pointer-events: none;
-  visibility: hidden;
-  opacity: 0;
-  transition: opacity 0.12s ease;
+  display: none;
+  inset: auto;
+  margin: 0;
+  overflow: visible;
 }
-.mt-tip.show { visibility: visible; opacity: 1; }
+.mt-tip.show { display: block; }
+a.mt-tip-head { display: block; color: inherit; text-decoration: none; }
+a.mt-tip-head:hover { text-decoration: underline; }
+.mt-tip > .svc-strip.h { width: auto; flex-flow: row wrap; justify-content: flex-start; gap: 6px; margin-top: 8px;
+  padding: 6px 8px; background: var(--surface-2); border: none; border-radius: 6px; }
+.mt-tip .svc-dl { background: transparent; border-radius: 50%; color: var(--muted); }
+.mt-tip .svc-dl svg { width: 13px; height: 13px; }
+.mt-tip .svc-dl:hover { color: var(--accent); }
+.mt-tip .svc-dl.triggered { color: var(--st-watching); }
 .mt-tip-head { font: 700 12px/1.35 var(--font-ui); }
 .mt-tip-ep { margin-top: 2px; font: 700 13px/1.35 var(--font-ui); }
 .mt-tip-time { margin-top: 6px; font: 600 11px var(--font-mono); color: #f59e0b; letter-spacing: 0.03em; }
 
 /* Touchscreens have no hover: a long press on a card shows its links, details and art picker; the
-   banners' and tiles' art pickers stay visible (they can't be reached otherwise). The band / popup (cards-v2.js attachInfo). The band is hover-only
+   1D banners' art picker stays visible. The band / panel (cards-v2.js attachInfo). The band is hover-only
    otherwise (user 2026-10-23: it showed all the time). */
 .card2.info-on .card2-frost, .card2:has(:focus-visible) .card2-frost { opacity: 1; }
 .card2.info-on .card2-art-btn, .card2-art-btn:focus-visible { opacity: 1; }
 @media (hover: none) {
-  .bn-art, .mt .bn-art { opacity: 0.8; }
+  .banner-row .bn-art { opacity: 0.8; }
+  .mt:not(.info-on) .bn-art { opacity: 0; pointer-events: none; }
   .card2-art, .mt-banner { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 }
-
-/* the status picker at the end of a Month tile's link bar */
-.mt .svc-strip.h { align-items: center; }
-.mt .status-btn-wrap.status-in-bar {
-  position: relative;
-  right: auto;
-  bottom: auto;
-  margin-left: auto;
-  flex: none;
-  width: 18px;
-  height: 18px;
-}
-.mt .status-in-bar .status-icon-btn { width: 18px; height: 18px; font-size: 10px; }
 
 /* A season's first episode green, its last one orange-red, in every calendar view: the card's own
    border in that colour (also on hover) and a ring inside it, drawn over the picture so that no

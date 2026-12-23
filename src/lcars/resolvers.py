@@ -4047,6 +4047,7 @@ def resolve_add_watch_event(
     """season/episode both optional — null for a movie's watch event
     (§5.3 addendum: media_shape = MOVIE has no episode row at all)."""
     conn = db.get_connection()
+    _refuse_unknown_watch(conn, show_id, season, episode, watched_at, platform)
     now = util.now_utc_iso()
     watched_at = watched_at or now
     watch_id = ids.generate_id(conn, "w")
@@ -4073,6 +4074,22 @@ def resolve_add_watch_event(
         _complete_watched_film(conn, show_id, platform)
     row = conn.execute("SELECT rowid, * FROM watch_event WHERE id = ?", (watch_id,)).fetchone()
     return dict(row)
+
+
+def _refuse_unknown_watch(conn, show_id, season, episode, watched_at, platform) -> None:
+    """A watch of something LCARS does not have is refused by name (2026-12-23: the app kept sending
+    one, and "FOREIGN KEY constraint failed" did not tell which)."""
+    show = conn.execute("SELECT * FROM show WHERE id = ?", (show_id,)).fetchone()
+    if show is not None and (season is None or episode is None or conn.execute(
+            "SELECT 1 FROM episode WHERE show_id = ? AND season = ? AND episode = ?",
+            (show_id, season, episode)).fetchone()):
+        return
+    what = f"{_computed_display_title(show)} ({show_id})" if show is not None else f"show {show_id}"
+    if season is not None and episode is not None:
+        what += f" S{season:02d}E{episode:02d}"
+    log.warning("watch refused, not in LCARS: %s, watched %s, from %s", what, watched_at,
+                platform or "unknown")
+    raise GraphQLError(f"{what} is not in LCARS, so this watch was not saved")
 
 
 def _complete_watched_film(conn, show_id: str, platform: str | None) -> None:

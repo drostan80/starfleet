@@ -95,7 +95,7 @@ html[data-design="lcars"] {
   .month-cell.day-today .month-num, .month-cell.day-today .month-dname { color: #000; }
   .month-cell.day-today .month-body { background: #241508; border-radius: 0 0 0 16px; }
   .month-body { padding: 7px 0 4px 8px; }
-  .mt { border: none; background: var(--surface-2); border-radius: 0; } .mt .bn-banner, .mt > .svc-strip.h { border-radius: 0; }
+  .mt { border: none; background: var(--surface-2); border-radius: 0; } .mt .bn-banner { border-radius: 0; }
   --ep-last: var(--st-dropped); --ep-ring: 3px;
   .show-card, .banner-row, .group-card { --ep-r: 9px 0 0 9px; } .mt { --ep-r: 0; }
   .mt-tip { border-radius: 0 16px 16px 0; border: none; border-left: 8px solid var(--tan); background: #17151f; }
@@ -118,7 +118,6 @@ html[data-design="lcars"] {
   .banner-row.with-card > .card2-plain { border: none; border-radius: 9px 0 0 9px; }
   .card2 > .svc-strip, .card2-art, .banner-row .card2-art { border-radius: 9px 0 0 9px; }
   --card-w: 176px; /* the bracket, beside the poster */
-  .banner-row > .svc-strip.h { border-radius: 0 0 0 9px; } .banner-row:not(.with-card) > .bn-banner { border-radius: 9px 0 0 0; }
   .browse-cover { border-radius: 9px 0 0 9px; } .card-meta { border-radius: 9px 0 0 0; height: 27px; border: none; } .card-footer { border-radius: 0 0 0 9px; border: none; }
   .svc-strip { border-color: transparent; }
   .ep-badge, .airtime, .lt-score, .ep-counts { font-size: 13px; } .ep-counts .c-sep { margin: 0 3px; }

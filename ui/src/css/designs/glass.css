@@ -47,7 +47,7 @@ html[data-design="glass"] {
   .search-overlay, .sp-art-overlay, .sequel-confirm-overlay, .season-overlay { background: rgba(6,7,24,.5); }
   .search-box, .sp-art-modal, .sp-sources-modal, .sequel-confirm-dialog, .season-box, .browse-link-tip, .mt-tip, .cand-confirm {
     -webkit-backdrop-filter: blur(34px) saturate(1.7); backdrop-filter: blur(34px) saturate(1.7); border-color: rgba(255,255,255,.2); }
-  .search-box { border-radius: 22px; } .mt-tip { border-radius: 14px; background: rgba(27,30,62,.72); }
+  .search-box { border-radius: 22px; } .mt-tip { border-radius: 14px; background: rgba(27,30,62,.94); }
 
   .calendar { padding-top: 18px; }
   .month-grid { gap: 10px; }

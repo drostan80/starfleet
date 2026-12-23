@@ -654,10 +654,19 @@ body {
   width: 100%;
 }
 
+/* 3-day and week planner as posters: the standard size, as many a row as the day has room for */
+.planner-grid[data-art="posters"] .day-col { flex-flow: row wrap; justify-content: center; align-content: flex-start;
+  min-width: calc(var(--card-w) + 16px); }
+.planner-grid[data-art="posters"] .day-col-header { width: 100%; }
+.planner-grid[data-art="posters"] .day-col > .show-card { width: var(--card-w); }
+.planner-grid[data-mode="week"] .day-col.day-today { flex-grow: 1; }
+.planner-grid[data-art] .day-col.day-empty { min-width: 70px; }
+.view-modes[hidden] { display: none; }
+
 /* Wide planner modes need room for horizontal cards */
 .planner-grid[data-mode="1d"] .day-col,
 .planner-grid[data-mode="today"] .day-col { min-width: 400px; }
-.planner-grid[data-mode="3d"] .day-col { min-width: 380px; }
+.planner-grid[data-mode="3d"] .day-col { min-width: 290px; }
 
 /* 1d: banner fills full width — no max-width cap */
 
@@ -1942,8 +1951,6 @@ body {
 .on-device .mt-play:hover {
   color: var(--st-completed);
 }
-.on-device .bn-play,
-.on-device .bn-play:hover { background: var(--st-completed); }
 /* the List page's "Added recently" strip */
 .on-device .ar-play,
 .on-device .ar-play:hover { color: var(--st-completed); }

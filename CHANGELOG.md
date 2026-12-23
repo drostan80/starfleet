@@ -3,6 +3,15 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.54 — 2026-12-23
+- Calendar banners are now only the picture, like the posters: point at one (or press and hold on a touchscreen) and a
+  panel beside it shows the title, episode, time and links. In Month, and in the 3-day and week planner; the 1-day
+  planner shows them over its banner.
+- The 3-day and week planner have a Posters / Banners switch (key: b), each view remembering your choice. Posters are
+  the same size as everywhere else.
+- Leaving the Month view starts the next view at the top of the page.
+- When a player reports a watched episode that Starfleet does not have, the message now names the show and episode.
+
 ## v0.4.53 — 2026-12-23
 - Fixed: two hourly jobs (looking for shows you have not added yet, and checking TVDB links) no longer stop Starfleet
   answering for 3 to 4 seconds each.
