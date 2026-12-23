@@ -130,7 +130,11 @@ The 3 completed shows holding an unreleased S2 as COMPLETED (A-Rank Party, The F
 
 ## Open / to watch
 
-🔎 **The four R1.11c shows, looked at on prod 12-23 (read-only; nothing changed, proposals await the user's yes):**
+✅ **The four R1.11c shows, fixed on prod 12-23** (user's yes; `scripts/part_fixes_20261223.py`; snapshot `lcars.db.bak-20261223-pre-part-fixes`; 37,211 watch events unchanged; six list entries read back completed). All four proposals below applied. Found on the way: the spans of Apothecary S3 part 1 and Chitose part 2 also held the skipped minis between their episodes, which is why they never completed by themselves (cut around them; no other part has this). Mushoku Tensei now reads watching (part 1 completed + part 2 planned, R2.18).
+- 👀 **After 12-29:** Chitose S1E25 (in no AniList entry). S1 was kept on watching for it, but any later episode change on the show can turn S1 completed, because both its parts are.
+- 🟠 **Code, not started:** `part_spans` does not re-cut a part when minis arrive inside it, nor move a hand-placed part when a film takes a whole number before it; either can happen again to another show.
+
+What was found:
 - **Apothecary Diaries S3** (matters before April): S00E63 (93 min, Sonarr date 2026-12-11, so a film) took abs 61, so S3E13-24 are 62-73, but part 2 (hand-placed, AniList 200927, 12 eps from 2027-04-02) still spans 61-72. The film got AniList's episode 1 date (2027-04-02) and S3E13-23 are dated a week late; S3E24 is in no part. Proposal: part 2 span 62-73, film date back to 2026-12-11. Part 1 is 12/12 watched, finished on AniList, still "watching".
 - **Mushoku Tensei S3**: S3 itself holds AniList 178789 / MAL 59193 (14 eps, all watched, aired) while part 2 (217434) exists; status and both lists say planned 14/14. Proposal: a part 1 with those ids, abs 48-61, completed, like S1 and S2.
 - **Attack on Titan S4**: abs 95-96 are The Final Chapters 1 and 2, which have their own AniList entries (146984, 162314), not linked. Proposal: parts 3 and 4. Show is planned, S4 list sync off: no effect today.
