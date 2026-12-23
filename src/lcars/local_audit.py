@@ -885,7 +885,7 @@ def reconcile_arr_steps(conn):
     yield "Radarr"
     if (cfg.jellyfin_sync or "").strip().lower() == "on":
         try:  # LCARS → Jellyfin watched marks (jellyfin_sync.py), only when switched on
-            result["jellyfin"] = jellyfin_sync.run(conn)
+            result["jellyfin"] = yield from jellyfin_sync.run_steps(conn)
         except Exception:  # never let it cost the rest of this tick
             logger.exception("reconcile_arr_state: Jellyfin sync failed — skipped this tick")
             conn.rollback()

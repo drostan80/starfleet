@@ -18,6 +18,17 @@ import { buildStatusBtn } from './status-picker.js?v=2';
 let H = null;
 export function registerHelpers(helpers) { H = helpers; }
 
+/**
+ * The first episode of a season (green) and its last one (orange-red) stand out in every calendar and
+ * planner view (user 2026-12-23; Month only since 2026-10-22). A collapsed run of episodes is marked
+ * for what it holds; a whole season on one day counts as a first episode.
+ */
+export function markSeasonEnds(root, episodes) {
+  const regular = episodes.filter((e) => e.kind === 'REGULAR' && e.season > 0);
+  if (regular.some((e) => e.episode === 1)) root.classList.add('ep-first');
+  else if (regular.some((e) => e.isSeasonFinale)) root.classList.add('ep-last');
+}
+
 /* ── Pieces ──────────────────────────────────────────────── */
 
 const CLOCK = '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8.5"/><path d="M10 5.5V10l3 2"/></svg>';
@@ -259,6 +270,7 @@ export function buildCardV2(ep, cfg, { plain = false } = {}) {
     attachInfo(card);  // its links
     return card;
   }
+  markSeasonEnds(card, [ep]);
   art.appendChild(buildIndicator(ep));
 
   // Hover, on frosted glass: the title centred on top; under it the air time (left) and SxxExx (right).
@@ -356,6 +368,7 @@ export function buildBannerRow(ep, cfg, { withCard = false } = {}) {
   const row = el('article', withCard ? 'banner-row with-card' : 'banner-row');
   row.dataset.episodeId = ep.id;
   row.dataset.showId = ep.show.id;
+  markSeasonEnds(row, [ep]);
 
   let filePath;
   let strip = null;
@@ -424,6 +437,7 @@ export function buildBannerGroup(showGroup, cfg, onExpand) {
   const { show, episodes } = showGroup;
   const row = el('article', 'banner-row group-row');
   row.dataset.showId = show.id;
+  markSeasonEnds(row, episodes);
 
   const box = el('div', 'bn-banner');
   box.dataset.showId = show.id;
@@ -518,11 +532,8 @@ export function buildMonthTile(ep, cfg) {
   const tile = el('article', 'mt');
   tile.dataset.episodeId = ep.id;
   tile.dataset.showId = ep.show.id;
-  // Outlines (user 2026-10-22): a first episode (any season) green; a season finale dark orange-red;
-  // watched tiles are dimmed like the days of the neighbouring months.
-  const regular = ep.kind === 'REGULAR' && ep.season > 0;
-  if (regular && ep.episode === 1) tile.classList.add('mt-first');
-  else if (regular && ep.isSeasonFinale) tile.classList.add('mt-last');
+  markSeasonEnds(tile, [ep]);
+  // watched tiles are dimmed like the days of the neighbouring months
   if (ep.state === 'WATCHED') tile.classList.add('mt-watched');
 
   const { strip, filePath } = buildBar(ep, cfg, true);

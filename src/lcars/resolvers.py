@@ -63,6 +63,7 @@ from lcars import (
     pending_review,
     pieces,
     radarr_client,
+    removal,
     reviews,
     score_sync,
     season_mapping,
@@ -3677,11 +3678,12 @@ def resolve_show_keep(obj, info):
 
 
 @mutation.field("syncJellyfinWatched")
-def resolve_sync_jellyfin_watched(_, info, dry_run=True, show_id=None, limit=500,
-                                  import_since=None):
+async def resolve_sync_jellyfin_watched(_, info, dry_run=True, show_id=None, limit=500,
+                                        import_since=None):
     require_client(info)
-    return jellyfin_sync.run(db.get_connection(), dry_run=dry_run, limit=limit, show_id=show_id,
-                             import_since=import_since)
+    conn = db.get_connection()
+    return await pieces.run(conn, "syncJellyfinWatched", jellyfin_sync.run_steps(
+        conn, dry_run=dry_run, limit=limit, show_id=show_id, import_since=import_since))
 
 
 @mutation.field("setShowKeep")
@@ -3973,60 +3975,39 @@ def resolve_confirm_hard_delete(_, info, show_id, retyped_title):
 
     _delete_from_anilist_before_purge(conn, show_id)
 
-    season_ids = [
-        row["id"] for row in conn.execute("SELECT id FROM season WHERE show_id = ?", (show_id,))
-    ]
-
-    conn.execute("DELETE FROM watch_event WHERE show_id = ?", (show_id,))
-    conn.execute(
-        "DELETE FROM episode_movie_link WHERE episode_id IN"
-        " (SELECT id FROM episode WHERE show_id = ?)",
-        (show_id,),
-    )
-    conn.execute(
-        "UPDATE episode_movie_link SET movie_show_id = NULL WHERE movie_show_id = ?", (show_id,)
-    )
-    conn.execute(
-        "DELETE FROM air_date_change WHERE episode_id IN"
-        " (SELECT id FROM episode WHERE show_id = ?)",
-        (show_id,),
-    )
-    conn.execute("DELETE FROM episode WHERE show_id = ?", (show_id,))
-    conn.execute(
-        "DELETE FROM season_external_id WHERE season_id IN"
-        " (SELECT id FROM season WHERE show_id = ?)",
-        (show_id,),
-    )
-    conn.execute("DELETE FROM absolute_number_change WHERE show_id = ?", (show_id,))
-    conn.execute("DELETE FROM season_status_change WHERE show_id = ?", (show_id,))
-    conn.execute("DELETE FROM season WHERE show_id = ?", (show_id,))
-    conn.execute("DELETE FROM show_external_id WHERE show_id = ?", (show_id,))
-    conn.execute("DELETE FROM show_synonym WHERE show_id = ?", (show_id,))
-    conn.execute("DELETE FROM show_service_presence WHERE show_id = ?", (show_id,))
-    conn.execute(
-        "DELETE FROM show_relation WHERE show_id = ? OR related_show_id = ?", (show_id, show_id)
-    )
-    conn.execute("DELETE FROM episode_numbering_mapping WHERE show_id = ?", (show_id,))
-    conn.execute("DELETE FROM status_change WHERE show_id = ?", (show_id,))
-    conn.execute("DELETE FROM score_change WHERE show_id = ?", (show_id,))
-    conn.execute("DELETE FROM tracked_change WHERE show_id = ?", (show_id,))
-    conn.execute("DELETE FROM show_person WHERE show_id = ?", (show_id,))
-    conn.execute("DELETE FROM show_studio WHERE show_id = ?", (show_id,))
-    conn.execute("DELETE FROM franchise_member WHERE show_id = ?", (show_id,))
-    conn.execute("DELETE FROM show_tag WHERE show_id = ?", (show_id,))
-    conn.execute("DELETE FROM next_up_override WHERE show_id = ?", (show_id,))
-    conn.execute(
-        "DELETE FROM pending_review WHERE entity_type = 'show' AND entity_id = ?", (show_id,)
-    )
-    if season_ids:
-        placeholders = ", ".join("?" for _ in season_ids)
-        conn.execute(
-            "DELETE FROM pending_review"
-            f" WHERE entity_type = 'season' AND entity_id IN ({placeholders})",
-            season_ids,
-        )
-    conn.execute("DELETE FROM show WHERE id = ?", (show_id,))
+    removal.purge_show(conn, show_id)
     conn.commit()
+    return True
+
+
+@query.field("removalPreview")
+def resolve_removal_preview(_, info, show_id=None, season_id=None):
+    try:
+        return removal.preview(db.get_connection(), show_id, season_id)
+    except removal.RemovalError as e:
+        raise GraphQLError(str(e)) from e
+
+
+@mutation.field("removeShow")
+def resolve_remove_show(_, info, show_id, confirm, from_lists, delete_files=False,
+                        typed_title=None):
+    require_client(info)
+    try:
+        removal.remove_show(db.get_connection(), show_id, confirm=confirm, from_lists=from_lists,
+                            delete_files=delete_files, typed_title=typed_title)
+    except removal.RemovalError as e:
+        raise GraphQLError(str(e)) from e
+    return True
+
+
+@mutation.field("removeIndividualSeason")
+def resolve_remove_individual_season(_, info, season_id, confirm, from_lists):
+    require_client(info)
+    try:
+        removal.remove_individual_season(db.get_connection(), season_id, confirm=confirm,
+                                         from_lists=from_lists)
+    except removal.RemovalError as e:
+        raise GraphQLError(str(e)) from e
     return True
 
 
@@ -4059,8 +4040,21 @@ def resolve_add_watch_event(
     conn.commit()
     _push_show_episode_progress(conn, show_id, season)  # write-mirror gap #2, todo.md
     _push_mal_show_episode_progress(conn, show_id, season)  # MAL mirror
+    if season is None and episode is None:
+        _complete_watched_film(conn, show_id, platform)
     row = conn.execute("SELECT rowid, * FROM watch_event WHERE id = ?", (watch_id,)).fetchone()
     return dict(row)
+
+
+def _complete_watched_film(conn, show_id: str, platform: str | None) -> None:
+    """A film watched to the end is completed, whichever player reported it (2026-12-23; only
+    Jellyfin's plays did this before). A skipped one is not followed and stays skipped."""
+    film = conn.execute(
+        "SELECT status FROM show WHERE id = ? AND media_shape = 'movie'", (show_id,)).fetchone()
+    if film is not None and film["status"] not in ("completed", "skipped"):
+        _apply_status_change(conn, show_id, "completed",
+                             "jellyfin" if platform == "jellyfin" else "auto_complete",
+                             confirmed=False)
 
 
 @mutation.field("deleteWatchEvent")

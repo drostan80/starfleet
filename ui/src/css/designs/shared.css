@@ -58,7 +58,7 @@ html[data-design] {
   .search-box, .sp-art-modal, .sp-sources-modal, .sequel-confirm-dialog, .season-box { box-shadow: var(--pop-sh); }
   .month-cell.day-today { border-color: var(--accent); }
   .mt { border-width: var(--bw); border-radius: calc(var(--r) * .72); }
-  .mt:not(.mt-first):not(.mt-last) { box-shadow: none; }
+  .mt { box-shadow: none; }
 
   /* inner corners follow the panel's */
   --ri: max(0px, calc(var(--r) - var(--bw)));
@@ -130,8 +130,7 @@ html[data-design] {
   .search-overlay { align-items: flex-start; } /* the box is as tall as its results */
   .indiv { margin: 12px 20px 4px; }
   .card-footer { flex: 1; }
-  .mt-first { border-color: var(--st-watching); box-shadow: 0 0 0 1px var(--st-watching); }
-  .mt-last { border-color: var(--st-paused); box-shadow: 0 0 0 1px var(--st-paused); }
+  --ep-first: var(--st-watching); --ep-last: var(--st-paused);
 
   /* phone: links whole (the scroll box clipped them), filters and tools on one row */
   @media (max-width: 640px) {

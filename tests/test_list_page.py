@@ -112,6 +112,24 @@ def test_backlog_counts_per_season(conn):
     assert _one(conn)["todo"] == [[1, 2, "2020-01-08"]]
 
 
+def test_what_is_on_the_server_per_season_show_and_film(conn):
+    _show(conn)
+    _season(conn, "z-000001", 1)
+    _season(conn, "z-000002", 2)
+    _season(conn, "z-000003", 3, "skipped")
+    _episode(conn, 1, 1, file=True, state="watched")
+    _episode(conn, 1, 2, file=True)
+    _episode(conn, 1, 3)
+    _episode(conn, 2, 1)
+    _episode(conn, 3, 1, file=True)  # a skipped season does not count
+    _show(conn, "s-film01", shape="movie", available_via_radarr="available")
+    _show(conn, "s-film02", shape="movie")
+    by = {s["id"]: s for s in list_page.build(conn)["shows"]}
+    assert [z["here"] for z in by["s-aaaaaa"]["seasons"]] == [2, 0]
+    assert by["s-aaaaaa"]["here"] == 2
+    assert (by["s-film01"]["here"], by["s-film02"]["here"]) == (1, 0)
+
+
 def test_last_watched_ignores_import_days(conn, monkeypatch):
     monkeypatch.setattr(list_page, "BULK_WATCH_DAY", 2)
     _show(conn)

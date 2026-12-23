@@ -1,9 +1,10 @@
 /** The List page's "Individual seasons" block: AniList entries with no TVDB show yet (R3.6c). */
 import { gql, setSeasonStatus } from './api.js?v=37';
-import { showBanner } from './calendar.js?v=78';
+import { showBanner, hideBanner } from './calendar.js?v=79';
 import {
   buildStatusBtn, refreshStatusBtn, withConfirmation, STATUSES_6, STATUS_LABELS,
 } from './status-picker.js?v=2';
+import { openRemoval } from './remove.js?v=2';
 
 // An individual season has no show, so no show page: this is where its TVDB id goes in.
 function buildTvdbLinkForm(s) {
@@ -121,6 +122,13 @@ export async function loadIndividualSeasons() {
         a.textContent = `AniList ${s.anilistId}`;
         row.appendChild(a);
       }
+      const del = document.createElement('button');
+      del.className = 'indiv-del'; del.textContent = 'Delete…'; del.title = 'Added by mistake? Take it off this list';
+      del.addEventListener('click', () => openRemoval({
+        seasonId: s.id,
+        onDone: (gone) => { showBanner(`Deleted: ${gone}`, 'ok'); setTimeout(hideBanner, 3500); loadIndividualSeasons(); },
+      }));
+      row.appendChild(del);
       row.appendChild(buildTvdbLinkForm(s));
       list.appendChild(row);
     }

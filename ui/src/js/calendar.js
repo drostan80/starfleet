@@ -22,7 +22,8 @@ import { startDownload, isOnDevice, playOffline } from './downloads.js?v=5';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   registerHelpers, buildCardV2, buildBannerRow, buildBannerGroup, buildMonthTile, patchBannerRows,
-} from './cards-v2.js?v=14';
+  markSeasonEnds,
+} from './cards-v2.js?v=15';
 
 /* ── Constants ────────────────────────────────────────────── */
 
@@ -991,6 +992,7 @@ function groupByShow(episodes) {
 function buildGroupCard(showGroup, cfg, cardBuilder) {
   const card = document.createElement('div');
   card.className = 'group-card';
+  markSeasonEnds(card, showGroup.episodes);
 
   const artDiv = document.createElement('div');
   artDiv.className = 'group-art';

@@ -8,11 +8,11 @@
  * Picking the default in the switcher = following the default again. `?design=glass` works like the switcher.
  * To drop a design: delete its line here and its CSS file. */
 (function () {
-  var V = '5';
+  var V = '8';
   var KEY = 'starfleet_design';             // this device's own choice; absent = follow the default
   var DEFAULT_KEY = 'starfleet_design_default'; // cached copy of the server's default
   var DESIGNS = [
-    { id: 'slab', name: 'Slab', note: 'Neo-brutalist blocks, dock', sw: ['#1e1c19', '#ffe066', '#66e8c0'],
+    { id: 'slab', name: 'Slab', note: 'Neo-brutalist blocks', sw: ['#1e1c19', '#ffe066', '#66e8c0'],
       fonts: 'family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800' },
     { id: 'midnight', name: 'Midnight', note: 'The original look', sw: ['#0d0f14', '#1b2030', '#5b8cff'] },
     { id: 'glass', name: 'Glass', note: 'Frosted panes over colour', sw: ['#1a1840', '#7a6cf0', '#5fd0e6'],

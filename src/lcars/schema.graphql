@@ -1052,6 +1052,31 @@ type LocalFileAuditResult {
   untrackedShows: [UntrackedRemoteShow!]!
 }
 
+"What deleting a wrongly added show or individual season would do (removal.py)."
+type RemovalPreview {
+  title: String!
+  "Watch records that would be lost."
+  watches: Int!
+  "Watched, started, finished or scored: the title must be typed."
+  inUse: Boolean!
+  "sonarr / radarr when it holds this title: it is removed there too, or the hourly check would add it back."
+  arr: String
+  arrTitle: String
+  files: Int!
+  bytes: Float!
+  "Another LCARS show uses the same series: it stays in Sonarr."
+  arrSharedWith: String
+  arrError: String
+  lists: [RemovalListEntry!]!
+}
+
+type RemovalListEntry {
+  service: String!
+  id: Int!
+  "Who else uses this entry: it is then left alone."
+  sharedWith: String
+}
+
 "What one Jellyfin watched-sync pass found and did (jellyfin_sync.py). dryRun passes write nothing: the counts say what a real pass would send."
 type JellyfinSyncResult {
   "False when Jellyfin is not configured (jellyfin_url / jellyfin_api_key / jellyfin_user)."
@@ -1650,6 +1675,8 @@ type Query {
   listPage: ListPage!
   "RULEBOOK R3.6c/d: seasons with no TVDB show yet (kind individual_season), newest first — they belong to no show, so no show page lists them."
   individualSeasons: [Season!]!
+  "Give a show or an individual season. Reads only."
+  removalPreview(showId: ID, seasonId: ID): RemovalPreview!
 
   episode(id: ID!): Episode
   "B.17 — a single season by id, added so a generic pending_review consumer (Data's own review screen) can resolve a season-entity review's `entityId` to a real show/season-number label without needing a second, wider query. Mirrors show(id:)/episode(id:) — no equivalent existed before this, since every other season access went through Show.seasons."
@@ -2179,6 +2206,9 @@ type Mutation {
   cancelHardDelete(showId: ID!): Show!
   "Only succeeds once the delay period has elapsed AND retypedTitle matches the show's current display title (§6.11) — the actual purge, cascading to this show's episodes/watch_events/etc."
   confirmHardDelete(showId: ID!, retypedTitle: String!): Boolean!
+  "Deletes a wrongly added show at once: from Sonarr/Radarr, your lists (if asked) and LCARS. confirm must be the word DELETE. typedTitle is required when it is inUse or deleteFiles is set."
+  removeShow(showId: ID!, confirm: String!, fromLists: Boolean!, deleteFiles: Boolean = false, typedTitle: String): Boolean!
+  removeIndividualSeason(seasonId: ID!, confirm: String!, fromLists: Boolean!): Boolean!
 
   # -- 5.3 watch tracking -------------------------------------------------
   "season/episode required for episodic shows, omitted for movies (§5.3 addendum — media_shape = MOVIE has no episode row)."

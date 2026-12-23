@@ -3,11 +3,11 @@
 import { bootstrapConfig, getConfig, applyAppName } from './config.js?v=7';
 import { initSearch } from './search.js?v=13';
 import { gql, setStatus, setSeasonStatus, fetchBacklog, fetchRecentGrabs } from './api.js?v=37';
-import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=78';
-import { attachInfo } from './cards-v2.js?v=14';
+import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=79';
+import { attachInfo } from './cards-v2.js?v=15';
 import { buildStatusBtn, withConfirmation, STATUS_LABELS, STATUS_COLOR } from './status-picker.js?v=2';
-import { loadIndividualSeasons } from './individual-seasons.js?v=1';
-import { drawAddedRecently } from './added-recent.js?v=1';
+import { loadIndividualSeasons } from './individual-seasons.js?v=4';
+import { drawAddedRecently } from './added-recent.js?v=2';
 import { startDownload } from './downloads.js?v=5';
 
 applyAppName();
@@ -34,11 +34,11 @@ let YEARS = [], GENRES = [], STUDIOS = [];
 
 const showItem = (s) => ({ key: s.id, show: s, season: null, title: s.title, status: s.status, ext: s.ext,
   score: s.score ?? avg(s.seasons.map((x) => x.score).filter((x) => x != null)),
-  poster: s.poster, first: s.first, last: s.last, years: s.years, total: s.total, watched: s.watched, lw: s.lw, done: s.done, airing: s.airing });
+  poster: s.poster, first: s.first, last: s.last, years: s.years, total: s.total, watched: s.watched, here: s.here, lw: s.lw, done: s.done, airing: s.airing });
 const seasonItem = (s, x) => ({ key: x.id, show: s, season: x, title: s.title, sub: `Season ${x.n}`, status: x.status,
   ext: [...s.ext.filter((e) => !seasonal(e)), ...x.ext], // AniList and MAL: this season's own entry
   score: x.score, poster: x.poster || s.poster, first: x.first, last: x.last, years: x.first ? range(+x.first.slice(0, 4), +x.last.slice(0, 4)) : [],
-  total: x.total, watched: x.watched, lw: x.lw, done: x.done, airing: x.airing });
+  total: x.total, watched: x.watched, here: x.here, lw: x.lw, done: x.done, airing: x.airing });
 
 let raw = '';
 /** Takes a `listPage` answer; false when nothing changed since the last one. */
@@ -111,7 +111,7 @@ const SORTS = {
 };
 
 /* ── Views ── */
-const BASE = { special: null, reason: null, types: TYPES, air: ['airing', 'aired'], statuses: LIVE, year: '', yearMode: 'any', genre: '', studio: '', sort: 'title-asc' };
+const BASE = { special: null, reason: null, types: TYPES, air: ['airing', 'aired'], here: false, statuses: LIVE, year: '', yearMode: 'any', genre: '', studio: '', sort: 'title-asc' };
 const PRESETS = [ // the first one is what the page opens on
   { id: 'backlog', name: 'Backlog', f: { special: 'backlog', statuses: ALL, sort: 'todo-desc' } },
   { id: 'all', name: 'Everything', f: {} },
@@ -142,6 +142,7 @@ function passes(i, c) {
   if (c.special && !SPECIAL[c.special](i)) return false;
   if (!c.types.includes(i.show.type) || !c.statuses.includes(i.status)) return false;
   if (c.air.length < 2 && !(i.first && c.air.includes(i.airing ? 'airing' : 'aired'))) return false;
+  if (c.here && !i.here) return false;
   if (c.year && !(c.yearMode === 'first' ? i.first?.slice(0, 4) === c.year : i.years.includes(+c.year))) return false;
   if (c.genre && !i.show.genres.includes(c.genre)) return false;
   if (c.studio && !i.show.studios.includes(c.studio)) return false;
@@ -194,6 +195,8 @@ const link = (i) => `show.html?id=${encodeURIComponent(i.show.id)}`;
 const score = (v) => (v == null ? '' : `★ ${+v.toFixed(2)}`);
 const span = (i) => { const a = i.first?.slice(0, 4), b = i.last?.slice(0, 4); return !a ? 'no date' : a === b ? a : `${a}–${b}`; };
 const count = (i) => (i.show.type === 'movie' ? (i.watched ? 'watched' : 'not watched') : i.total ? `${i.watched}/${i.total}` : 'no episodes');
+/** What is on the server; said on every card and row while the Available filter is on. */
+const hereNote = (i) => (!f.here ? '' : i.show.type === 'movie' || i.here >= i.total ? 'Available' : `${i.here} of ${i.total} available`);
 function ago(iso) { const h = (Date.now() - new Date(iso)) / 36e5; return h < 1 ? 'just now' : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} d ago`; }
 const epCode = (s, e) => (s == null ? '' : `S${String(s).padStart(2, '0')}E${String(e).padStart(2, '0')}`);
 
@@ -220,6 +223,7 @@ function buildCard(i) {
     const t = el('button', 'ln-tag', `${todoCount(i)} to watch`); t.type = 'button'; t.addEventListener('click', () => backlogDialog(i)); art.append(t);
   }
   if (f.special === 'attention') { const w = el('div', 'ln-why'); for (const [, [name, test]] of Object.entries(REASONS)) if (test(i)) w.append(el('span', '', name)); art.append(w); }
+  if (f.here) { const w = el('div', 'ln-why ln-here'); w.append(el('span', '', hereNote(i))); art.append(w); }
   if (i.total && i.watched) { const p = el('div', 'ln-prog'); const b = el('i'); b.style.width = `${Math.min(100, (100 * i.watched) / i.total)}%`; p.append(b); art.append(p); }
   const frost = el('div', 'card2-frost'), top = el('div', 'card2-top'), line = el('div', 'card2-line');
   const title = el('a', 'card2-title', i.sub ? `${i.title} · ${i.sub}` : i.title); title.href = link(i); title.title = i.title;
@@ -263,7 +267,7 @@ function buildRow(i) {
   const a = el('a', '', i.title); a.href = link(i);
   const note = f.special === 'grabs' ? grabNote(i)
     : f.special === 'attention' ? Object.values(REASONS).filter((r) => r[1](i)).map((r) => r[0]).join(', ') : '';
-  td('c-title', a, i.sub ? el('small', '', i.sub) : null, note ? el('small', '', note) : null);
+  td('c-title', a, i.sub ? el('small', '', i.sub) : null, note ? el('small', '', note) : null, f.here ? el('small', '', hereNote(i)) : null);
   td('c-type dim', TYPE_LABEL[i.show.type]); td('c-score num', i.score == null ? '–' : String(+i.score.toFixed(2)));
   const bar = el('span', 'bar'), b = el('i'); b.style.width = i.total ? `${(100 * i.watched) / i.total}%` : '0'; bar.append(b);
   td('c-eps num', `${i.watched}/${i.total}`, bar);
@@ -310,6 +314,7 @@ function paintBar() {
   $('f-yearmode').hidden = !f.year; $('f-yearmode').value = f.yearMode; $('f-sort').value = f.sort;
   document.querySelectorAll('#fb-type .fb-btn').forEach((b) => b.classList.toggle('active', f.types.includes(b.dataset.type)));
   document.querySelectorAll('#fb-airing .fb-btn').forEach((b) => b.classList.toggle('active', f.air.includes(b.dataset.airing)));
+  $('fb-here').classList.toggle('active', f.here); $('fb-here').setAttribute('aria-pressed', f.here);
   document.querySelectorAll('.sf-pill').forEach((b) => b.classList.toggle('active', f.statuses.includes(b.dataset.status)));
   for (const [id, v] of [['ln-unit', unit], ['ln-view', view]]) document.querySelectorAll(`#${id} .view-mode`).forEach((b) => { b.classList.toggle('active', b.dataset.v === v); b.setAttribute('aria-pressed', b.dataset.v === v); });
   const p = presets().find((x) => x.id === current), changed = !same(f, full(p));
@@ -344,6 +349,7 @@ for (const [id, key] of [['f-year', 'year'], ['f-yearmode', 'yearMode'], ['f-gen
 const flip = (a, v) => (a.includes(v) ? a.filter((x) => x !== v) : [...a, v]);
 document.querySelectorAll('#fb-type .fb-btn').forEach((b) => b.addEventListener('click', () => set({ types: flip(f.types, b.dataset.type) })));
 document.querySelectorAll('#fb-airing .fb-btn').forEach((b) => b.addEventListener('click', () => set({ air: flip(f.air, b.dataset.airing) })));
+$('fb-here').addEventListener('click', () => set({ here: !f.here }));
 document.querySelectorAll('.sf-pill').forEach((b) => b.addEventListener('click', () => set({ statuses: flip(f.statuses, b.dataset.status) })));
 $('ln-unit').addEventListener('click', (e) => { const v = e.target.dataset?.v; if (v && v !== unit) { unit = v; selected.clear(); set({}); } });
 $('ln-view').addEventListener('click', (e) => { const v = e.target.dataset?.v; if (v && v !== view) { view = v; set({}); } });

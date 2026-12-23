@@ -7509,6 +7509,28 @@ async def test_delete_watch_event_keeps_state_watched_if_rewatch_remains(client,
     assert episode_state["state"] == "watched"
 
 
+@pytest.mark.parametrize("before, platform, after, by", [
+    ("PLANNED", None, "COMPLETED", "auto_complete"),
+    ("WATCHING", "jellyfin", "COMPLETED", "jellyfin"),
+    ("SKIPPED", None, "SKIPPED", None),
+    ("COMPLETED", None, "COMPLETED", None),
+])
+async def test_a_film_watched_to_the_end_is_completed(client, before, platform, after, by):
+    film = await add_show(client, mediaShape="MOVIE", trackingSpace="TV", titleRomaji="A Film")
+    conn = db.get_connection()
+    conn.execute("UPDATE show SET status = ? WHERE id = ?", (before.lower(), film["id"]))
+    conn.execute("DELETE FROM status_change WHERE show_id = ?", (film["id"],))
+    conn.commit()
+    await gql(client, "mutation($id: ID!, $p: String) { addWatchEvent(showId: $id, platform: $p)"
+              " { id } }", {"id": film["id"], "p": platform}, headers=auth_headers())
+    data = await gql(client, "query($id: ID!) { show(id: $id) { status } }", {"id": film["id"]},
+                     headers=auth_headers())
+    assert data["show"]["status"] == after
+    changes = conn.execute("SELECT new_status, changed_by FROM status_change WHERE show_id = ?",
+                           (film["id"],)).fetchall()
+    assert [tuple(c) for c in changes] == ([("completed", by)] if by else [])
+
+
 async def test_delete_watch_event_for_movie_has_no_episode_to_revert(client):
     show = await add_show(
         client, mediaShape="MOVIE", titleRomaji="A Standalone Film", primaryTitle="ROMAJI"
@@ -12775,14 +12797,15 @@ async def test_sync_jellyfin_watched_mutation_passes_its_arguments(client, monke
 
     seen = {}
 
-    def fake_run(conn, *, dry_run, limit, show_id, import_since):
+    def fake_steps(conn, *, dry_run, limit, show_id, import_since):
+        yield "a show"
         seen.update(dry_run=dry_run, limit=limit, show_id=show_id, import_since=import_since)
         return {"configured": True, "dry_run": dry_run, "shows_checked": 3, "episodes_matched": 9,
                 "marked_played": 2, "marked_unplayed": 1, "movies_marked": 0, "agreed": 6,
                 "unmatched": ["Show: 1 watched episode(s) not in Jellyfin"], "capped": False,
                 "failed": False, "imported": 4, "older_plays": 7}
 
-    monkeypatch.setattr(jellyfin_sync, "run", fake_run)
+    monkeypatch.setattr(jellyfin_sync, "run_steps", fake_steps)
     data = await gql(
         client,
         "mutation { syncJellyfinWatched(showId: \"s-abcdef\", limit: 10,"

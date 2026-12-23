@@ -96,7 +96,8 @@ html[data-design="lcars"] {
   .month-cell.day-today .month-body { background: #241508; border-radius: 0 0 0 16px; }
   .month-body { padding: 7px 0 4px 8px; }
   .mt { border: none; background: var(--surface-2); border-radius: 0; } .mt .bn-banner, .mt > .svc-strip.h { border-radius: 0; }
-  .mt-first { box-shadow: -4px 0 0 var(--st-watching); } .mt-last { box-shadow: -4px 0 0 var(--st-dropped); }
+  --ep-last: var(--st-dropped); --ep-ring: 3px;
+  .show-card, .banner-row, .group-card { --ep-r: 9px 0 0 9px; } .mt { --ep-r: 0; }
   .mt-tip { border-radius: 0 16px 16px 0; border: none; border-left: 8px solid var(--tan); background: #17151f; }
   .mt-tip-time { color: var(--gold); font-size: 14px; }
 

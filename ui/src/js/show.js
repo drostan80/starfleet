@@ -27,7 +27,7 @@ import {
 import {
   fmtEpBadge, availState, showBanner, hideBanner, launchMpv, episodeCtx,
   onStatusChange, airChangeBadge, isDateOnly,
-} from './calendar.js?v=78';
+} from './calendar.js?v=79';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   buildStatusBtn, refreshStatusBtn,
@@ -36,6 +36,7 @@ import {
 import { renderKeepBadge, remindKeep } from './keep.js?v=8';
 import { SVC_ICONS, _mpvSvg, _jellyfinSvg, _downloadSvg } from './icons.js?v=18';
 import { startDownload } from './downloads.js?v=5';
+import { openRemoval } from './remove.js?v=2';
 import { openArtPicker } from './art-picker.js?v=14';
 
 /* ── Constants ───────────────────────────────────────────── */
@@ -1009,12 +1010,27 @@ function renderHero(show, root, cfg) {
   // Under the title: the keep switch (the Sonarr/Radarr `keep` tag that stops Maintainerr cleaning
   // this show off the server) and the show's page in Jellyfin.
   const actionRow = el('div', 'sp-action-row');
+  // A film on the server plays from here (user 2026-12-23), in the same player as an episode.
+  if (show.mediaShape === 'MOVIE' && show.availableViaRadarr === 'AVAILABLE' && show.filePathRadarr) {
+    const play = el('button', 'sp-keep-btn sp-play-film', '▶ Play');
+    play.title = 'Play this film';
+    play.addEventListener('click', () => launchMpv(show.filePathRadarr, cfg, {
+      showId: show.id, season: null, episode: null,
+      episodeId: show.id,  // how the app stores a downloaded film
+      watched: show.status === 'COMPLETED',
+    }));
+    actionRow.appendChild(play);
+  }
   renderKeepBadge(actionRow, show.id);
   if (show.jellyfinUrl) {
     const jf = jellyfinLink(show.jellyfinUrl, 'sp-keep-btn sp-jf-show');
     jf.appendChild(el('span', '', 'Jellyfin'));
     actionRow.appendChild(jf);
   }
+  const del = el('button', 'sp-keep-btn', 'Delete…');
+  del.title = 'Added by mistake? Take it out of Starfleet';
+  del.addEventListener('click', () => openRemoval({ showId: show.id, onDone: () => location.replace('list.html') }));
+  actionRow.appendChild(del);
   header.appendChild(actionRow);
 
   // Meta row

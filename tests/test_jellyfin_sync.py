@@ -10,7 +10,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from lcars import config, external_writes, jellyfin_client, jellyfin_sync
+from lcars import config, external_writes, jellyfin_client, jellyfin_sync, pieces
 
 NOW = "2026-01-01T00:00:00Z"
 UID = "u-media"
@@ -400,8 +400,7 @@ def test_a_recent_movie_play_completes_it_but_a_skipped_one_is_left(conn, monkey
         {"Id": "J-M2", "ProviderIds": {"Tmdb": "778"},
          "UserData": {"Played": True, "LastPlayedDate": "2026-10-11T21:00:00Z"}}]
     stats = run(conn, monkeypatch, FakeJellyfin(movies=movies), import_since=SINCE)
-    assert imports == [("watch", "s-movie1", None, None, "2026-10-11T21:00:00Z", "jellyfin"),
-                       ("status", "s-movie1", "completed", "jellyfin")]
+    assert imports == [("watch", "s-movie1", None, None, "2026-10-11T21:00:00Z", "jellyfin")]
     assert stats["imported"] == 1
 
 
@@ -508,3 +507,36 @@ def test_link_for_uses_the_episode_page_the_movie_page_and_the_public_url(conn):
         "http://jf.lan:8096/web/#/details?id=J-E1")
     config.set_current(config.Config())
     assert jellyfin_sync.link_for(conn, "s-aaaaaa", "e-aaaaa1") is None  # Jellyfin not configured
+
+
+# ── one show at a time (2026-12-23: the pass held LCARS for 7 s every availability tick) ──────
+
+
+def _until(steps, label):
+    while next(steps) != label:
+        pass
+
+
+def test_a_show_removed_while_the_pass_is_running_is_left_alone(conn, monkeypatch):
+    add_show(conn, "s-aaaaaa", 42)
+    add_episode(conn, "e-aaaaa1", "s-aaaaaa", 1, 1, "watched", NOW)
+    fake = FakeJellyfin([series(42)], {"J-S1": [jf_episode("J-E1", 1, 1)]})
+    monkeypatch.setattr(jellyfin_client, "JellyfinClient", lambda *a, **k: fake)
+    steps = jellyfin_sync.run_steps(conn)
+    _until(steps, "Jellyfin show")
+    conn.execute("UPDATE show SET tracked = 0")
+    result = pieces.all_at_once(steps)
+    assert fake.played == [] and result["shows_checked"] == 0
+    assert conn.execute("SELECT COUNT(*) FROM jellyfin_item").fetchone()[0] == 0
+
+
+def test_a_movie_ticked_while_the_pass_is_running_counts_as_watched(conn, monkeypatch):
+    add_show(conn, "s-movie1", 7, shape="movie", status="planned")
+    fake = FakeJellyfin(movies=[
+        {"Id": "J-M1", "ProviderIds": {"Tmdb": "7"}, "UserData": {"Played": False}}])
+    monkeypatch.setattr(jellyfin_client, "JellyfinClient", lambda *a, **k: fake)
+    steps = jellyfin_sync.run_steps(conn)
+    _until(steps, "Jellyfin movie")
+    conn.execute("UPDATE show SET status = 'completed'")
+    assert pieces.all_at_once(steps)["movies_marked"] == 1
+    assert [p[0] for p in fake.played] == ["J-M1"]

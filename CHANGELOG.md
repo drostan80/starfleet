@@ -3,6 +3,18 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.51 — 2026-12-23
+- New "Delete…" button for something added by mistake: on every show and film page, and on each individual season
+  waiting for TVDB. It shows what will be removed (Sonarr or Radarr, AniList and MAL, files only if you tick them),
+  then asks "Are you sure?" and needs the word DELETE. Anything you have watched, started, finished or scored needs
+  its title typed too.
+- Films on the server have a Play button on their page, using the same player as episodes. Watching a film
+  marks it completed.
+- The first and last episode of a season stand out more, in every calendar and planner view.
+- New "Available" button on the List page: only shows, seasons and films that are on the server.
+- Slab design: the menu moved from the dock at the bottom to the top bar.
+- The Jellyfin sync no longer holds Starfleet up for about 7 seconds every hour.
+
 ## v0.4.50 — 2026-12-23
 - New List page: ready-made views (Backlog, Watching, Planned, Recent grabs, Started not finished, Unscored, Needs
   attention) and your own saved ones, posters or a table, shows or seasons, and a title search that forgives typos.

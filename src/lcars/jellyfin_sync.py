@@ -32,7 +32,7 @@ imported.
 import logging
 from datetime import UTC, datetime
 
-from lcars import config, external_writes, jellyfin_client, util
+from lcars import config, external_writes, jellyfin_client, pieces, util
 
 logger = logging.getLogger(__name__)
 
@@ -170,9 +170,8 @@ class _Pass:
 
         try:
             if kind == "movie":
+                # completes the film too
                 resolvers.resolve_add_watch_event(None, None, show_id, None, None, when, "jellyfin")
-                resolvers._apply_status_change(self.conn, show_id, "completed", "jellyfin",
-                                               confirmed=False)
             else:
                 for e in eps or []:
                     if e["state"] != "watched":
@@ -207,11 +206,17 @@ class _Pass:
 
     # ── episodes ─────────────────────────────────────────────────────────────
 
-    def episodes(self, show_only: str | None) -> None:
+    def tracked(self, show_id: str):
+        """The show as it is now (somebody may have changed it since the pass began), or None."""
+        return self.conn.execute("SELECT id, status FROM show WHERE id = ? AND tracked = 1",
+                                 (show_id,)).fetchone()
+
+    def episodes(self, show_only: str | None):
         series_by_tvdb = {
             _provider(s, "tvdb"): s["Id"] for s in self.client.all_series(self.user_id)
             if _provider(s, "tvdb")
         }
+        yield "Jellyfin's list of series"
         # every tracked show Jellyfin has: a play of a never-watched show must be seen too
         sql = (
             "SELECT s.id, x.external_id AS tvdb, coalesce(s.title_english, s.title_romaji) AS title"
@@ -226,6 +231,9 @@ class _Pass:
             series_id = series_by_tvdb.get(str(show["tvdb"]))
             if series_id is None:
                 continue  # not in Jellyfin: no files to mark
+            yield "Jellyfin show"
+            if self.tracked(show["id"]) is None:
+                continue
             self.stats["shows_checked"] += 1
             self.note_item("show", show["id"], series_id)
             self._show(show, series_id)
@@ -287,11 +295,12 @@ class _Pass:
 
     # ── movies ───────────────────────────────────────────────────────────────
 
-    def movies(self, show_only: str | None) -> None:
+    def movies(self, show_only: str | None):
         by_tmdb = {_provider(m, "tmdb"): m for m in self.client.all_movies(self.user_id)
                    if _provider(m, "tmdb")}
+        yield "Jellyfin's list of movies"
         sql = (
-            "SELECT s.id, s.status, x.external_id AS tmdb FROM show s JOIN show_external_id x"
+            "SELECT s.id, x.external_id AS tmdb FROM show s JOIN show_external_id x"
             " ON x.show_id = s.id AND x.service = 'tmdb' WHERE s.tracked = 1"
             " AND s.media_shape = 'movie'"
         )
@@ -303,9 +312,13 @@ class _Pass:
             item = by_tmdb.get(str(show["tmdb"]))
             if item is None:
                 continue
+            yield "Jellyfin movie"
+            now = self.tracked(show["id"])
+            if now is None:
+                continue
             when = _last_watched(self.conn, show["id"], None, None)
             self.note_item("show", show["id"], item["Id"])
-            self.decide("movie", [show["id"]], item, [show["status"] == "completed"], when,
+            self.decide("movie", [show["id"]], item, [now["status"] == "completed"], when,
                         show["id"])
             if self.stats["capped"]:
                 return
@@ -353,10 +366,16 @@ def _empty(configured: bool, dry_run: bool, failed: bool = False) -> dict:
             "imported": 0, "older_plays": 0}
 
 
-def run(conn, *, dry_run: bool = False, limit: int = DEFAULT_LIMIT, show_id: str | None = None,
-        import_since: str | None = None) -> dict:
-    """One pass. Never raises: a Jellyfin failure comes back as `failed`. `import_since` (else
-    the `jellyfin_import_since` setting) is the moment from which Jellyfin plays become LCARS
+def run(conn, **options) -> dict:
+    """`run_steps` without stopping (tests, scripts)."""
+    return pieces.all_at_once(run_steps(conn, **options))
+
+
+def run_steps(conn, *, dry_run: bool = False, limit: int = DEFAULT_LIMIT,
+              show_id: str | None = None, import_since: str | None = None):
+    """One pass, one show at a time (pieces.py: others are answered between two shows). Never
+    raises: a Jellyfin failure comes back as `failed`. `import_since` (else the
+    `jellyfin_import_since` setting) is the moment from which Jellyfin plays become LCARS
     watches."""
     cfg = config.get_current()
     if not (cfg.jellyfin_url and cfg.jellyfin_api_key and cfg.jellyfin_user):
@@ -366,9 +385,9 @@ def run(conn, *, dry_run: bool = False, limit: int = DEFAULT_LIMIT, show_id: str
         with jellyfin_client.JellyfinClient(cfg.jellyfin_url, cfg.jellyfin_api_key) as client:
             one = _Pass(conn, client, client.user_id(cfg.jellyfin_user), dry_run, limit, since)
             try:
-                one.episodes(show_id)
+                yield from one.episodes(show_id)
                 if not one.stats["capped"]:
-                    one.movies(show_id)
+                    yield from one.movies(show_id)
                 if not dry_run and show_id is None and not one.stats["capped"]:
                     _forget_shows_not_seen(conn, one.seen_shows)
             finally:

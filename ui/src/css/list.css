@@ -9,6 +9,7 @@
 .fb-btn { width: 28px; height: 28px; padding: 0; border-radius: 7px; cursor: pointer; display: flex; align-items: center; justify-content: center;
   background: var(--surface); border: 1.5px solid var(--border); color: var(--faint); opacity: .6; }
 .fb-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.fb-btn.fb-wide { width: auto !important; flex: none; padding: 0 10px; /* each design sizes the icon buttons */ gap: 6px; font: 600 12px/1 var(--font-ui); white-space: nowrap; }
 .fb-btn.active { color: var(--text); background: var(--surface-3); border-color: var(--accent-d); opacity: 1; }
 .list-count { font: 500 12px var(--font-mono); color: var(--muted); white-space: nowrap; }
 .list-empty { padding: 60px 20px; text-align: center; color: var(--muted); font-size: 14px; }
@@ -50,6 +51,8 @@ html[data-design="modern"] .card2:has(button.ln-tag):hover .card2-title { paddin
 .ln-prog i { display: block; height: 100%; background: var(--st-completed); }
 .ln-why { position: absolute; left: 6px; right: 6px; bottom: 12px; z-index: 3; display: flex; flex-wrap: wrap; gap: 4px; pointer-events: none; }
 .ln-why span { padding: 4px 6px; border-radius: 5px; background: rgba(8,9,13,.85); color: #fff; font: 600 11px/1 var(--font-ui); }
+.card2:is(:hover, .info-on, :has(:focus-visible)) .ln-here { opacity: 0; } /* Modern and Cinema put the details there */
+.ln-why:not(.ln-here) ~ .ln-here { bottom: auto; top: 34px; }
 
 /* selecting */
 .ln-check { position: absolute; left: 8px; top: 8px; z-index: 7; width: 26px; height: 26px; border-radius: 7px; border: 2px solid #fff; background: rgba(8,9,13,.65); color: transparent; display: none; place-items: center; font: 800 15px/1 var(--font-ui); pointer-events: none; }
@@ -129,6 +132,8 @@ html[data-design="glass"] .ln-dialog { background: rgba(27,30,62,.86); -webkit-b
 .indiv-link input.season { width: 64px; }
 .indiv-link button { padding: 3px 10px; border: 1px solid var(--border); border-radius: 5px;
                      background: transparent; color: var(--text); cursor: pointer; }
+.indiv-del { padding: 3px 10px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--st-dropped); font: 600 12px var(--font-ui); cursor: pointer; }
+.indiv-del:hover { border-color: var(--st-dropped); }
 .indiv-link .indiv-msg { flex-basis: 100%; }
 .indiv-link .indiv-msg.error { color: #e5484d; }
 .indiv-row .indiv-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }

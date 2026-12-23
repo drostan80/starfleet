@@ -1,5 +1,5 @@
 /* SLAB — neo-brutalist, after the user's desktop screenshots: warm near-black slabs, light-grey outlines,
-   rounded corners, hard unblurred shadows, pastel blocks with black print, a dock at the foot. */
+   rounded corners, hard unblurred shadows, pastel blocks with black print. */
 html[data-design="slab"] {
   --bg: #1a1914; --surface: #211f1b; --surface-2: #2a2823; --surface-3: #37342d;
   --border: #625d53; --text: #f6f1e4; --muted: #b0a998; --faint: #857f72;
@@ -17,25 +17,23 @@ html[data-design="slab"] {
   --sf-plain: var(--ink); --nav-h: 64px; --nav-ico: block;
 
   body { background: linear-gradient(125deg, #28261a 0%, #1b1a16 38%, #1a1720 72%, #251d33 100%) fixed; }
-  body:has(.top-nav) { padding-bottom: 104px; }
+  body:has(.top-nav) { padding-bottom: 72px; } /* clear of the design switcher */
 
   .top-nav { background: #161510; border-bottom: 2px solid var(--border); gap: 10px; }
   .nav-controls { gap: 12px; margin-left: 4px; }
 
-  /* the dock */
-  .nav-links { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
-    gap: 6px; padding: 7px; background: #161510; border: 2px solid var(--border); border-radius: 18px; box-shadow: 5px 5px 0 #0a0906;
-    overflow: visible; z-index: 110; }
-  .nav-links a { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 74px; padding: 9px 8px 7px;
-    border: 2px solid transparent; border-radius: 12px; font: 700 11px/1 var(--font-ui); color: var(--text); }
+  /* the pages, in the top bar (user 2026-12-23: no dock) */
+  .nav-links { gap: 5px; overflow: visible; }
+  .nav-links a { display: flex; align-items: center; gap: 7px; padding: 7px 11px;
+    border: 2px solid transparent; border-radius: 10px; font: 700 13px/1 var(--font-ui); letter-spacing: 0; color: var(--text); }
   .nav-links li:nth-child(1) { --c: var(--yellow); } .nav-links li:nth-child(2) { --c: var(--mint); }
   .nav-links li:nth-child(3) { --c: var(--blue); } .nav-links li:nth-child(4) { --c: var(--orange); }
   .nav-links li:nth-child(5) { --c: var(--lilac); }
-  .nav-links a::before { width: 22px; height: 22px; background: var(--c); }
+  .nav-links a::before { width: 18px; height: 18px; background: var(--c); }
   .nav-links a:hover { background: var(--surface-3); }
-  .nav-links a.active { background: var(--c); border-color: #0a0906; color: var(--ink); }
+  .nav-links a.active { background: var(--c); border-color: #0a0906; box-shadow: var(--hard); color: var(--ink); }
   .nav-links a.active::before { background: var(--ink); }
-  .nav-badge { top: 1px; right: 12px; background: var(--coral); border: 2px solid #161510; height: 20px; line-height: 16px; border-radius: 10px; min-width: 20px; }
+  .nav-badge { background: var(--coral); border: 2px solid #161510; height: 20px; line-height: 16px; border-radius: 10px; min-width: 20px; }
 
   /* small slabs */
   .view-modes, .status-filter, .nav-icon-btn, .nav-search-btn, .today-btn, .date-btn, .btn-primary, .btn-secondary, .btn-danger,
@@ -66,7 +64,7 @@ html[data-design="slab"] {
   .wt-toggle.wt-off .wt-label { color: var(--muted); }
   .fb-block { border: none; padding: 0; gap: 6px; }
   .fb-btn { width: 34px; height: 34px; color: var(--muted); }
-  #fb-type .fb-btn.active { background: var(--blue); color: var(--ink); } #fb-airing .fb-btn.active { background: var(--orange); color: var(--ink); }
+  #fb-type .fb-btn.active { background: var(--blue); color: var(--ink); } #fb-airing .fb-btn.active { background: var(--orange); color: var(--ink); } #fb-here.active { background: var(--mint); color: var(--ink); }
   .list-select { color: var(--text); background-color: var(--surface); padding-block: 8px; font-weight: 700; }
   /* pressing a slab pushes it into its shadow */
   .btn-primary:active, .btn-secondary:active, .today-btn:active, .date-btn:active, .nav-icon-btn:active, .nav-search-btn:active,
@@ -153,12 +151,9 @@ html[data-design="slab"] {
     .has-nav-controls .top-nav { padding-block: 8px; row-gap: 9px; }
   }
   @media (max-width: 640px) {
-    --nav-h: 58px;
-    .nav-spacer { flex-basis: 0; flex-grow: 0; } .has-nav-controls .nav-brand { display: none; }
-    .top-nav { padding-inline: 12px; } .status-filter { padding: 2px; border-width: 1.5px; } .has-nav-controls { --nav-h: 104px; }
-    .nav-links { left: 10px; right: 10px; transform: none; justify-content: space-between; gap: 2px; }
-    .nav-links li { flex: 1; } .nav-links a { min-width: 0; padding-inline: 2px; }
+    --nav-h: 100px;
+    .top-nav { padding-inline: 12px; } .status-filter { padding: 2px; border-width: 1.5px; } .has-nav-controls { --nav-h: 150px; }
+    .nav-links { gap: 0; } .nav-links a { gap: 5px; padding: 7px 7px; font-size: 12.5px; } .nav-links a::before { width: 15px; height: 15px; }
     .nav-controls { padding-bottom: 4px; }
-    .dz { bottom: 104px; } body:has(.sf-refresh) .dz { bottom: 160px; } .sf-refresh { bottom: 104px !important; }
   }
 }

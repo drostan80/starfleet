@@ -42,6 +42,7 @@ def _seasons_episodes(conn) -> dict:
     cutoff = util.utc_iso_offset(-air_sources.FINISHED_GRACE_DAYS)
     rows = conn.execute(
         "SELECT show_id, season, COUNT(*) AS total, SUM(state = 'watched') AS watched,"
+        " SUM(available_locally = 1) AS here,"
         " MIN(day) AS first, MAX(day) AS last, GROUP_CONCAT(DISTINCT substr(day, 1, 4)) AS years,"
         # the same test as air_sources.season_states
         " MAX(air_date_utc IS NULL OR COALESCE(air_aired_at, air_date_utc) >= ?) AS airing"
@@ -149,6 +150,7 @@ def build(conn) -> dict:
                 "id": z["id"], "n": z["season_number"],
                 "status": (z["status"] or s["status"]).upper(), "score": z["score"],
                 "total": e["total"] if e else 0, "watched": e["watched"] if e else 0,
+                "here": e["here"] if e else 0,
                 "first": e["first"] if e else None, "last": e["last"] if e else None,
                 "airing": bool(e and e["airing"]),
                 "poster": posters.get((sid, z["id"])) or posters.get((sid, None)),
@@ -185,6 +187,9 @@ def build(conn) -> dict:
             # a film has no episodes: it is watched once completed, or once a watch is recorded
             "watched": int(s["status"] == "completed" or sid in seen) if movie
             else sum(e["watched"] for e in eps),
+            # episodes (or the film) with a file on the server
+            "here": int(s["available_via_radarr"] == "available") if movie
+            else sum(e["here"] for e in eps),
             "first": first, "last": final, "years": sorted(years),
             "airing": bool(first and first >= recent) if movie
             else any(e["airing"] for e in eps),

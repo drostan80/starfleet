@@ -462,9 +462,24 @@ html { --strip-w: 26px; }
 }
 .mt .status-in-bar .status-icon-btn { width: 18px; height: 18px; font-size: 10px; }
 
-/* Month tiles: a first episode green, a season finale dark orange-red, watched dimmed */
-.mt-first { border-color: #3f9d63; box-shadow: 0 0 0 1px #3f9d63; }
-.mt-last { border-color: #b5471f; box-shadow: 0 0 0 1px #b5471f; }
+/* A season's first episode green, its last one orange-red, in every calendar view: the card's own
+   border in that colour (also on hover) and a ring inside it, drawn over the picture so that no
+   scrolling box can cut it off. Each design sets the colours and the ring's width. */
+html { --ep-first: #3f9d63; --ep-last: #b5471f; --ep-ring: 2px; }
+.ep-first { --ep-c: var(--ep-first); }
+.ep-last { --ep-c: var(--ep-last); }
+.ep-first, .ep-last { border-color: var(--ep-c) !important; }
+.ep-first::after, .ep-last::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border: var(--ep-ring) solid var(--ep-c);
+  border-radius: var(--ep-r, var(--ri, 7px));  /* the panel's inner corner */
+  pointer-events: none;
+}
+.mt { --ep-r: var(--rm, 6px); }
+/* Month tiles: watched dimmed */
 .mt-watched { opacity: 0.5; transition: opacity 0.15s; }
 .mt-watched:hover { opacity: 0.9; }
 
