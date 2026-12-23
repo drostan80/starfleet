@@ -60,7 +60,7 @@ def _context_value(request: Request, _data: dict) -> dict:
 
 # These step aside while they run (pieces.py) and report their own slow pieces.
 _IN_PIECES = {"reconcileArrState", "pollMemoryAlpha", "pollScoreSync", "syncJellyfinWatched",
-              "fillShowFacts"}
+              "fillShowFacts", "pollUntrackedShows"}
 
 
 class TransactionBoundaryMiddleware:
