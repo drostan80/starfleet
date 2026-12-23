@@ -51,6 +51,7 @@ from lcars import (
     arr_tags,
     jellyfin_sync,
     pending_review,
+    pieces,
     radarr_client,
     service_health,
     shows,
@@ -777,6 +778,10 @@ def _ensure_arr_link(conn, show_ids, media_shape: str, title_slug: str | None) -
 
 
 def reconcile_arr_state(conn) -> dict:
+    return pieces.all_at_once(reconcile_arr_steps(conn))
+
+
+def reconcile_arr_steps(conn):
     """Lighter-weight, scheduled counterpart to audit_local_files()
     above — NEXT_UP.md follow-up, rides Ops's existing availability
     loop (unlike audit_local_files, deliberately *not* scheduled — see
@@ -831,7 +836,10 @@ def reconcile_arr_state(conn) -> dict:
                     tvdb_id = str(series["tvdbId"])
                     if tvdb_id not in known_tvdb_ids:
                         continue  # already handled as untracked above
+                    yield "Sonarr series"
                     show_id = _show_id_for_tvdb(conn, series["tvdbId"])
+                    if show_id is None:
+                        continue  # deleted while the others were checked
                     _ensure_arr_link(
                         conn, sonarr_match.sibling_show_ids_for_tvdb(conn, series["tvdbId"]),
                         "episodic", series.get("titleSlug"),
@@ -874,6 +882,7 @@ def reconcile_arr_state(conn) -> dict:
             service_health.record_failure(conn, "radarr", str(e))
             conn.commit()
 
+    yield "Radarr"
     if (cfg.jellyfin_sync or "").strip().lower() == "on":
         try:  # LCARS → Jellyfin watched marks (jellyfin_sync.py), only when switched on
             result["jellyfin"] = jellyfin_sync.run(conn)
@@ -881,6 +890,7 @@ def reconcile_arr_state(conn) -> dict:
             logger.exception("reconcile_arr_state: Jellyfin sync failed — skipped this tick")
             conn.rollback()
 
+    yield "Jellyfin"
     try:  # the Maintainerr tags (ongoing / purge) against the whole library — arr_tags.py
         result["tags"] = arr_tags.reconcile(conn)
         conn.commit()

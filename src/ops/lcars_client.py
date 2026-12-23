@@ -367,7 +367,7 @@ class LcarsClient:
           }
         }
         """
-        data = await self._query(query)
+        data = await self._query(query, timeout=300.0)
         return data["reconcileArrState"]
 
     async def backfill_show_posters(self) -> dict:
@@ -468,7 +468,7 @@ class LcarsClient:
         query = """
         mutation { pollScoreSync { anilistChecked anilistFlagged } }
         """
-        data = await self._query(query)
+        data = await self._query(query, timeout=300.0)
         return data["pollScoreSync"]
 
     async def poll_identity_mismatch(self) -> dict:
@@ -521,6 +521,12 @@ class LcarsClient:
         # `auto` mode, may refresh one (up to 90 s) — the default 10 s would log a failure
         data = await self._query(query, timeout=300.0)
         return data["backfillTvdbIds"]
+
+    async def fill_film_dates(self) -> dict:
+        """Release dates of films without one (fillFilmDates), a few per call."""
+        data = await self._query(
+            "mutation { fillFilmDates { filled remaining } }", timeout=120.0)
+        return data["fillFilmDates"]
 
     async def poll_show_merges(self) -> dict:
         """§5.0, B.14 — the cross-service show-duplicate *discovery*

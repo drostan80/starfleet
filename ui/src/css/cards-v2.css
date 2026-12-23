@@ -80,24 +80,43 @@
   height: var(--art-h);
   overflow: visible;
 }
+/* The poster alone (user 2026-12-23, from Cinema, for every design): the links lie over its left edge
+   and show with the details, on hover, on a long press (info-on) or with the keyboard. The hover rule
+   is for real pointers only: a tap also sets :hover, and would land on a link it had just uncovered. */
+html { --strip-w: 26px; }
 .card2 > .svc-strip {
-  align-self: stretch;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--strip-w);
+  z-index: 4;
   border-radius: 7px 0 0 7px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
 }
+@media (hover: hover) {
+  .card2:hover > .svc-strip, .banner-row:hover > .card2 > .svc-strip { opacity: 1; pointer-events: auto; }
+}
+.card2.info-on > .svc-strip, .card2:has(:focus-visible) > .svc-strip { opacity: 1; pointer-events: auto; }
+/* week planner: a small poster still holds a full strip */
+.day-col > .card2 > .svc-strip:has(> .svc:nth-child(9)) { gap: 1px; padding: 2px 0; }
+.day-col > .card2 > .svc-strip:has(> .svc:nth-child(9)) .svc { width: 14px; height: 14px; }
 .card2 .svc-dl { background: transparent; border-radius: 50%; color: var(--muted); opacity: 0.85; }
 .card2 .svc-dl svg { width: 13px; height: 13px; }
 .card2 .svc-dl:hover { color: var(--accent); opacity: 1; }
 .card2 .svc-dl.triggered { color: var(--st-watching); }
 
 .card2-art {
-  border-radius: 0 7px 7px 0;
+  border-radius: 7px;
   min-height: 120px;
 }
 
 /* Hover glass: title centred on top with SxxExx under it; air time bottom left. */
 .card2-frost {
   position: absolute;
-  inset: 0;
+  inset: 0 0 0 var(--strip-w);  /* beside the links */
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.18s ease;
@@ -118,7 +137,6 @@
 }
 .card2-title {
   display: block;
-  pointer-events: auto;
   box-sizing: border-box;
   padding: 0 26px;        /* clear of the picker (left) and the indicator (right) */
   min-height: 24px;       /* a one-line title still leaves room for them: the line below starts under them */
@@ -131,6 +149,10 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
+/* clickable only while they can be seen: on a touchscreen a tap would land on them unseen */
+.card2-title, .card2-art-btn { pointer-events: none; }
+@media (hover: hover) { .card2:hover :is(.card2-title, .card2-art-btn) { pointer-events: auto; } }
+.card2:is(.info-on, :has(:focus-visible)) :is(.card2-title, .card2-art-btn) { pointer-events: auto; }
 .card2-title:hover { color: var(--accent); }
 .card2-line {
   display: flex;
@@ -150,7 +172,7 @@
 .card2-art-btn {
   position: absolute;
   top: 7px;
-  left: 7px;
+  left: calc(var(--strip-w) + 7px);
   width: 24px;
   height: 24px;
   padding: 0;
@@ -316,6 +338,7 @@
   border-radius: 7px 0 0 7px;
   box-shadow: none;
 }
+.banner-row .card2-art { border-radius: 7px 0 0 7px; }
 .banner-row .card2-art img { width: 100%; height: 100%; object-fit: cover; }
 .banner-row.with-card .bn-banner { min-height: var(--art-h); border-radius: 0 7px 7px 0; }
 .banner-row.with-card .bn-img { position: absolute; inset: 0; height: 100%; object-fit: cover; }
@@ -416,12 +439,13 @@
 .mt-tip-ep { margin-top: 2px; font: 700 13px/1.35 var(--font-ui); }
 .mt-tip-time { margin-top: 6px; font: 600 11px var(--font-mono); color: #f59e0b; letter-spacing: 0.03em; }
 
-/* Touchscreens have no hover: the small art-picker buttons stay visible (they can't be reached
-   otherwise) and a long press shows the band / popup (cards-v2.js attachInfo). The band is hover-only
+/* Touchscreens have no hover: a long press on a card shows its links, details and art picker; the
+   banners' and tiles' art pickers stay visible (they can't be reached otherwise). The band / popup (cards-v2.js attachInfo). The band is hover-only
    otherwise (user 2026-10-23: it showed all the time). */
-.card2.info-on .card2-frost { opacity: 1; }
+.card2.info-on .card2-frost, .card2:has(:focus-visible) .card2-frost { opacity: 1; }
+.card2.info-on .card2-art-btn, .card2-art-btn:focus-visible { opacity: 1; }
 @media (hover: none) {
-  .card2-art-btn, .bn-art, .mt .bn-art { opacity: 0.8; }
+  .bn-art, .mt .bn-art { opacity: 0.8; }
   .card2-art, .mt-banner { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 }
 

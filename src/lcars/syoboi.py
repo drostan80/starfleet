@@ -31,7 +31,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import httpx
 
-from lcars import air_sources, air_time, airdate_priority, status_rules, util
+from lcars import air_sources, air_time, airdate_priority, pieces, status_rules, util
 
 log = logging.getLogger(__name__)
 
@@ -787,12 +787,16 @@ def _lookup_range_since(jst_stamp: str) -> str:
 
 
 def incremental_sync(conn, *, force: bool = False) -> dict:
+    return pieces.all_at_once(sync_steps(conn, force=force))
+
+
+def sync_steps(conn, *, force: bool = False):
     """`_incremental_sync` behind the challenge guard: a Cloudflare challenge stops the sweep,
     pauses Syoboi for CHALLENGE_PAUSE_HOURS and opens one review; while paused nothing is
     requested; the first normal answer afterwards closes the review."""
     _load_pause(conn)
     try:
-        result = _incremental_sync(conn, force=force)
+        result = yield from _incremental_sync(conn, force=force)
     except SyoboiPaused:
         return {"changed": False, "paused": True, "programs_stored": 0, "new_tids_fetched": 0,
                 "titles_stored": 0, "cursor_before": None, "cursor_after": None}
@@ -812,7 +816,7 @@ def incremental_sync(conn, *, force: bool = False) -> dict:
     return result
 
 
-def _incremental_sync(conn, *, force: bool = False) -> dict:
+def _incremental_sync(conn, *, force: bool = False):
     """Change-driven Syoboi sync: poll proginfo.xml, then ProgLookup
     with LastUpdate for changed rows only.
 
@@ -875,6 +879,7 @@ def _incremental_sync(conn, *, force: bool = False) -> dict:
             phase = "changed" if sweep["changed"] else "new" if sweep["new"] else None
             if phase is None:
                 break
+            yield "Syoboi batch"
             batch, sweep[phase] = sweep[phase][:50], sweep[phase][50:]
             _save_sweep(conn, sweep)  # a failed batch is not retried forever; it is dropped
             programs = _fetch_programs_all_tids(

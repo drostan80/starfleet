@@ -178,6 +178,10 @@ class _FakeClient:
     async def poll_anilist_activity(self) -> dict:
         return self._anilist_activity_result
 
+    async def fill_film_dates(self) -> dict:
+        self.film_dates_calls = getattr(self, "film_dates_calls", 0) + 1
+        return {"filled": 4, "remaining": 9}
+
     async def backfill_tvdb_ids(self) -> dict:
         return self._tvdb_backfill_result
 
@@ -489,7 +493,7 @@ async def test_availability_loop_retries_soon_if_the_interval_check_itself_fails
 # --- run_daily_and_weekly_once (the unit run_forever's hourly loop calls) ---
 
 
-async def test_run_daily_and_weekly_once_sums_all_twelve_tiers():
+async def test_run_daily_and_weekly_once_sums_every_tier():
     client = _FakeClient(
         due_shows=[{"id": "s-a"}],
         due_seasons=[_season("z-a", "s-b")],
@@ -511,8 +515,9 @@ async def test_run_daily_and_weekly_once_sums_all_twelve_tiers():
     count = await run_daily_and_weekly_once(client)
     # 1 (show refresh) + 1 (season reconcile) + 2 (animeschedule) + 1 (local
     # presence) + 1 (episode movie links) + 1 (mal refresh) + 2 (untracked) +
-    # 1 (tvdb backfill) + 4 (season subdivision checked+flagged) +
-    # 6 (score_sync checked+flagged) + 5 (identity_mismatch checked+flagged) = 25
+    # 1 (tvdb backfill) + 4 (film dates) +
+    # 6 (score_sync checked+flagged) + 5 (identity_mismatch checked+flagged) = 25;
+    # the season subdivision check left the tick 2026-12-23 (its 4 are not counted)
     # identity_mismatch re-enabled 2026-09-22 — see
     # run_identity_mismatch_once's own docstring for the full history.
     assert count == 25
@@ -534,6 +539,19 @@ async def test_run_identity_mismatch_once_returns_checked_plus_flagged():
 async def test_run_tvdb_backfill_once_returns_the_shows_updated_count():
     client = _FakeClient(tvdb_backfill_result={"showsUpdated": 3})
     assert await run_tvdb_backfill_once(client) == 3
+
+
+async def test_film_dates_are_filled_and_a_failure_does_not_stop_the_tick():
+    from ops.scheduler import run_film_dates_once
+
+    client = _FakeClient()
+    assert await run_film_dates_once(client) == 4
+
+    async def boom():
+        raise LcarsError("down")
+
+    client.fill_film_dates = boom
+    assert await run_film_dates_once(client) == 0
 
 
 async def test_run_tvdb_backfill_once_returns_zero_on_a_no_op():

@@ -50,7 +50,7 @@
 
   --nav-h:  48px;
   --ctrl-h: 44px;
-  --card-w: 185px;
+  --card-w: 170px;  /* 2:3 with --art-h: the poster fills the card, uncropped */
   --art-h:  255px;
   --planner-card-w: 148px;
   --planner-art-h:  204px;
@@ -1944,7 +1944,7 @@ body {
 }
 .on-device .bn-play,
 .on-device .bn-play:hover { background: var(--st-completed); }
-/* the backlog page's "Added recently" strip */
+/* the List page's "Added recently" strip */
 .on-device .ar-play,
 .on-device .ar-play:hover { color: var(--st-completed); }
 /* the mpv logo is a picture: a blue ring around it instead */

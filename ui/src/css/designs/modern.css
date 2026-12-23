@@ -85,8 +85,8 @@ html[data-design="modern"] {
   /* the title card: the poster grows, its details slide over it */
   .show-card, .group-card { border-color: #374151; transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }
   .show-card:not(.card2-plain):hover, .group-card:hover { transform: scale(1.035); border-color: #6b7280; box-shadow: 0 10px 20px rgba(0,0,0,.45); }
-  .card2-frost { background: linear-gradient(180deg, rgba(45,55,72,.35) 0%, rgba(45,55,72,.94) 100%); }
-  .card2-top { top: auto; bottom: 0; padding: 8px 10px 24px; text-align: left; background: none; border: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .card2-frost { left: 0; background: linear-gradient(180deg, rgba(45,55,72,.35) 0%, rgba(45,55,72,.94) 100%); }
+  .card2-top { top: auto; bottom: 0; padding: 8px 10px 24px calc(var(--strip-w) + 10px); text-align: left; background: none; border: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .card2-title { padding: 0; min-height: 0; font-size: 17px; line-height: 1.15; font-weight: 700; -webkit-line-clamp: 4; }
   .card2-line { font-size: 11.5px; letter-spacing: 0; margin-top: 6px; }
   .svc-strip { background: #182130; }

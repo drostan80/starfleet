@@ -53,7 +53,7 @@ import json
 import sqlite3
 from dataclasses import asdict, dataclass, field
 
-from lcars import anidb, fribb, util
+from lcars import anidb, fribb, pieces, util
 from lcars import ids as ids_module
 
 FILM_MINUTES = 60
@@ -617,9 +617,16 @@ def renumber_show(conn: sqlite3.Connection, show_id: str) -> Plan:
 
 
 def renumber_all(conn: sqlite3.Connection) -> dict:
+    return pieces.all_at_once(renumber_steps(conn))
+
+
+def renumber_steps(conn: sqlite3.Connection):
     """Every tracked show — Memory Alpha's reconciliation pass (R1.2d)."""
     stats = {"shows": 0, "anidb": 0, "tvmaze": 0, "tvdb": 0}
     for (show_id,) in conn.execute("SELECT id FROM show WHERE tracked = 1").fetchall():
+        yield "numbering"
+        if conn.execute("SELECT 1 FROM show WHERE id = ?", (show_id,)).fetchone() is None:
+            continue  # deleted or merged while the others were numbered
         plan = renumber_show(conn, show_id)
         stats["shows"] += 1
         stats[plan.source] += 1

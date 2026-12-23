@@ -316,6 +316,17 @@ async def test_backfill_tvdb_ids_sends_no_variables_and_returns_the_result():
     await client.aclose()
 
 
+async def test_fill_film_dates_returns_the_result():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert "fillFilmDates" in json.loads(request.read())["query"]
+        return httpx.Response(
+            200, json={"data": {"fillFilmDates": {"filled": 5, "remaining": 40}}})
+
+    client = _client(handler)
+    assert await client.fill_film_dates() == {"filled": 5, "remaining": 40}
+    await client.aclose()
+
+
 async def test_poll_show_merges_sends_no_variables_and_returns_the_result():
     def handler(request: httpx.Request) -> httpx.Response:
         payload = json.loads(request.read())

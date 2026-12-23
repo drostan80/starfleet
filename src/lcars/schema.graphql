@@ -39,6 +39,9 @@ Scalar/type mapping notes:
 
 scalar DateTime
 
+"The List page's data (list_page.py): plain JSON, because resolving every field of every show and season one by one took seconds, and LCARS answers one request at a time."
+scalar ListPage
+
 # ---------------------------------------------------------------------------
 # Shared Relay plumbing (§ paging convention decided above)
 # ---------------------------------------------------------------------------
@@ -487,6 +490,12 @@ type ShowServicePresenceEdge {
 "pollLocalServicePresence's/pollCatalogServicePresence's own confirmation summary — same human/Ops-facing-count spirit as AvailabilityPollResult, counting only a real change (new row or a present flip), not every show checked."
 type ServicePresencePollResult {
   showsUpdated: Int!
+}
+
+"fillFilmDates's summary: films given a date by this call, and films still waiting for a look-up."
+type FilmDatesResult {
+  filled: Int!
+  remaining: Int!
 }
 
 "backfillTvdbIds's own confirmation summary — same shape as ServicePresencePollResult, counting only a show that actually got a new tvdb_id link written, not every candidate checked."
@@ -1637,6 +1646,8 @@ type Query {
   shows(first: Int, after: String, last: Int, before: String): ShowConnection!
   "§8 — shows by status. A list of statuses (not singular) so e.g. WATCHING+PAUSED can be queried together without becoming generic pass-through filtering."
   showsByStatus(statuses: [ShowStatus!]!, first: Int, after: String, last: Int, before: String): ShowConnection!
+  "Every tracked show with its followed seasons, counts, dates and links, for the List page. Skipped shows and seasons are left out (R2.10)."
+  listPage: ListPage!
   "RULEBOOK R3.6c/d: seasons with no TVDB show yet (kind individual_season), newest first — they belong to no show, so no show page lists them."
   individualSeasons: [Season!]!
 
@@ -2354,6 +2365,9 @@ type Mutation {
   silently-skipped one.
   """
   backfillTvdbIds: TvdbBackfillResult!
+
+  "Release dates for films that have none or are still to come, a few per call (film_dates.py). Ops calls it hourly."
+  fillFilmDates: FilmDatesResult!
 
   """
   NEXT_UP.md, 2026-09-19 — "faster list-page cover art" catch-up pass:

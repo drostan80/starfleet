@@ -22,6 +22,7 @@ import hmac
 import json
 import logging
 import re
+import time
 from importlib import resources
 from pathlib import Path
 
@@ -36,7 +37,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocketClose
 
-from lcars import auth, availability, config, db
+from lcars import auth, availability, config, db, pieces
 from lcars.resolvers import BINDABLES
 
 logger = logging.getLogger("lcars.server")
@@ -55,6 +56,10 @@ def _context_value(request: Request, _data: dict) -> dict:
     # mutation (resolvers.require_client), not validated here: an absent
     # header is a per-mutation concern, not a whole-request auth gate.
     return {"client": request.headers.get("x-lcars-client")}
+
+
+# These step aside while they run (pieces.py) and report their own slow pieces.
+_IN_PIECES = {"reconcileArrState", "pollMemoryAlpha", "pollScoreSync"}
 
 
 class TransactionBoundaryMiddleware:
@@ -88,6 +93,7 @@ class TransactionBoundaryMiddleware:
                 body.extend(message.get("body", b"")[: 4096 - len(body)])
             return message
 
+        started = time.monotonic()
         try:
             await self.app(scope, receive_and_keep, send)
         except Exception:
@@ -95,6 +101,9 @@ class TransactionBoundaryMiddleware:
             if conn is not None and conn.in_transaction:
                 conn.rollback()
             raise
+        took = time.monotonic() - started
+        if took >= pieces.SLOW_SECONDS and (op := _operation_of(bytes(body))) not in _IN_PIECES:
+            logger.warning("%s took %.1f s: nobody else was answered meanwhile", op, took)
         conn = db._connection
         if conn is not None and conn.in_transaction:
             logger.warning(

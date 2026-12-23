@@ -10,9 +10,9 @@
   <link rel="preconnect" href="https://s4.anilist.co">
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/main.css?v=35">
+  <link rel="stylesheet" href="css/main.css?v=37">
   <link rel="stylesheet" href="css/show.css?v=28">
-  <script src="js/design.js?v=3"></script>
+  <script src="js/design.js?v=5"></script>
 </head>
 <body>
 
@@ -21,7 +21,6 @@
   <a href="index.html" class="nav-brand" title="Starfleet"><img src="favicon.png" alt="Starfleet"></a>
   <ul class="nav-links">
     <li><a href="index.html">Calendar</a></li>
-    <li><a href="backlog.html">Backlog</a></li>
     <li><a href="list.html">List</a></li>
     <li><a href="add.html">Add</a></li>
     <li><a href="reviews.html" data-nav="reviews">Reviews</a></li>
@@ -40,7 +39,7 @@
 <div id="show-root"></div>
 
 <script type="module">
-  import { init } from './js/show.js?v=79';
+  import { init } from './js/show.js?v=81';
   import { initSearch } from './js/search.js?v=13';
   await init();
   initSearch();

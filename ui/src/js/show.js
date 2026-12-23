@@ -27,7 +27,7 @@ import {
 import {
   fmtEpBadge, availState, showBanner, hideBanner, launchMpv, episodeCtx,
   onStatusChange, airChangeBadge, isDateOnly,
-} from './calendar.js?v=77';
+} from './calendar.js?v=78';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   buildStatusBtn, refreshStatusBtn,
@@ -3508,7 +3508,7 @@ export async function init() {
     root.innerHTML = '';
     const err = el('div', 'sp-error');
     err.appendChild(el('h2', null, 'No show specified'));
-    err.appendChild(el('p', null, 'Navigate to a show from the Calendar, Backlog, or List page.'));
+    err.appendChild(el('p', null, 'Navigate to a show from the Calendar or the List page.'));
     root.appendChild(err);
     return;
   }

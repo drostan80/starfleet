@@ -3,6 +3,19 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.50 — 2026-12-23
+- New List page: ready-made views (Backlog, Watching, Planned, Recent grabs, Started not finished, Unscored, Needs
+  attention) and your own saved ones, posters or a table, shows or seasons, and a title search that forgives typos.
+- The List page opens on the Backlog, with "Added recently" on top; the separate Backlog page is gone. Click
+  "to watch" on a poster to play, download or tick off its episodes.
+- Fixed: Starfleet no longer stops answering for 20 to 60 seconds while background jobs run (after an update, and
+  several times an hour).
+- The year, genre, studio and airing filters and every sorting now work; a year can mean any season aired or first aired.
+- Select several shows and move them to a status in one go; "Surprise me" picks something planned that is already out.
+- Films now have a release date, looked up a few at a time after the update.
+- Every design shows the poster alone: details and links appear when you hover, or on a long press on a touchscreen.
+- Pages load faster away from home: the server compresses what it sends.
+
 ## v0.4.49 — 2026-12-23
 - Six dark designs: Slab (the new default), Midnight (the original look), Glass, Modern, LCARS and Cinema. The
   round button at the bottom right switches the design on the device you are on.

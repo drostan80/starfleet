@@ -87,6 +87,10 @@ class TmdbClient:
         data = self._get(f"movie/{tmdb_id}")
         return (data or {}).get("runtime") or None
 
+    def movie_release_date(self, tmdb_id: int) -> str | None:
+        """The film's release day (`YYYY-MM-DD`), None when TMDB has none yet."""
+        return (self._get(f"movie/{tmdb_id}") or {}).get("release_date") or None
+
     def tv_season_synopses(self, tmdb_id: int, season_number: int) -> list[dict]:
         """Fetch episode overviews for one season of a TV show.
 

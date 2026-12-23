@@ -24,7 +24,7 @@ from pathlib import Path
 
 import httpx
 
-from lcars import air_time, db, fribb, sonarr_match, util
+from lcars import air_time, db, fribb, pieces, sonarr_match, util
 
 log = logging.getLogger(__name__)
 
@@ -1563,6 +1563,10 @@ def _fetch_and_store_anime(conn, client, anidb_id: int, now: str, stats: dict) -
 
 
 def drip_fetch_episodes(conn, *, limit: int = 5) -> dict:
+    return pieces.all_at_once(drip_steps(conn, limit=limit))
+
+
+def drip_steps(conn, *, limit: int = 5):
     """Fetch AniDB episodes for up to `limit` anime from `drip_queue`: the backlog first, then
     refreshes of watching/planned shows, at most `refresh_target` anime per UTC day so the
     weekly refreshes are spread evenly. At most ANIDB_DAILY_CAP anime per UTC day in all
@@ -1589,6 +1593,14 @@ def drip_fetch_episodes(conn, *, limit: int = 5) -> dict:
     client = httpx.Client(timeout=30.0)
     try:
         for (anidb_id,) in rows:
+            yield "AniDB drip"
+            if conn.execute(
+                "SELECT 1 FROM anidb_episode WHERE anidb_anime_id = ? AND fetched_at >= ? LIMIT 1",
+                (anidb_id, now),
+            ).fetchone():
+                continue  # the show page's refresh button fetched it in between
+            if time.time() < _banned_until:
+                break
             if _fetch_and_store_anime(conn, client, anidb_id, now, stats):
                 break
     finally:
@@ -1724,8 +1736,14 @@ def fill_airdate_gaps_anidb(conn) -> int:
 
 
 def poll_memory_alpha(conn) -> dict:
+    """The whole Memory Alpha pass without a stop (the server runs it in pieces)."""
+    return pieces.all_at_once(memory_alpha_steps(conn))
+
+
+def memory_alpha_steps(conn):
     """Ops loop entry point — refresh datasets if stale, re-derive
     mappings if data changed, drip-fetch episode data from AniDB API.
+    A generator (pieces.py): each `yield` names the step that just ended.
 
     Returns combined result for the GraphQL mutation.
     """
@@ -1779,26 +1797,31 @@ def poll_memory_alpha(conn) -> dict:
                 result["anime_list_entries"] = (
                     al_stats["inserted"] + al_stats["updated"]
                 )
+                yield "anime-lists"
 
                 # AniDB titles dump
                 titles = load_titles()
                 anime_entries = extract_anime_entries(titles)
                 t_stats = ingest_to_db(conn, titles, anime_entries, now)
                 result["anidb_titles"] = t_stats["title_count"]
+                yield "AniDB titles"
 
                 # Seed AniDB IDs from Fribb
                 fribb_data = fribb.load_dataset()
                 result["anidb_ids_seeded"] = seed_anidb_external_ids(
                     conn, fribb_data
                 )
+                yield "AniDB ids"
 
                 # Re-derive episode mappings
                 mapping_stats = derive_episode_mappings(conn)
                 result["episodes_mapped"] = mapping_stats["mapped"]
+                yield "episode mappings"
 
                 # Wikidata TV bridge
                 if wd_stale:
                     wd_data = wikidata.load_dataset()
+                    yield "Wikidata"
                     log.info("Wikidata TV bridge: %d records", len(wd_data))
 
                 # ARM dataset (AniList↔Syoboi bridge)
@@ -1809,6 +1832,7 @@ def poll_memory_alpha(conn) -> dict:
             log.exception("Memory Alpha dataset refresh failed")
             # Continue to drip-fetch and title-fill regardless
 
+    yield "before 2"
     # ── 2. Propagate cross-database IDs (every tick) ──
     # fribb.load_dataset() / wikidata.load_dataset() / arm.load_dataset()
     # use cached files, cheap
@@ -1825,6 +1849,7 @@ def poll_memory_alpha(conn) -> dict:
     except Exception:
         log.exception("Memory Alpha ID propagation failed")
 
+    yield "before 2b"
     # ── 2b. Seed Syoboi TIDs from ARM (every tick, idempotent) ──
     try:
         with db.undo_on_error(conn):
@@ -1839,6 +1864,7 @@ def poll_memory_alpha(conn) -> dict:
     except Exception:
         log.exception("ARM Syoboi TID seeding failed")
 
+    yield "before 2b2"
     # ── 2b2. A link on every external id (external_urls.py, user 10-05) ──
     try:
         with db.undo_on_error(conn):
@@ -1848,6 +1874,7 @@ def poll_memory_alpha(conn) -> dict:
     except Exception:
         log.exception("External id links failed")
 
+    yield "before 2c"
     # ── 2c. Ensure season rows + backfill episode.season_id ──
     # Creates missing season rows from episode.season values (TV: direct,
     # anime: through reconcile_season with Fribb). Then links episodes to
@@ -1863,6 +1890,7 @@ def poll_memory_alpha(conn) -> dict:
     except Exception:
         log.exception("Season row / episode.season_id backfill failed")
 
+    yield "before 2d"
     # ── 2d. Seed episode_external_id ──
     # Populates per-episode cross-database coordinates from AniDB mappings,
     # Sonarr TVDB coords, and AniList/MAL season links.  Idempotent —
@@ -1876,6 +1904,7 @@ def poll_memory_alpha(conn) -> dict:
     except Exception:
         log.exception("episode_external_id seeding failed")
 
+    yield "before 2e"
     # ── 2e. Backfill season names ──
     # Fills NULL season_external_id.name from anidb_title (anime) or
     # show.primary_title (single-season fallback).  Idempotent.
@@ -1886,6 +1915,7 @@ def poll_memory_alpha(conn) -> dict:
     except Exception:
         log.exception("season_external_id name backfill failed")
 
+    yield "before 2e2"
     # ── 2e2. List-only films get their episode (film_levels.py, user 2026-10-05) ──
     # Before the numbering below, so the film is numbered in the same pass.
     try:
@@ -1895,6 +1925,7 @@ def poll_memory_alpha(conn) -> dict:
     except Exception:
         log.exception("List-only film episodes failed")
 
+    yield "before 2e3"
     # ── 2e3. Provisional episodes from Syoboi (provisional_episodes.py, user 2026-10-05) ──
     # A running anime whose TVDB list lags gets the next few episodes from Syoboi's numbered
     # broadcasts until TVDB takes over. Before the numbering so they are numbered this pass.
@@ -1905,13 +1936,15 @@ def poll_memory_alpha(conn) -> dict:
     except Exception:
         log.exception("Provisional episodes failed")
 
+    yield "before 2f"
     # ── 2f. Numbering (phase 3.2, R1.2c/R1.2d) ──
     # Memory Alpha renumbers every tracked show: TVDB order + air date
     # first, reconciled with AniDB/TVmaze as their data comes in.
     try:
         with db.undo_on_error(conn):
             from lcars import numbering
-            result["shows_numbered"] = numbering.renumber_all(conn)["shows"]
+            result["shows_numbered"] = (yield from numbering.renumber_steps(conn))["shows"]
+            yield "numbering"
             # R2.17 (phase 4): seasons created above move the derived show
             # status. Local only: nothing is pushed.
             from lcars import status_rules
@@ -1923,6 +1956,7 @@ def poll_memory_alpha(conn) -> dict:
     except Exception:
         log.exception("Numbering pass failed")
 
+    yield "before 2f2"
     # ── 2f2. Levels follow the episodes (level_reconcile.py, user 2026-10-05) ──
     # After the numbering, which gives every TVDB season its spans: an AniList/MAL entry no level
     # places yet becomes a part of the TVDB season its episodes sit in, or — TVDB doesn't have
@@ -1930,7 +1964,7 @@ def poll_memory_alpha(conn) -> dict:
     try:
         with db.undo_on_error(conn):
             from lcars import level_reconcile
-            r = level_reconcile.reconcile_all(conn)
+            r = yield from level_reconcile.reconcile_steps(conn)
             result["level_parts_made"] = r["parts_made"] + r["linked"]
             result["season_rows_created"] += r["future_levels"]
             from lcars import status_rules as _status_rules
@@ -1940,6 +1974,7 @@ def poll_memory_alpha(conn) -> dict:
     except Exception:
         log.exception("Level reconcile failed")
 
+    yield "before 2f2b"
     # ── 2f2b. Part spans follow the episodes (part_spans.py, R1.10–R1.12) ──
     # A part made without a span, or an airing last cour whose episodes arrived after its span
     # was written, is re-spanned here, so its list entry counts the watches. Local, no push.
@@ -1955,6 +1990,7 @@ def poll_memory_alpha(conn) -> dict:
     except Exception:
         log.exception("Part spans repair failed")
 
+    yield "before 2f3"
     # ── 2f3. Every source's schedule as a choice (air_sources.collect_for_airing, 10-05) ──
     try:
         with db.undo_on_error(conn):
@@ -1963,6 +1999,7 @@ def poll_memory_alpha(conn) -> dict:
     except Exception:
         log.exception("Air-date candidates failed")
 
+    yield "before 2g"
     # ── 2g. Same-TVDB shows: to review, never merged automatically ──
     # Phase 5.3 (R1.14): one show per TVDB id. Shows sharing one are listed
     # for you (the merge itself is resolveTvdbConsolidation, on your yes).
@@ -1990,31 +2027,36 @@ def poll_memory_alpha(conn) -> dict:
     except Exception:
         log.exception("Same-TVDB show check failed")
 
+    yield "before 3"
     # ── 3. Drip-fetch episode data from AniDB API ──
-    drip = drip_fetch_episodes(conn, limit=5)
+    drip = yield from drip_steps(conn, limit=5)
     result["drip_fetched"] = drip["fetched"]
     result["drip_episodes_stored"] = drip["episodes_stored"]
 
+    yield "before 4"
     # ── 4. Fill title gaps ──
     result["title_gaps_filled"] = fill_title_gaps(conn)
 
+    yield "before 5"
     # ── 5. TVmaze drip-fetch (TV/movies, 5 shows/tick) ──
     try:
         with db.undo_on_error(conn):
-            tvmaze_drip = tvmaze.drip_fetch_episodes(conn, limit=5)
+            tvmaze_drip = yield from tvmaze.drip_steps(conn, limit=5)
             result["tvmaze_drip_fetched"] = tvmaze_drip["fetched"]
             result["tvmaze_episodes_stored"] = tvmaze_drip["episodes_stored"]
     except Exception:
         log.exception("TVmaze drip fetch failed")
 
+    yield "before 6"
     # ── 6. Syoboi change-driven sync (proginfo.xml pulse + LastUpdate) ──
     try:
         with db.undo_on_error(conn):
-            sync = syoboi.incremental_sync(conn)
+            sync = yield from syoboi.sync_steps(conn)
             result["syoboi_programs_fetched"] = sync["programs_stored"]
     except Exception:
         log.exception("Syoboi incremental sync failed")
 
+    yield "before 7"
     # ── 7. Fill airdate gaps from AniDB + TVmaze + Syoboi ──
     try:
         with db.undo_on_error(conn):
@@ -2027,6 +2069,7 @@ def poll_memory_alpha(conn) -> dict:
     except Exception:
         log.exception("Airdate gap fill failed")
 
+    yield "before 8"
     # ── 8. Rewire anime airdates to Syoboi (idempotent) ──
     try:
         with db.undo_on_error(conn):

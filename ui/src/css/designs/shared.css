@@ -42,7 +42,6 @@ html[data-design] {
   --nav-ico: none; /* `block` shows icons on the nav links */
   background: var(--bg);
   --i-cal: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5' width='17' height='15.5' rx='2'/%3E%3Cpath d='M3.5 10h17M8 2.8v4M16 2.8v4'/%3E%3C/svg%3E");
-  --i-backlog: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h12M4 12h9M4 17h7'/%3E%3Cpath d='M16 12.5l5 3-5 3z'/%3E%3C/svg%3E");
   --i-list: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='3.5' width='7' height='7' rx='1.2'/%3E%3Crect x='13.5' y='3.5' width='7' height='7' rx='1.2'/%3E%3Crect x='3.5' y='13.5' width='7' height='7' rx='1.2'/%3E%3Crect x='13.5' y='13.5' width='7' height='7' rx='1.2'/%3E%3C/svg%3E");
   --i-add: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.7'/%3E%3Cpath d='M12 8v8M8 12h8'/%3E%3C/svg%3E");
   --i-reviews: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 13l2.5-8h11L20 13v6H4z'/%3E%3Cpath d='M4 13h5l1 2.5h4L15 13h5'/%3E%3C/svg%3E");
@@ -67,7 +66,8 @@ html[data-design] {
   .card-meta { border-radius: var(--ri) var(--ri) 0 0; }
   .card-footer { border-radius: 0 0 var(--ri) var(--ri); }
   .card2 > .svc-strip, .banner-row > .svc-strip:not(.h), .browse-cover { border-radius: var(--ri) 0 0 var(--ri); }
-  .card2-art, .banner-row.with-card .bn-banner { border-radius: 0 var(--ri) var(--ri) 0; }
+  .card2-art { border-radius: var(--ri); } .banner-row .card2-art { border-radius: var(--ri) 0 0 var(--ri); }
+  .banner-row.with-card .bn-banner { border-radius: 0 var(--ri) var(--ri) 0; }
   .banner-row:not(.with-card) > .bn-banner { border-radius: var(--ri) var(--ri) 0 0; }
   .banner-row.group-row > .bn-banner { border-radius: var(--ri); }
   .banner-row > .svc-strip.h { border-radius: 0 0 var(--ri) var(--ri); }
@@ -103,7 +103,6 @@ html[data-design] {
   .nav-links a::before { content: ''; display: var(--nav-ico); flex: none; width: 20px; height: 20px;
     background: currentColor; -webkit-mask: var(--ico) center / contain no-repeat; mask: var(--ico) center / contain no-repeat; }
   .nav-links a[href^="index"] { --ico: var(--i-cal); }
-  .nav-links a[href^="backlog"] { --ico: var(--i-backlog); }
   .nav-links a[href^="list"] { --ico: var(--i-list); }
   .nav-links a[href^="add"] { --ico: var(--i-add); }
   .nav-links a[href^="reviews"] { --ico: var(--i-reviews); }

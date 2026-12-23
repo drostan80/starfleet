@@ -13,7 +13,7 @@ import time
 
 import httpx
 
-from lcars import air_time
+from lcars import air_time, pieces
 
 log = logging.getLogger(__name__)
 
@@ -224,6 +224,10 @@ def mark_specials_fetched(conn, tvmaze_show_id: int, fetched_at: str) -> None:
 
 
 def drip_fetch_episodes(conn, *, limit: int = 5) -> dict:
+    return pieces.all_at_once(drip_steps(conn, limit=limit))
+
+
+def drip_steps(conn, *, limit: int = 5):
     """Fetch TVmaze episodes for up to `limit` TV shows that need them.
 
     Picks non-anime tracked shows that have a TVDB or IMDB ID but no
@@ -354,6 +358,7 @@ def drip_fetch_episodes(conn, *, limit: int = 5) -> dict:
     client = httpx.Client(timeout=30.0, follow_redirects=True)
     try:
         for show_id, tvmaze_id, tvdb_id, imdb_id in work_items:
+            yield "TVmaze drip"
             # Step 1: resolve TVmaze ID if needed
             if tvmaze_id is None:
                 show_data = None

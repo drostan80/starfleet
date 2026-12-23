@@ -348,7 +348,9 @@ async def run_daily_and_weekly_once(client: LcarsClient) -> int:
     mal_token_refresh = await run_mal_token_refresh_once(client)
     untracked_shows = await run_untracked_shows_once(client)
     tvdb_backfill = await run_tvdb_backfill_once(client)
-    season_subdivision = await run_season_subdivision_once(client)
+    film_dates = await run_film_dates_once(client)
+    # pollSeasonSubdivision left this tick 2026-12-23: it asked AniList about every season (66 s,
+    # the site frozen meanwhile) for a count nothing reads since 10-05 (`lcars rulecheck` R1.11w).
     # score_sync re-enabled 2026-09-20 — was paused 2026-09-12 over a false-
     # positive flood (~238 noise reviews) from comparing AniList/MAL's real
     # per-season score against LCARS's show-level fallback for seasons that
@@ -380,7 +382,7 @@ async def run_daily_and_weekly_once(client: LcarsClient) -> int:
         + mal_token_refresh
         + untracked_shows
         + tvdb_backfill
-        + season_subdivision
+        + film_dates
         + score_sync
         + identity_mismatch
     )
@@ -397,6 +399,16 @@ async def run_tvdb_backfill_once(client: LcarsClient) -> int:
     real-N×M-cost monthly one."""
     result = await client.backfill_tvdb_ids()
     return result["showsUpdated"]
+
+
+async def run_film_dates_once(client: LcarsClient) -> int:
+    """One batch of film release dates. Its own try: a new, optional fill must not stop the
+    jobs after it in the hourly tick."""
+    try:
+        return (await client.fill_film_dates())["filled"]
+    except Exception:
+        logger.exception("film_dates: failed, will retry next tick")
+        return 0
 
 
 async def run_anilist_activity_once(client: LcarsClient) -> int:

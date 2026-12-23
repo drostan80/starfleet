@@ -137,7 +137,7 @@ function wireInfoDismiss() {
  * press that ends the hold neither plays the episode nor opens the browser's menu); a tap elsewhere
  * hides it.
  */
-function attachInfo(root) {
+export function attachInfo(root) {
   wireInfoDismiss();
   let timer = null;
   let held = false;
@@ -145,7 +145,8 @@ function attachInfo(root) {
   let sy = 0;
   const cancel = () => clearTimeout(timer);
   root.addEventListener('touchstart', (e) => {
-    if (e.target.closest?.('button, a')) return;
+    // a.ln-open covers a List poster: a press on it is a press on the card
+    if (e.target.closest?.('button, a:not(.ln-open)')) return;
     held = false;
     const t = e.touches[0];
     sx = t.clientX;
@@ -255,6 +256,7 @@ export function buildCardV2(ep, cfg, { plain = false } = {}) {
   art.appendChild(buildPosterPicker(ep));
   if (plain) {
     card.appendChild(art);
+    attachInfo(card);  // its links
     return card;
   }
   art.appendChild(buildIndicator(ep));

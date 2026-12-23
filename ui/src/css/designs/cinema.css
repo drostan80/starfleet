@@ -49,17 +49,14 @@ html[data-design="cinema"] {
   .day-col.day-today { background: #0e0e0e; } .day-col-header { font: 800 19px/1 var(--font-head); color: #8d8d8d; border: none; } .day-col.day-today .day-col-header { color: #fff; }
 
   /* posters: whole, larger, unframed */
-  .calendar, #list-grid { --card-w: 196px; --art-h: 294px; } #backlog-grid { --card-w: 226px; --art-h: 339px; }
+  .calendar, #list-grid { --card-w: 196px; --art-h: 294px; }
   .show-card, .group-card, .banner-row { background: none; }
-  .card2 { height: var(--art-h); } .card2-art, .card-body > .card-art { border-radius: 4px; }
+  .card2-art, .card-body > .card-art { border-radius: 4px; }
   .show-card:hover, .banner-row:hover, .group-card:hover { box-shadow: 0 0 0 2px #fff; }
-  .show-card .svc-strip:not(.h) { position: absolute; left: 0; top: 0; bottom: 0; width: 34px; z-index: 4; border: none; border-radius: 4px 0 0 4px; opacity: 0; pointer-events: none; transition: opacity .16s;
-    background: linear-gradient(90deg, rgba(0,0,0,.94), rgba(0,0,0,.62)); }
-  .show-card:hover .svc-strip:not(.h), .show-card:focus-within .svc-strip:not(.h), .show-card.info-on .svc-strip:not(.h), .banner-row:hover .svc-strip:not(.h) { opacity: 1; pointer-events: auto; }
-  @media (hover: none) { .show-card .svc-strip:not(.h) { opacity: 1; pointer-events: auto; } }
+  --strip-w: 34px; .card2 > .svc-strip { border: none; border-radius: 4px 0 0 4px; background: linear-gradient(90deg, rgba(0,0,0,.94), rgba(0,0,0,.62)); }
+  .card2-frost { left: 0; }
   .card2-top { top: auto; bottom: 0; text-align: left; padding: 42px 26px 12px 44px; border: none; background: linear-gradient(transparent, rgba(0,0,0,.93) 46%); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .card2-title { padding: 0; min-height: 0; font: 800 21px/1.02 var(--font-head); -webkit-line-clamp: 3; } .card2-line { font-size: 14px; letter-spacing: 0; margin-top: 6px; }
-  .card2-art-btn { left: 42px; }
   .card-meta { background: none; border: none; padding-inline: 0; height: 25px; } .card-footer { background: none; border: none; padding: 9px 0 6px; }
   .show-card:not(.card2) .status-btn-wrap { right: 2px; } .show-card:not(.card2):hover { box-shadow: none; } .show-card:not(.card2):hover .card-body { box-shadow: 0 0 0 2px #fff; border-radius: 4px; }
   .indiv { margin-inline: 32px; }

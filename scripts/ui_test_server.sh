@@ -35,11 +35,13 @@ LCARS_DATABASE_URL=sqlite:///$DB .venv/bin/python -m alembic upgrade head 2>&1 |
 SK=$(ssh $TINY 'sqlite3 -readonly /opt/appdata/maintainerr/maintainerr.sqlite "select apiKey from sonarr_settings"')
 RK=$(ssh $TINY 'sqlite3 -readonly /opt/appdata/maintainerr/maintainerr.sqlite "select apiKey from radarr_settings"')
 JK=$(ssh $TINY 'cat /opt/appdata/lcars/secrets/jellyfin_api_key' | tr -d '[:space:]')
+MK=$(ssh $TINY 'docker exec lcars python -c "from lcars import config; print(config.load_config().tmdb_api_key or str())"')
 export LCARS_DB_PATH=$DB LCARS_WEB_ROOT="$(pwd)/ui/src" LCARS_EXTERNAL_WRITES=capture \
   LCARS_ANILIST_ACCESS_TOKEN= LCARS_MAL_ACCESS_TOKEN= \
   LCARS_SONARR_URL=http://192.168.1.77:8989 LCARS_SONARR_API_KEY="$SK" \
   LCARS_RADARR_URL=http://192.168.1.77:7878 LCARS_RADARR_API_KEY="$RK" \
-  LCARS_JELLYFIN_URL=http://192.168.1.77:8096 LCARS_JELLYFIN_USER=media LCARS_JELLYFIN_API_KEY="$JK"
+  LCARS_JELLYFIN_URL=http://192.168.1.77:8096 LCARS_JELLYFIN_USER=media LCARS_JELLYFIN_API_KEY="$JK" \
+  LCARS_TMDB_API_KEY="$MK"
 unset LCARS_BEARER_TOKEN
 echo "3/4 fill in the Jellyfin ids (reads only)"
 .venv/bin/python - <<PY

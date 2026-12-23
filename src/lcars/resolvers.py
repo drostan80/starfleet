@@ -43,6 +43,7 @@ from lcars import (
     episode_movie_link,
     events,
     export_import,
+    film_dates,
     freeze,
     fribb,
     fuzzy,
@@ -52,6 +53,7 @@ from lcars import (
     level_parts,
     level_reconcile,
     list_baseline,
+    list_page,
     list_sync,
     local_audit,
     mal_client,
@@ -59,6 +61,7 @@ from lcars import (
     metadata,
     pagination,
     pending_review,
+    pieces,
     radarr_client,
     reviews,
     score_sync,
@@ -1021,14 +1024,7 @@ def resolve_backlog(
     grabbedWithinDays (the app's auto-download, 2026-11-11, user): keep only episodes Sonarr
     grabbed in the last N days (`_recently_grabbed_episode_ids`); Sonarr unreachable = none."""
     conn = db.get_connection()
-    show_filter = "status = 'watching'"
-    if include_planned:
-        show_filter = "status = 'watching' OR status = 'planned'"
-    where = (
-        "state = 'unwatched' AND available_locally = 1"
-        f" AND show_id IN (SELECT id FROM show WHERE {show_filter})"
-        f" AND {status_rules.followed_sql()}"
-    )
+    where = list_page.backlog_where(include_planned)
     params: tuple = ()
     if grabbed_within_days is not None:
         # The app's auto-download (2026-11-11, user): only what Sonarr grabbed in the last N days,
@@ -1040,6 +1036,12 @@ def resolve_backlog(
             where += " AND id IN ({})".format(",".join("?" * len(ids)))
             params = tuple(ids)
     return pagination.paginate(conn, "episode", where, params, **page_args)
+
+
+@query.field("listPage")
+def resolve_list_page(_, info):
+    """Every tracked show and season, for the List page (list_page.py)."""
+    return list_page.build(db.get_connection())
 
 
 @query.field("pendingReviews")
@@ -2528,7 +2530,7 @@ def resolve_audit_local_files_for_show(_, info, show_id):
 
 
 @mutation.field("reconcileArrState")
-def resolve_reconcile_arr_state(_, info):
+async def resolve_reconcile_arr_state(_, info):
     """NEXT_UP.md follow-up (2026-09-19) — see schema.graphql's own
     docstring for the full rationale. local_audit.reconcile_arr_state()
     does the read-heavy Sonarr/Radarr work and returns pause/resume
@@ -2549,7 +2551,8 @@ def resolve_reconcile_arr_state(_, info):
     (availability.py's webhook handlers, local_audit's own
     _create_from_untracked_entry)."""
     conn = db.get_connection()
-    raw = local_audit.reconcile_arr_state(conn)
+    raw = await pieces.run(
+        conn, "reconcileArrState", local_audit.reconcile_arr_steps(conn))
     paused_ids: list[str] = []
     for show_id in raw["to_pause"]:
         try:
@@ -2882,7 +2885,7 @@ def resolve_poll_season_subdivision(_, info):
 
 
 @mutation.field("pollScoreSync")
-def resolve_poll_score_sync(_, info):
+async def resolve_poll_score_sync(_, info):
     """2026-08-27 — score_sync drift sweeps for both AniList and MAL.
     Runs check_anilist_score_drift then check_mal_score_drift in sequence
     (both read-heavy, no contention), returns combined counts.  No
@@ -2890,8 +2893,13 @@ def resolve_poll_score_sync(_, info):
     pollSeasonSubdivision: opens pending_review for human confirmation
     rather than applying anything automatically."""
     conn = db.get_connection()
-    al = score_sync.check_anilist_score_drift(conn)
-    mal = score_sync.check_mal_score_drift(conn)
+
+    def steps():
+        al = score_sync.check_anilist_score_drift(conn)
+        yield "AniList"
+        return al, score_sync.check_mal_score_drift(conn)
+
+    al, mal = await pieces.run(conn, "pollScoreSync", steps())
     # snake_case keys: convert_names_case=True (server.py) maps
     # anilistChecked -> anilist_checked. The camelCase keys this used to
     # return resolved to null, so every call errored after the sweep had
@@ -2960,6 +2968,13 @@ def resolve_backfill_show_posters(_, info):
         "posters_filled": result["posters_filled"],
         "failed": result["failed"],
     }
+
+
+@mutation.field("fillFilmDates")
+def resolve_fill_film_dates(_, info):
+    """A few films' release dates (film_dates.py). No require_client(): passive, like the
+    other fills Ops drives."""
+    return film_dates.fill(db.get_connection())
 
 
 @mutation.field("reconcileEpisodeMovieLinks")
@@ -3057,14 +3072,14 @@ def resolve_poll_mal_list(_, info):
 
 
 @mutation.field("pollMemoryAlpha")
-def resolve_poll_memory_alpha(_, info):
+async def resolve_poll_memory_alpha(_, info):
     """Memory Alpha ops loop (2026-09-07) — refreshes Anime-Lists XML +
     AniDB titles dump if stale (weekly), re-derives episode mappings on
     data change, drip-fetches per-episode data from AniDB HTTP API
     (5 shows/tick), fills episode.title gaps. No require_client() —
     same passive reasoning as pollAnimeSchedule."""
     conn = db.get_connection()
-    return anidb.poll_memory_alpha(conn)
+    return await pieces.run(conn, "pollMemoryAlpha", anidb.memory_alpha_steps(conn))
 
 
 @query.field("recommendedAvailabilityPollIntervalSeconds")

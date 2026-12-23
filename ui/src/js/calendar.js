@@ -22,7 +22,7 @@ import { startDownload, isOnDevice, playOffline } from './downloads.js?v=5';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   registerHelpers, buildCardV2, buildBannerRow, buildBannerGroup, buildMonthTile, patchBannerRows,
-} from './cards-v2.js?v=13';
+} from './cards-v2.js?v=14';
 
 /* ── Constants ────────────────────────────────────────────── */
 

@@ -33,7 +33,7 @@ import datetime as dt
 import logging
 import time
 
-from lcars import air_time, anilist_client, fribb, ids, level_parts, season_ranges, util
+from lcars import air_time, anilist_client, fribb, ids, level_parts, pieces, season_ranges, util
 
 log = logging.getLogger(__name__)
 
@@ -368,6 +368,10 @@ def _span_count(conn, part, eps) -> int:
 
 
 def reconcile_all(conn, *, apply: bool = True, index: dict | None = None, facts=facts_for) -> dict:
+    return pieces.all_at_once(reconcile_steps(conn, apply=apply, index=index, facts=facts))
+
+
+def reconcile_steps(conn, *, apply: bool = True, index: dict | None = None, facts=facts_for):
     """The Memory Alpha step. Returns counts and, for a dry run, the whole plan."""
     if index is None:
         index = fribb.build_tvdb_index(fribb.load_dataset())
@@ -383,6 +387,7 @@ def reconcile_all(conn, *, apply: bool = True, index: dict | None = None, facts=
             tvdb_id = int(row["tvdb_id"])
         except (TypeError, ValueError):
             continue
+        yield "level reconcile"
         try:
             p = plan_show(conn, row["show_id"], tvdb_id, index, facts)
         except anilist_client.AniListError:
