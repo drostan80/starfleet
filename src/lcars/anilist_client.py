@@ -449,6 +449,17 @@ def fetch_viewer_id(token: str, client: httpx.Client | None = None) -> int:
     return data["Viewer"]["id"]
 
 
+# Per token: the id never changes, and asking for it before every list fetch cost a second call
+# plus the 2.1 s pause between calls, with the whole site waiting.
+_viewer_ids: dict[str, int] = {}
+
+
+def _known_viewer_id(token: str, client: httpx.Client | None) -> int:
+    if token not in _viewer_ids:
+        _viewer_ids[token] = fetch_viewer_id(token, client=client)
+    return _viewer_ids[token]
+
+
 _MY_ANIME_LIST_QUERY = """
 query ($userId: Int) {
   MediaListCollection(userId: $userId, type: ANIME) {
@@ -520,7 +531,7 @@ def fetch_my_anime_list(token: str, client: httpx.Client | None = None) -> list[
     is `POINT_100` (via `fetch_score_format` above) before dividing by
     5. AniList returns `0` (not null) for an unscored entry, so callers
     must treat `0` as absent, not as a real zero score."""
-    viewer_id = fetch_viewer_id(token, client=client)
+    viewer_id = _known_viewer_id(token, client)
     data = _graphql_request(_MY_ANIME_LIST_QUERY, {"userId": viewer_id}, token=token, client=client)
     by_id: dict[int, dict] = {}
     for lst in data["MediaListCollection"]["lists"]:

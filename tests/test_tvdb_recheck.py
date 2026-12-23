@@ -97,3 +97,14 @@ def test_a_link_you_confirmed_is_never_rechecked_and_films_are_left_alone(conn):
     _show(conn, "s-film01", 555, None, [10])
     conn.execute("UPDATE show SET media_shape = 'movie' WHERE id = 's-film01'")
     assert tvdb_recheck.recheck(conn, FRIBB) == 0
+
+
+def test_every_show_gets_its_own_seasons_anilist_ids_from_both_places(conn):
+    _show(conn, "s-first1", 100, None, [11, 10])
+    _show(conn, "s-second", 200, None, [20])
+    _show(conn, "s-noids1", 300, None, [])
+    season = conn.execute("SELECT id FROM season WHERE show_id = 's-second'").fetchone()[0]
+    for service, external_id in (("anilist", "21"), ("mal", "99")):
+        conn.execute("INSERT INTO season_external_id (season_id, service, external_id, url,"
+                     " created_at) VALUES (?, ?, ?, '', ?)", (season, service, external_id, NOW))
+    assert tvdb_recheck._anilist_ids_by_show(conn) == {"s-first1": [10, 11], "s-second": [20, 21]}

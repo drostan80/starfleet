@@ -3,6 +3,10 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.53 — 2026-12-23
+- Fixed: two hourly jobs (looking for shows you have not added yet, and checking TVDB links) no longer stop Starfleet
+  answering for 3 to 4 seconds each.
+
 ## v0.4.52 — 2026-12-23
 - New Statistics page ("Stats" in the menu), for everything or only anime, TV or films: an activity calendar, totals
   with milestones, scores, statuses, lengths, genres, studios, release years, what you watched per month and year, and

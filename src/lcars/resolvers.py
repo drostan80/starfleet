@@ -2633,14 +2633,14 @@ def resolve_backfill_untracked_shows(_, info):
 
 
 @mutation.field("pollUntrackedShows")
-def resolve_poll_untracked_shows(_, info):
+async def resolve_poll_untracked_shows(_, info):
     """§5.2, B.11e — untracked_sweep.py's own recurring sweep. No
     require_client() — same passive/not-a-changed_by-column reasoning
     every other poll* mutation already established; called by Ops's own
     automatic loop, not a human-triggered one-shot like
     backfillUntrackedShows above."""
     conn = db.get_connection()
-    return untracked_sweep.sweep_untracked_shows(conn)
+    return await pieces.run(conn, "pollUntrackedShows", untracked_sweep.sweep_steps(conn))
 
 
 # -- B.14 cross-service show-merge --------------------------------------

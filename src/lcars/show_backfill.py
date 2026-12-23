@@ -147,6 +147,7 @@ from lcars import (
     fribb,
     ids,
     local_audit,
+    pieces,
     season_ranges,
     shows,
     util,
@@ -332,6 +333,11 @@ def _find_untracked_anilist_entries(conn, tvdb_index: dict) -> list[dict]:
 
 
 def preview_backfill_with_status(conn) -> dict:
+    """preview_steps() below, without stopping."""
+    return pieces.all_at_once(preview_steps(conn))
+
+
+def preview_steps(conn):
     """Same computation as preview_backfill() below, but also reports
     which sources (sonarr/radarr/anilist) actually succeeded this
     pass — B.11e follow-up, a real bug found in review:
@@ -341,10 +347,15 @@ def preview_backfill_with_status(conn) -> dict:
     own docstring and _find_untracked_anilist_entries_by_source's own,
     above, for the full reasoning). preview_backfill() itself stays a
     thin wrapper around this — every existing caller there only ever
-    needed the flat list."""
+    needed the flat list.
+
+    A generator (pieces.py): LCARS answers other requests between the services."""
     tvdb_index = _fribb_tvdb_index()
+    yield "Fribb"
     sonarr_radarr = local_audit.find_untracked_shows_readonly_by_source(conn)
+    yield "Sonarr and Radarr"
     anilist = _find_untracked_anilist_entries_by_source(conn, tvdb_index)
+    yield "AniList"
     candidates = sonarr_radarr["entries"] + anilist["entries"]
     reported_services = set(sonarr_radarr["reported"])
     if anilist["reported"]:

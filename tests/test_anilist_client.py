@@ -668,3 +668,19 @@ def test_fetch_activity_feed_walks_every_page():
     assert [a["id"] for a in result] == [101, 102]
     assert fake.calls[0]["variables"]["page"] == 1
     assert fake.calls[1]["variables"]["page"] == 2
+
+
+def test_the_viewer_id_is_asked_once_per_token(monkeypatch):
+    asked = []
+
+    def request(query, variables, token, client):
+        asked.append((token, variables))
+        if query == anilist_client._VIEWER_QUERY:
+            return {"Viewer": {"id": 7 if token == "one" else 8}}
+        return {"MediaListCollection": {"lists": []}}
+
+    monkeypatch.setattr(anilist_client, "_graphql_request", request)
+    for token in ("one", "one", "two"):
+        anilist_client.fetch_my_anime_list(token)
+    assert asked == [("one", {}), ("one", {"userId": 7}), ("one", {"userId": 7}),
+                     ("two", {}), ("two", {"userId": 8})]

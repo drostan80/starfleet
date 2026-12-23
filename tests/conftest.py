@@ -38,6 +38,7 @@ def _no_real_anilist_throttle_sleep(monkeypatch):
 @pytest.fixture(autouse=True)
 def _reset_anilist_viewer_id_cache(monkeypatch):
     monkeypatch.setattr(watch_reconcile, "_viewer_id_cache", None)
+    monkeypatch.setattr(anilist_client, "_viewer_ids", {})
 
 
 @pytest.fixture(autouse=True)

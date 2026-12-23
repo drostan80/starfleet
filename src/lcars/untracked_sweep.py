@@ -51,17 +51,22 @@ safe to prune against) — only a genuine failure against a *configured*
 source blocks pruning for that source's findings, this pass.
 """
 
-from lcars import ids, show_backfill, util
+from lcars import ids, pieces, show_backfill, util
 
 
 def sweep_untracked_shows(conn) -> dict:
+    """sweep_steps() below, without stopping."""
+    return pieces.all_at_once(sweep_steps(conn))
+
+
+def sweep_steps(conn):
     """The real run (`pollUntrackedShows`) — recomputes
-    `show_backfill.preview_backfill_with_status()` and reconciles it
+    `show_backfill.preview_steps()` and reconciles it
     against `untracked_show_finding`. Returns `{"found", "new_findings",
     "resolved_findings"}`, the same "count real changes, for the caller
     to log" convention every other `ops` sweep already returns."""
     now = util.now_utc_iso()
-    result = show_backfill.preview_backfill_with_status(conn)
+    result = yield from show_backfill.preview_steps(conn)
     current = result["items"]
     reported_services = result["reported_services"]
     current_keys = {(item["service"], str(item["external_id"])) for item in current}

@@ -1,6 +1,6 @@
 """untracked_sweep.py — SCOPE.md §5.2's "Resolved 2026-08-10 (B.11
 reconnaissance)" note, BUILD_PLAN.md B.11e.
-`show_backfill.preview_backfill_with_status` is monkeypatched directly
+`show_backfill.preview_steps` is monkeypatched directly
 throughout — its own classification/dedup logic is already covered by
 test_show_backfill.py; these tests are about this module's own
 reconciliation against untracked_show_finding (insert/refresh/prune,
@@ -58,11 +58,11 @@ _ALL_REPORTED = {"sonarr", "radarr", "anilist"}
 
 
 def _stub_preview(monkeypatch, items, reported_services=_ALL_REPORTED):
-    monkeypatch.setattr(
-        show_backfill,
-        "preview_backfill_with_status",
-        lambda c: {"items": items, "reported_services": set(reported_services)},
-    )
+    def steps(_conn):
+        yield "AniList"
+        return {"items": items, "reported_services": set(reported_services)}
+
+    monkeypatch.setattr(show_backfill, "preview_steps", steps)
 
 
 def _findings(conn):

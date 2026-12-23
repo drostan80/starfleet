@@ -26,18 +26,17 @@ FIELD = "tvdb_recheck"
 KEEP, FIX = "keep_tvdb", "fix_tvdb"
 
 
-def _season_anilist_ids(conn, show_id: str) -> list[int]:
-    found: set[int] = set()
-    for row in conn.execute("SELECT anilist_id FROM season WHERE show_id = ?"
-                            " AND anilist_id IS NOT NULL", (show_id,)):
-        found.add(int(row[0]))
+def _anilist_ids_by_show(conn) -> dict[str, list[int]]:
+    """Every show's season AniList ids, in one go: asked show by show this took 3 s an hour."""
+    found: dict[str, set[int]] = {}
     for row in conn.execute(
-        "SELECT x.external_id FROM season_external_id x JOIN season z ON z.id = x.season_id"
-        " WHERE z.show_id = ? AND x.service = 'anilist'", (show_id,)
+        "SELECT show_id, anilist_id FROM season WHERE anilist_id IS NOT NULL"
+        " UNION SELECT z.show_id, x.external_id FROM season_external_id x"
+        " JOIN season z ON z.id = x.season_id WHERE x.service = 'anilist'"
     ):
-        if str(row[0]).isdigit():
-            found.add(int(row[0]))
-    return sorted(found)
+        if str(row[1]).isdigit():
+            found.setdefault(row[0], set()).add(int(row[1]))
+    return {show_id: sorted(ids) for show_id, ids in found.items()}
 
 
 def recheck(conn, dataset=None) -> int:
@@ -50,9 +49,10 @@ def recheck(conn, dataset=None) -> int:
     if not rows:
         return 0
     index = fribb.build_anilist_index(dataset if dataset is not None else fribb.load_dataset())
+    by_show = _anilist_ids_by_show(conn)
     opened = 0
     for row in rows:
-        anilist_ids = _season_anilist_ids(conn, row["show_id"])
+        anilist_ids = by_show.get(row["show_id"], [])
         theirs: set[int] = set()
         for a in anilist_ids:
             theirs |= {int(e["tvdb_id"]) for e in index.get(a, [])
