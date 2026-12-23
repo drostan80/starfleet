@@ -348,3 +348,21 @@ def test_cross_reference_prefers_season_anilist_id_over_external_id(mem_db):
     assert 111222 in result
     assert result[111222]["show_id"] == "s-abc001"
     assert result[111222]["season_id"] == "z-abc001"
+
+
+async def test_the_page_does_not_wait_for_slow_link_lookups(monkeypatch):
+    """Sonarr is asked title by title; that froze everything for up to 33 s (2026-12-23)."""
+    import threading
+    import time as clock
+
+    def slow(items):
+        items[0]["tvdb_id"] = 5
+        threading.Event().wait(0.5)  # time.sleep is switched off in tests
+        items[1]["tvdb_id"] = 6
+
+    monkeypatch.setattr(browse, "_enrich_tvdb_via_sonarr", slow)
+    items = [{"tvdb_id": None}, {"tvdb_id": None}]
+    started = clock.monotonic()
+    await browse.add_tvdb_links(items, wait=0.1)
+    assert clock.monotonic() - started < 0.4
+    assert [i["tvdb_id"] for i in items] == [5, None]

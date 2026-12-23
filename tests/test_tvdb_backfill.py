@@ -14,7 +14,13 @@ from pathlib import Path
 
 import pytest
 
-from lcars import fribb, tvdb_backfill
+from lcars import config, fribb, tvdb_backfill
+
+
+@pytest.fixture(autouse=True)
+def cfg(monkeypatch):
+    """Its own: these tests used to pass only after another file had left a configuration behind."""
+    monkeypatch.setattr(config, "_current", config.Config(db_path="", bearer_token="t"))
 
 
 @pytest.fixture

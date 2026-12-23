@@ -1972,3 +1972,21 @@ html[data-design="glass"] .rm-dialog { background: rgba(27,30,62,.92); }
 .rm-row { display: flex; gap: 10px; margin-top: 18px; }
 .rm-go { padding: 8px 18px; border: 1px solid transparent; border-radius: 7px; background: var(--st-dropped); color: #14100f; font: 700 13.5px var(--font-ui); cursor: pointer; }
 .rm-go:disabled { opacity: .4; cursor: default; }
+
+/* ── "You finished this: your score?" (score-ask.js) ─── */
+.ask { position: fixed; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 2147470000; display: flex; gap: 14px; width: min(400px, calc(100vw - 32px)); box-sizing: border-box; padding: 12px;
+  border: var(--bw, 1px) solid var(--border); border-radius: var(--r, 12px); background: var(--pop, var(--surface)); color: var(--text); box-shadow: var(--pop-sh, 0 16px 48px rgba(0,0,0,.6)); font: 400 14px/1.4 var(--font-ui); }
+html[data-design="glass"] .ask { background: #1b1d40; }
+.ask img { width: 62px; height: 92px; flex: none; object-fit: cover; border-radius: 6px; background: var(--surface-3); }
+.ask-in { flex: 1; min-width: 0; } .ask p { margin: 0; }
+.ask-what { color: var(--muted); font-size: 12.5px; }
+.ask-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 2px 26px 9px 0; color: var(--text); font: 700 15px/1.25 var(--font-head); text-decoration: none; } .ask-title:hover { color: var(--accent); }
+.ask-row { display: flex; align-items: center; gap: 8px; margin: 0; }
+.ask-row input { width: 58px; height: 36px; box-sizing: border-box; text-align: center; border: 1px solid var(--accent); border-radius: 7px; background: var(--surface-2); color: var(--text); font: 600 16px var(--font-mono); outline: none; }
+.ask-row input:focus { box-shadow: 0 0 0 2px var(--accent-d); }
+.ask-max { color: var(--muted); font: 500 12.5px var(--font-mono); white-space: nowrap; }
+.ask .ask-bad { margin-top: 7px; color: var(--st-dropped); font-size: 13px; }
+.ask-x { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: 400 20px/1 var(--font-ui); cursor: pointer; } .ask-x:hover { color: var(--text); }
+body:has(dialog[open]) .ask, body.selecting .ask { display: none; }
+.ask-row button { white-space: nowrap; }
+@media (max-width: 760px) { .ask-max { display: none; } .ask { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); } body:has(.ln-undo) .ask { display: none; } }

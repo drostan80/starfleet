@@ -1,0 +1,26 @@
+/* The Add page's Discover view (browse.js): posters of what you have not decided on, Plan or Skip. */
+.browse-results.discover { grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); gap: 20px 16px; align-items: start; }
+.disc-count { color: var(--muted); font: 500 13px/1.3 var(--font-ui); }
+.disc-card { position: relative; min-width: 0; } .disc-card.loading { opacity: .6; pointer-events: none; } .disc-card.loading .cand-spinner { display: block; }
+.disc-cover { position: relative; }
+.disc-art { position: relative; aspect-ratio: 2 / 3; overflow: hidden; border: var(--bw, 1px) solid var(--border); border-radius: var(--r, 8px); background: var(--art-bg, var(--surface-2)); box-shadow: var(--sh, none); }
+.disc-art > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.disc-none { position: absolute; inset: 0; display: grid; place-items: center; padding: 14px; text-align: center; color: var(--muted); font: 600 15px/1.3 var(--font-head); overflow-wrap: anywhere; }
+.disc-open { position: absolute; inset: 0; z-index: 1; border: 0; background: none; cursor: pointer; border-radius: inherit; } .disc-open:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.disc-about { position: absolute; inset: 0; z-index: 2; box-sizing: border-box; padding: 12px 12px 40px; overflow-y: auto; background: rgba(8,9,13,.9); color: #f2f2f5; font: 400 12.5px/1.5 var(--font-ui); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .15s; scrollbar-width: thin; }
+.disc-about p { margin: 0 0 9px; } .disc-genres { font-weight: 700; } .disc-genres:empty { display: none; }
+@media (hover: hover) { .disc-art:hover .disc-about { opacity: 1; visibility: visible; transition-delay: .25s; pointer-events: auto; } }
+.disc-card.open .disc-about { opacity: 1; visibility: visible; pointer-events: auto; }
+.disc-about .browse-links { flex-wrap: wrap; } .disc-link { color: #fff; }
+.disc-cover > .status-btn-wrap { z-index: 3; opacity: 1; }
+.disc-title { margin-top: 9px; color: var(--text); font: 700 14.5px/1.25 var(--font-head); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.5em; overflow-wrap: anywhere; }
+.disc-facts { margin-top: 3px; color: var(--muted); font: 400 12.5px/1.35 var(--font-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.disc-acts { display: flex; gap: 8px; margin-top: 9px; }
+.disc-act { flex: 1; height: 36px; border: 1px solid var(--border); border-radius: var(--rb, 7px); background: var(--surface-2); color: var(--text); font: 700 13.5px/1 var(--font-ui); cursor: pointer; } .disc-act:hover { border-color: var(--text); }
+.disc-act.plan { border-color: transparent; background: var(--accent); color: var(--on-accent, #fff); } .disc-act.plan:hover { background: var(--accent-h); }
+.disc-act:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* decided: stays in its place, so the next one does not jump under the pointer; the round button still changes it */
+.disc-done { display: none; height: 36px; margin: 9px 0 0; align-items: center; gap: 8px; color: var(--muted); font: 600 13.5px/1 var(--font-ui); } .disc-done::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--tracked-color, var(--accent)); }
+.disc-card.tracked .disc-acts { display: none; } .disc-card.tracked .disc-done { display: flex; } .disc-card.tracked :is(.disc-art, .disc-title, .disc-facts) { opacity: .38; }
+.disc-end { grid-column: 1 / -1; padding: 10px 0 30px; text-align: center; color: var(--muted); font: 400 13.5px/1.4 var(--font-ui); }
+@media (max-width: 640px) { .browse-results.discover { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; padding: 12px; } }

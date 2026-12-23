@@ -1,13 +1,14 @@
 /* The List page: every tracked show and season from one query (`listPage`), filtered, sorted and
  * counted here. Views of your own are kept on the server (filter presets); the last filters, per browser. */
 import { bootstrapConfig, getConfig, applyAppName } from './config.js?v=7';
-import { initSearch } from './search.js?v=13';
-import { gql, setStatus, setSeasonStatus, fetchBacklog, fetchRecentGrabs } from './api.js?v=37';
-import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=79';
+import { initSearch } from './search.js?v=14';
+import { gql, setStatus, setSeasonStatus, setScore, setSeasonScore, fetchBacklog, fetchRecentGrabs } from './api.js?v=38';
+import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=80';
+import { parseScore, wheelScore } from './score-input.js?v=1';
 import { attachInfo } from './cards-v2.js?v=15';
-import { buildStatusBtn, withConfirmation, STATUS_LABELS, STATUS_COLOR } from './status-picker.js?v=2';
-import { loadIndividualSeasons } from './individual-seasons.js?v=4';
-import { drawAddedRecently } from './added-recent.js?v=2';
+import { buildStatusBtn, refreshStatusBtn, withConfirmation, STATUS_LABELS, STATUS_COLOR } from './status-picker.js?v=2';
+import { loadIndividualSeasons } from './individual-seasons.js?v=5';
+import { drawAddedRecently } from './added-recent.js?v=3';
 import { startDownload } from './downloads.js?v=5';
 
 applyAppName();
@@ -34,11 +35,11 @@ let YEARS = [], GENRES = [], STUDIOS = [];
 
 const showItem = (s) => ({ key: s.id, show: s, season: null, title: s.title, status: s.status, ext: s.ext,
   score: s.score ?? avg(s.seasons.map((x) => x.score).filter((x) => x != null)),
-  poster: s.poster, first: s.first, last: s.last, years: s.years, total: s.total, watched: s.watched, here: s.here, lw: s.lw, done: s.done, airing: s.airing });
+  poster: s.poster, first: s.first, last: s.last, years: s.years, total: s.total, watched: s.watched, here: s.here, ready: s.ready, lw: s.lw, done: s.done, airing: s.airing });
 const seasonItem = (s, x) => ({ key: x.id, show: s, season: x, title: s.title, sub: `Season ${x.n}`, status: x.status,
   ext: [...s.ext.filter((e) => !seasonal(e)), ...x.ext], // AniList and MAL: this season's own entry
   score: x.score, poster: x.poster || s.poster, first: x.first, last: x.last, years: x.first ? range(+x.first.slice(0, 4), +x.last.slice(0, 4)) : [],
-  total: x.total, watched: x.watched, here: x.here, lw: x.lw, done: x.done, airing: x.airing });
+  total: x.total, watched: x.watched, here: x.here, ready: x.ready, lw: x.lw, done: x.done, airing: x.airing });
 
 let raw = '';
 /** Takes a `listPage` answer; false when nothing changed since the last one. */
@@ -84,6 +85,7 @@ const todoOf = (i) => i.show.todo.filter((e) => !i.season || e[0] === i.season.n
 const todoCount = (i) => todoOf(i).reduce((n, e) => n + e[1], 0);
 const SPECIAL = {
   backlog: (i) => todoOf(i).length > 0,
+  ready: (i) => i.ready > 0,
   grabs: (i) => { const g = grabOf(i); return !!g && (!i.season || g.seasonNumber === i.season.n); },
   started: (i) => i.show.type !== 'movie' && i.watched > 0 && i.watched < i.total,
   unscored: (i) => i.score == null,
@@ -115,6 +117,7 @@ const BASE = { special: null, reason: null, types: TYPES, air: ['airing', 'aired
 const PRESETS = [ // the first one is what the page opens on
   { id: 'backlog', name: 'Backlog', f: { special: 'backlog', statuses: ALL, sort: 'todo-desc' } },
   { id: 'all', name: 'Everything', f: {} },
+  { id: 'ready', name: 'Ready to start', f: { special: 'ready', statuses: ['PLANNED'], sort: 'air-desc' } },
   { id: 'watching', name: 'Watching', f: { statuses: ['WATCHING'], sort: 'lw-desc' } },
   { id: 'planned', name: 'Planned', f: { statuses: ['PLANNED'], sort: 'air-desc' } },
   { id: 'grabs', name: 'Recent grabs', f: { special: 'grabs', statuses: ALL, sort: 'grab-desc' } },
@@ -178,16 +181,27 @@ const say = (msg, kind = 'ok') => { showBanner(msg, kind); clearTimeout(say.t); 
 const send = (i, status, confirmed) => (i.season ? setSeasonStatus(i.season.id, status, confirmed) : setStatus(i.show.id, status, confirmed));
 const nameOf = (i) => (i.sub ? `${i.title} · ${i.sub}` : i.title);
 /** After a change, everything is read again: a season's status moves its show's, and the other way round. */
-async function changeStatus(i, status) {
-  if (status === i.status) return;
+let lastPick = null;
+async function changeStatus(i, status, wrap = null) {
+  const key = `status:${i.key}`, was = i.status, pick = lastPick = { key }, paint = (st) => { if (wrap?.isConnected) refreshStatusBtn(wrap, st); };
+  takeBack(key); // the same title again within the seconds to undo: only the last choice counts
+  paint(status);
+  if (status === was) return;
+  // Would LCARS ask something first (still airing, planned or skipped seasons…)? Then ask now, not when you have moved on
+  const ask = await gql('query StatusQuestion($show: ID, $season: ID, $status: ShowStatus!) { statusQuestion(showId: $show, seasonId: $season, status: $status) }', { ...(i.season ? { season: i.season.id } : { show: i.show.id }), status }).then((d) => !!d.statusQuestion, () => true);
+  if (pick !== lastPick && lastPick.key === key) return; // changed again meanwhile: that one counts
+  if (ask || pick !== lastPick) { sendStatus(i, status, wrap); return; }
+  hold(key, `${nameOf(i)} → ${STATUS_LABELS[status]}`, () => sendStatus(i, status, wrap), () => paint(was), 'Status');
+}
+async function sendStatus(i, status, wrap) {
   try {
     await withConfirmation((c) => send(i, status, c));
     await reload();
     const now = ITEMS[i.season ? 'season' : 'show'].find((x) => x.key === i.key)?.status ?? status;
     say(now === status ? `${nameOf(i)} → ${STATUS_LABELS[status]}` : `${nameOf(i)}: saved, but it reads ${STATUS_LABELS[now]} because of its other seasons`);
-  } catch (err) { say(`Status: ${err.message}`, 'error'); }
+  } catch (err) { if (wrap?.isConnected) refreshStatusBtn(wrap, i.status); say(`Status: ${err.message}`, 'error'); }
 }
-const pickStatus = (i) => buildStatusBtn({ id: i.key, currentStatus: i.status, onPick: (_w, _id, next) => changeStatus(i, next) });
+const pickStatus = (i) => buildStatusBtn({ id: i.key, currentStatus: i.status, onPick: (w, _id, next) => changeStatus(i, next, w) });
 
 /* ── Posters ── */
 const small = (u) => u?.replace('image.tmdb.org/t/p/original', 'image.tmdb.org/t/p/w342');
@@ -196,7 +210,7 @@ const score = (v) => (v == null ? '' : `★ ${+v.toFixed(2)}`);
 const span = (i) => { const a = i.first?.slice(0, 4), b = i.last?.slice(0, 4); return !a ? 'no date' : a === b ? a : `${a}–${b}`; };
 const count = (i) => (i.show.type === 'movie' ? (i.watched ? 'watched' : 'not watched') : i.total ? `${i.watched}/${i.total}` : 'no episodes');
 /** What is on the server; said on every card and row while the Available filter is on. */
-const hereNote = (i) => (!f.here ? '' : i.show.type === 'movie' || i.here >= i.total ? 'Available' : `${i.here} of ${i.total} available`);
+const hereNote = (i) => (f.special === 'ready' && i.show.type !== 'movie' ? `${i.ready} ready` : !f.here ? '' : i.show.type === 'movie' || i.here >= i.total ? 'Available' : `${i.here} of ${i.total} available`);
 function ago(iso) { const h = (Date.now() - new Date(iso)) / 36e5; return h < 1 ? 'just now' : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} d ago`; }
 const epCode = (s, e) => (s == null ? '' : `S${String(s).padStart(2, '0')}E${String(e).padStart(2, '0')}`);
 
@@ -223,12 +237,13 @@ function buildCard(i) {
     const t = el('button', 'ln-tag', `${todoCount(i)} to watch`); t.type = 'button'; t.addEventListener('click', () => backlogDialog(i)); art.append(t);
   }
   if (f.special === 'attention') { const w = el('div', 'ln-why'); for (const [, [name, test]] of Object.entries(REASONS)) if (test(i)) w.append(el('span', '', name)); art.append(w); }
-  if (f.here) { const w = el('div', 'ln-why ln-here'); w.append(el('span', '', hereNote(i))); art.append(w); }
+  if (hereNote(i)) { const w = el('div', 'ln-why ln-here'); w.append(el('span', '', hereNote(i))); art.append(w); }
   if (i.total && i.watched) { const p = el('div', 'ln-prog'); const b = el('i'); b.style.width = `${Math.min(100, (100 * i.watched) / i.total)}%`; p.append(b); art.append(p); }
   const frost = el('div', 'card2-frost'), top = el('div', 'card2-top'), line = el('div', 'card2-line');
   const title = el('a', 'card2-title', i.sub ? `${i.title} · ${i.sub}` : i.title); title.href = link(i); title.title = i.title;
   line.append(el('span', 'card2-time', span(i)), el('span', 'card2-badge', count(i)));
-  top.append(title, line); frost.append(top); art.append(frost, el('span', 'ln-check', '✓'));
+  const rate = el('div', 'ln-rate'); rate.append(scoreButton(i, true));
+  top.append(title, line, rate); frost.append(top); art.append(frost, el('span', 'ln-check', '✓'));
   const st = pickStatus(i); st.classList.add('status-tab');
   card.append(art, st);
   card.classList.toggle('sel', selected.has(i.key));
@@ -258,6 +273,86 @@ function buildTable() {
   h.append(tr); t.append(h, el('tbody'));
   return t;
 }
+/* Scores, edited in place, on a poster or in the table: 0 to 20 in quarters, like on the show page. */
+const ownScore = (i) => (i.season ?? i.show).score;
+function scoreButton(i, star = false) {
+  const own = ownScore(i), text = i.score == null ? '–' : String(+i.score.toFixed(2)), b = el('button', 'ln-score-btn', star ? `★ ${text}` : text);
+  b.type = 'button'; b.classList.toggle('star', star); b.classList.toggle('avg', own == null && i.score != null);
+  b.title = own == null && i.score != null ? 'Average of its seasons. Click to give the show its own score' : 'Click to change the score (0 to 20): type it, or turn the mouse wheel over the box';
+  b.setAttribute('aria-label', `Score of ${nameOf(i)}: ${i.score == null ? 'none' : text}. Change it`);
+  b.addEventListener('click', (e) => { e.stopPropagation(); editScore(i, b, star); });
+  return b;
+}
+function editScore(i, b, star) {
+  const own = ownScore(i), box = el('input', 'ln-score-in'), row = b.closest('tr'); let over = false;
+  Object.assign(box, { type: 'text', inputMode: 'decimal', autocomplete: 'off', value: own ?? '', placeholder: i.score == null ? '–' : String(+i.score.toFixed(2)) });
+  box.setAttribute('aria-label', `Score of ${nameOf(i)}, 0 to 20`);
+  wheelScore(box, i.score ?? 12);
+  b.replaceWith(box); box.focus(); box.select();
+  const close = () => { over = true; const fresh = scoreButton(i, star); box.replaceWith(fresh); return fresh; };
+  /** False when what was typed cannot be a score; nothing changes when it is the same. */
+  const save = () => {
+    if (over) return true;
+    const v = parseScore(box);
+    if (Number.isNaN(v)) { say(`“${box.value.trim()}” is not a score: use a number from 0 to 20`, 'error'); return false; }
+    over = true;
+    if (v !== null && v !== own) { // left empty: no change, a score cannot be taken back
+      const key = `score:${i.key}`, before = takeBack(key), first = before ? before.from : own;
+      putScore(i, v);
+      if (v !== first) hold(key, `${nameOf(i)}: ★ ${v}`, () => (i.season ? setSeasonScore(i.season.id, v) : setScore(i.show.id, v)), () => { putScore(i, first); paintScore(i); }, 'Score', first);
+    }
+    close(); paintScore(i); return true;
+  };
+  box.addEventListener('blur', () => { if (!save()) close(); });
+  box.addEventListener('click', (e) => e.stopPropagation());
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); close().focus(); return; }
+    const step = { Enter: e.shiftKey ? -1 : 1, ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!step) return;
+    e.preventDefault(); if (!save() || !row) return;
+    const next = step > 0 ? row.nextElementSibling : row.previousElementSibling; // straight on to the next one
+    next?.scrollIntoView({ block: 'nearest' }); next?.querySelector('.ln-score-btn')?.click();
+  });
+}
+/** Puts it in what the page holds, without moving the row: sorting waits for the next refresh. */
+function putScore(i, v) {
+  (i.season ?? i.show).score = v;
+  for (const it of [...ITEMS.show, ...ITEMS.season]) if (it.show === i.show) it.score = it.season ? it.season.score : showItem(it.show).score;
+  raw = ''; paintPresets();
+}
+function paintScore(i) {
+  const n = $('list-grid').querySelector(`[data-key="${CSS.escape(i.key)}"]`); if (!n) return;
+  const b = n.querySelector('.ln-score-btn'); b?.replaceWith(scoreButton(i, b.classList.contains('star')));
+  const art = n.querySelector('.card2-art'); art?.querySelector('.ln-score')?.remove();
+  if (art && i.score != null) art.append(el('span', 'ln-score', score(i.score)));
+}
+
+/* ── Undo: a single change waits a few seconds here before it is sent ──
+ * Taking it back afterwards would not be the same: completing marks episodes watched, dropping
+ * touches Sonarr, and a first score cannot be removed. The next change, or leaving, sends it at once. */
+const HOLD_MS = 6000;
+let held = null;
+/** Drops a change of the same thing that was not sent yet, and gives it back. */
+function takeBack(key) {
+  const h = held; if (h?.key !== key) return null;
+  clearTimeout(h.t); held = null; h.bar.remove(); return h;
+}
+function hold(key, text, send, revert, what, from) {
+  flush();
+  const bar = el('div', 'ln-undo'), undo = el('button', 'btn-primary', 'Undo'), me = { key, send, revert, what, bar, from }; undo.type = 'button';
+  bar.setAttribute('role', 'status'); bar.style.setProperty('--ms', `${HOLD_MS}ms`);
+  undo.addEventListener('click', () => { if (held !== me) return; clearTimeout(me.t); held = null; bar.remove(); revert(); });
+  bar.append(el('span', '', text), undo, el('i')); document.body.append(bar);
+  held = me; me.t = setTimeout(flush, HOLD_MS);
+}
+async function flush() {
+  const h = held; if (!h) return;
+  clearTimeout(h.t); held = null; h.bar.remove();
+  try { await h.send(); } catch (err) { h.revert(); say(`${h.what} not saved: ${err.message}`, 'error'); }
+}
+window.addEventListener('pagehide', flush);
+document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+window.addEventListener('starfleet:scored', () => { reload(false).catch(() => {}); });
+
 function buildRow(i) {
   const tr = el('tr'); tr.dataset.key = i.key; tr.classList.toggle('sel', selected.has(i.key));
   const td = (cls, ...kids) => { const c = el('td', cls); c.append(...kids.filter((k) => k != null)); tr.append(c); };
@@ -267,8 +362,8 @@ function buildRow(i) {
   const a = el('a', '', i.title); a.href = link(i);
   const note = f.special === 'grabs' ? grabNote(i)
     : f.special === 'attention' ? Object.values(REASONS).filter((r) => r[1](i)).map((r) => r[0]).join(', ') : '';
-  td('c-title', a, i.sub ? el('small', '', i.sub) : null, note ? el('small', '', note) : null, f.here ? el('small', '', hereNote(i)) : null);
-  td('c-type dim', TYPE_LABEL[i.show.type]); td('c-score num', i.score == null ? '–' : String(+i.score.toFixed(2)));
+  td('c-title', a, i.sub ? el('small', '', i.sub) : null, note ? el('small', '', note) : null, hereNote(i) ? el('small', '', hereNote(i)) : null);
+  td('c-type dim', TYPE_LABEL[i.show.type]); td('c-score num', scoreButton(i));
   const bar = el('span', 'bar'), b = el('i'); b.style.width = i.total ? `${(100 * i.watched) / i.total}%` : '0'; bar.append(b);
   td('c-eps num', `${i.watched}/${i.total}`, bar);
   td('c-year dim', span(i) === 'no date' ? '–' : span(i)); td('c-studio dim st-t', i.show.studios.join(', '));
@@ -404,19 +499,22 @@ async function backlogDialog(i) {
       return li;
     }));
 }
+let onlyReady = false;
 async function surprise() {
   const today = new Date().toISOString().slice(0, 10);
-  const pool = ITEMS.show.filter((i) => i.status === 'PLANNED' && i.first && i.first <= today && f.types.includes(i.show.type) && (!f.genre || i.show.genres.includes(f.genre)) && (!f.studio || i.show.studios.includes(f.studio)) && (!f.year || i.years.includes(+f.year)));
-  if (!pool.length) { dialog(el('h2', '', 'Nothing to pick from'), el('p', '', 'No planned show that has aired fits the type, year, genre and studio you chose.'), rowOf(button('Close', () => dlg.close()))); return; }
+  const pool = ITEMS.show.filter((i) => i.status === 'PLANNED' && (onlyReady ? i.ready > 0 : i.first && i.first <= today) && f.types.includes(i.show.type) && (!f.genre || i.show.genres.includes(f.genre)) && (!f.studio || i.show.studios.includes(f.studio)) && (!f.year || i.years.includes(+f.year)));
+  const here = el('label', 'ln-only'), tick = el('input'); tick.type = 'checkbox'; tick.checked = onlyReady; here.append(tick, 'Only what is on the server, ready to play');
+  tick.addEventListener('change', () => { onlyReady = tick.checked; surprise(); });
+  if (!pool.length) { dialog(el('h2', '', 'Nothing to pick from'), el('p', '', 'No planned show that has aired fits the type, year, genre and studio you chose.'), here, rowOf(button('Close', () => dlg.close()))); return; }
   const i = pool[Math.floor(Math.random() * pool.length)], syn = el('p', '', '…');
-  dialog(withPoster(i, el('h2', '', i.title), el('p', 'dim', facts(i)), el('p', 'dim', i.show.genres.join(', ')), syn),
+  dialog(withPoster(i, el('h2', '', i.title), el('p', 'dim', facts(i)), el('p', 'dim', i.show.genres.join(', ')), syn), here,
     rowOf(button('Another one', surprise, true), button('Start watching', () => { dlg.close(); changeStatus(i, 'WATCHING'); }), openLink(i), button('Close', () => dlg.close())),
-    el('p', 'ln-note', `Picked from ${pool.length.toLocaleString('en')} planned that are already out.`));
+    el('p', 'ln-note', `Picked from ${pool.length.toLocaleString('en')} planned ${onlyReady ? 'with files on the server' : 'that are already out'}.`));
   let text = '';
   try { text = ((await gql('query($id: ID!) { show(id: $id) { synopsis } }', { id: i.show.id })).show?.synopsis || '').replace(/<[^>]+>/g, ' ').trim(); } catch { /* the pick stands without it */ }
   syn.textContent = !text ? 'No synopsis.' : text.length > 420 ? `${text.slice(0, 420).replace(/\s+\S*$/, '')}…` : text;
 }
-$('ln-surprise').addEventListener('click', surprise);
+$('ln-surprise').addEventListener('click', () => { onlyReady = f.special === 'ready' || f.here; surprise(); });
 
 /* ── Selecting several ── */
 const selected = new Set(); let selecting = false, anchor = null;
@@ -501,7 +599,7 @@ new ResizeObserver(measure).observe(nav); new ResizeObserver(measure).observe($(
 const LIST = '{ listPage }';
 /** Read everything again and redraw in place. Waits while you are in the middle of something, unless `now`. */
 let stale = false;
-const busy = () => selecting || dlg.open || !!document.querySelector('.radial-open, #list-grid .info-on');
+const busy = () => !!held || selecting || dlg.open || !!document.querySelector('.ln-score-in') || !!document.querySelector('.radial-open, #list-grid .info-on');
 async function reload(now = true) {
   if (!now && busy()) { stale = true; return; }
   stale = false;

@@ -14,6 +14,12 @@ import { broadcastWatched } from './auto-refresh.js?v=1';
 
 import { getConfig, syncConfig } from './config.js?v=7';
 
+// A change still on its way when you leave the page must arrive: `keepalive` lets it.
+let leaving = false;
+window.addEventListener('pagehide', () => { leaving = true; }, true);
+window.addEventListener('pageshow', () => { leaving = false; });
+const finished = (status) => { if (status === 'COMPLETED') window.dispatchEvent(new CustomEvent('starfleet:completed')); };
+
 /**
  * Execute a GraphQL query or mutation against LCARS.
  * @param {string} query - GraphQL document
@@ -36,6 +42,7 @@ export async function gql(query, variables = {}) {
       'X-LCARS-Client': 'holodeck',
     },
     body: JSON.stringify({ query, variables }),
+    keepalive: leaving,
   });
   let res = await send(cfg.lcars_token);
 
@@ -175,6 +182,7 @@ export async function setStatus(showId, status, confirmed = false) {
       }
     }
   `, vars);
+  finished(status);
   return data.setStatus;
 }
 
@@ -216,6 +224,7 @@ export async function setSeasonStatus(seasonId, status, confirmed = false) {
       }
     }
   `, vars);
+  finished(status);
   return data.setSeasonStatus;
 }
 

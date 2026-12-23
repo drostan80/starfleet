@@ -153,7 +153,7 @@ html[data-design="slab"] {
   @media (max-width: 640px) {
     --nav-h: 100px;
     .top-nav { padding-inline: 12px; } .status-filter { padding: 2px; border-width: 1.5px; } .has-nav-controls { --nav-h: 150px; }
-    .nav-links { gap: 0; } .nav-links a { gap: 5px; padding: 7px 7px; font-size: 12.5px; } .nav-links a::before { width: 15px; height: 15px; }
+    .nav-links { gap: 0; } .nav-links a { gap: 5px; padding: 7px 7px; font-size: 12.5px; } .nav-links a::before { display: none; }
     .nav-controls { padding-bottom: 4px; }
   }
 }

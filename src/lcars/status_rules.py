@@ -418,6 +418,23 @@ def set_show_status(
     return set_level_status(conn, seasons[-1]["id"], status, changed_by, confirmed=confirmed)
 
 
+def question(conn, status: str, *, show_id: str | None = None, season_id: str | None = None):
+    """What LCARS would ask you before this change, or None. The change is tried and rolled
+    back, so the answer always follows the rules above; nothing is stored or sent."""
+    conn.execute("SAVEPOINT question")
+    try:
+        if season_id:
+            set_level_status(conn, season_id, status, "question")
+        else:
+            set_show_status(conn, show_id, status, "question")
+        return None
+    except NeedsConfirmation as e:
+        return str(e)
+    finally:
+        conn.execute("ROLLBACK TO question")
+        conn.execute("RELEASE question")
+
+
 def _skip_show(conn, show_id: str, changed_by: str, *, confirmed: bool) -> Effects:
     """R2.13b: the last non-skipped season is skipped — or, when a season is in
     progress (watching), that one is dropped after a warning (a) — later

@@ -33,7 +33,22 @@ def backlog_where(include_planned: bool = False) -> str:
     )
 
 
-def _title(show) -> str:
+# the sources name some genres differently; one name each
+GENRE_NAMES = {"Science Fiction": "Sci-Fi", "Suspense": "Thriller"}
+
+
+def bulk_days(conn) -> set[str]:
+    return {r[0] for r in conn.execute(
+        "SELECT substr(watched_at, 1, 10) FROM watch_event GROUP BY 1 HAVING COUNT(*) > ?",
+        (BULK_WATCH_DAY,))}
+
+
+def genres_of(show) -> list[str]:
+    raw = json.loads(show["genres_raw"]) if show["genres_raw"] else []
+    return list(dict.fromkeys(GENRE_NAMES.get(g, g) for g in raw))
+
+
+def title_of(show) -> str:
     return show["display_title_override"] or show[f"title_{show['primary_title']}"]
 
 
@@ -43,6 +58,7 @@ def _seasons_episodes(conn) -> dict:
     rows = conn.execute(
         "SELECT show_id, season, COUNT(*) AS total, SUM(state = 'watched') AS watched,"
         " SUM(available_locally = 1) AS here,"
+        " SUM(available_locally = 1 AND state = 'unwatched') AS ready,"
         " MIN(day) AS first, MAX(day) AS last, GROUP_CONCAT(DISTINCT substr(day, 1, 4)) AS years,"
         # the same test as air_sources.season_states
         " MAX(air_date_utc IS NULL OR COALESCE(air_aired_at, air_date_utc) >= ?) AS airing"
@@ -54,9 +70,7 @@ def _seasons_episodes(conn) -> dict:
 
 def _last_watched(conn) -> tuple[dict, set]:
     """({(show, season or None): when}, shows with any watch). Import days don't count as when."""
-    bulk = {r[0] for r in conn.execute(
-        "SELECT substr(watched_at, 1, 10) FROM watch_event GROUP BY 1 HAVING COUNT(*) > ?",
-        (BULK_WATCH_DAY,))}
+    bulk = bulk_days(conn)
     last: dict = {}
     seen = set()
     for r in conn.execute(
@@ -140,7 +154,7 @@ def build(conn) -> dict:
     out = []
     for s in shows:
         sid, movie = s["id"], s["media_shape"] == "movie"
-        title = _title(s)
+        title = title_of(s)
         seasons = []
         for z in by_show[sid]:
             if z["kind"] != "tvdb_season" or not z["season_number"] or z["status"] == "skipped":
@@ -150,7 +164,7 @@ def build(conn) -> dict:
                 "id": z["id"], "n": z["season_number"],
                 "status": (z["status"] or s["status"]).upper(), "score": z["score"],
                 "total": e["total"] if e else 0, "watched": e["watched"] if e else 0,
-                "here": e["here"] if e else 0,
+                "here": e["here"] if e else 0, "ready": e["ready"] if e else 0,
                 "first": e["first"] if e else None, "last": e["last"] if e else None,
                 "airing": bool(e and e["airing"]),
                 "poster": posters.get((sid, z["id"])) or posters.get((sid, None)),
@@ -180,7 +194,7 @@ def build(conn) -> dict:
                             *synonyms[sid]) if t and t != title)),
             "type": "movie" if movie else "anime" if s["tracking_space"] == "anime" else "tv",
             "status": s["status"].upper(), "score": s["score"], "poster": s["poster_url"],
-            "genres": json.loads(s["genres_raw"]) if s["genres_raw"] else [],
+            "genres": genres_of(s),
             "studios": studios[sid], "mins": s["duration_minutes"], "ext": ext,
             "jf": f"{jellyfin_base}/web/#/details?id={jellyfin[sid]}" if sid in jellyfin else None,
             "total": 1 if movie else sum(e["total"] for e in eps),
@@ -190,6 +204,10 @@ def build(conn) -> dict:
             # episodes (or the film) with a file on the server
             "here": int(s["available_via_radarr"] == "available") if movie
             else sum(e["here"] for e in eps),
+            # of those, what is not watched yet
+            "ready": int(s["available_via_radarr"] == "available"
+                         and not (s["status"] == "completed" or sid in seen)) if movie
+            else sum(e["ready"] for e in eps),
             "first": first, "last": final, "years": sorted(years),
             "airing": bool(first and first >= recent) if movie
             else any(e["airing"] for e in eps),

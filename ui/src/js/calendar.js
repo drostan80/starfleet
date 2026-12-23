@@ -9,9 +9,10 @@
  * - Month: prev/next step by a month; the grid is whole Mon–Sun weeks around the month
  */
 
+import './score-ask.js?v=1';
 import { getConfig, requireConfig, bootstrapConfig, rewriteHost, applyAppName } from './config.js?v=7';
-import { fetchEpisodesInRange, addWatchEvent, deleteWatchEvent, setStatus, getShowArtAssets } from './api.js?v=37';
-import { openArtPicker } from './art-picker.js?v=14';
+import { fetchEpisodesInRange, addWatchEvent, deleteWatchEvent, setStatus, getShowArtAssets } from './api.js?v=38';
+import { openArtPicker } from './art-picker.js?v=15';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_5 as STATUSES, STATUS_LABELS, STATUS_CLASS, STATUS_COLOR,

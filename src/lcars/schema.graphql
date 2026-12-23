@@ -41,6 +41,8 @@ scalar DateTime
 
 "The List page's data (list_page.py): plain JSON, because resolving every field of every show and season one by one took seconds, and LCARS answers one request at a time."
 scalar ListPage
+scalar StatsPage
+scalar ToScore
 
 # ---------------------------------------------------------------------------
 # Shared Relay plumbing (§ paging convention decided above)
@@ -1673,6 +1675,12 @@ type Query {
   showsByStatus(statuses: [ShowStatus!]!, first: Int, after: String, last: Int, before: String): ShowConnection!
   "Every tracked show with its followed seasons, counts, dates and links, for the List page. Skipped shows and seasons are left out (R2.10)."
   listPage: ListPage!
+  "The Statistics page: a row per show of the library, and the watch history per day (stats.py)."
+  statsPage: StatsPage!
+  "What LCARS would ask before this status change (the 'confirmed: true' warnings), null when nothing. Changes nothing."
+  statusQuestion(showId: ID, seasonId: ID, status: ShowStatus!): String
+  "Seasons and films finished in the last days that have no score yet (score_ask.py)."
+  toScore: ToScore!
   "RULEBOOK R3.6c/d: seasons with no TVDB show yet (kind individual_season), newest first — they belong to no show, so no show page lists them."
   individualSeasons: [Season!]!
   "Give a show or an individual season. Reads only."
@@ -2398,6 +2406,8 @@ type Mutation {
 
   "Release dates for films that have none or are still to come, a few per call (film_dates.py). Ops calls it hourly."
   fillFilmDates: FilmDatesResult!
+  "Length and genres for TV shows and films that have none, a batch per call (show_facts.py). Ops calls it hourly."
+  fillShowFacts: FilmDatesResult!
 
   """
   NEXT_UP.md, 2026-09-19 — "faster list-page cover art" catch-up pass:

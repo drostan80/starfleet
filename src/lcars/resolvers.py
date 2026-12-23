@@ -65,17 +65,20 @@ from lcars import (
     radarr_client,
     removal,
     reviews,
+    score_ask,
     score_sync,
     season_mapping,
     season_ranges,
     service_health,
     service_presence,
     show_backfill,
+    show_facts,
     show_merge,
     show_refresh,
     shows,
     sonarr_client,
     sonarr_sync,
+    stats,
     status_rules,
     tvdb_backfill,
     untracked_sweep,
@@ -1043,6 +1046,24 @@ def resolve_backlog(
 def resolve_list_page(_, info):
     """Every tracked show and season, for the List page (list_page.py)."""
     return list_page.build(db.get_connection())
+
+
+@query.field("statsPage")
+def resolve_stats_page(_, info):
+    return stats.build(db.get_connection())
+
+
+@query.field("statusQuestion")
+def resolve_status_question(_, info, status, show_id=None, season_id=None):
+    if (show_id is None) == (season_id is None):
+        raise GraphQLError("give showId or seasonId")
+    return status_rules.question(
+        db.get_connection(), status, show_id=show_id, season_id=season_id)
+
+
+@query.field("toScore")
+def resolve_to_score(_, info):
+    return score_ask.build(db.get_connection())
 
 
 @query.field("pendingReviews")
@@ -2978,6 +2999,13 @@ def resolve_fill_film_dates(_, info):
     return film_dates.fill(db.get_connection())
 
 
+@mutation.field("fillShowFacts")
+async def resolve_fill_show_facts(_, info):
+    """Lengths and genres of TV shows and films without (show_facts.py), a batch per call."""
+    conn = db.get_connection()
+    return await pieces.run(conn, "fillShowFacts", show_facts.fill_steps(conn))
+
+
 @mutation.field("reconcileEpisodeMovieLinks")
 def resolve_reconcile_episode_movie_links(_, info):
     """§5.1/§6.7, B.8b — episode_movie_link.py's own automatic
@@ -3308,9 +3336,10 @@ def resolve_recent_grabs(_, info, service: str, page: int = 1, page_size: int = 
 
 
 @query.field("browseSeasonalAnime")
-def resolve_browse_seasonal_anime(_, info, season, year, page=1):
-    conn = db.get_connection()
-    return browse.fetch_seasonal_browse(conn, season, year, page)
+async def resolve_browse_seasonal_anime(_, info, season, year, page=1):
+    result = browse.fetch_seasonal_browse(db.get_connection(), season, year, page)
+    await browse.add_tvdb_links(result["items"])
+    return result
 
 
 @query.field("browseTmdb")

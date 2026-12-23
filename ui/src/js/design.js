@@ -8,7 +8,7 @@
  * Picking the default in the switcher = following the default again. `?design=glass` works like the switcher.
  * To drop a design: delete its line here and its CSS file. */
 (function () {
-  var V = '8';
+  var V = '9';
   var KEY = 'starfleet_design';             // this device's own choice; absent = follow the default
   var DEFAULT_KEY = 'starfleet_design_default'; // cached copy of the server's default
   var DESIGNS = [

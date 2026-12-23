@@ -14,6 +14,7 @@ AniList on every request. Same justification as ``_last_anilist_call_at``
 in anilist_client.py: one shared connection, sync execution model.
 """
 
+import asyncio
 import difflib
 import logging
 import re
@@ -458,6 +459,14 @@ def _best_matching_result(query: str, results: list[dict]) -> dict | None:
     return None
 
 
+async def add_tvdb_links(items: list[dict], wait: float = 2.0) -> None:
+    """The TVDB ids Sonarr knows, for the link icons. One question per title, up to 50 for a page,
+    which froze LCARS for as long as 33 s (2026-12-23). They need no database, so they run in a
+    thread; the page waits `wait` seconds at most, and what is found later is there next time."""
+    work = asyncio.create_task(asyncio.to_thread(_enrich_tvdb_via_sonarr, items))
+    await asyncio.wait({work}, timeout=wait)
+
+
 def _enrich_tvdb_via_sonarr(items: list[dict]) -> None:
     """Final enrichment pass: for browse items still missing tvdb_id,
     search Sonarr by title — the same lookup that runs when adding a
@@ -762,9 +771,6 @@ def fetch_seasonal_browse(
         for m in media_list
     ]
 
-    # Final pass: Sonarr title search for anything still missing tvdb_id
-    _enrich_tvdb_via_sonarr(items)
-
     return {
         "items": items,
         "current_page": page_info.get("currentPage", page),
@@ -850,9 +856,6 @@ def _fetch_seasonal_from_mal(
         _flatten_mal_media(n, lcars_matches.get(n.get("id")), fribb_by_mal.get(n.get("id")))
         for n in nodes
     ]
-
-    # Final pass: Sonarr title search for anything still missing tvdb_id
-    _enrich_tvdb_via_sonarr(items)
 
     # MAL paging: cursor-based, no total/lastPage — synthesize
     paging = mal_page.get("paging") or {}

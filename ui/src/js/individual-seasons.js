@@ -1,10 +1,10 @@
 /** The List page's "Individual seasons" block: AniList entries with no TVDB show yet (R3.6c). */
-import { gql, setSeasonStatus } from './api.js?v=37';
-import { showBanner, hideBanner } from './calendar.js?v=79';
+import { gql, setSeasonStatus } from './api.js?v=38';
+import { showBanner, hideBanner } from './calendar.js?v=80';
 import {
   buildStatusBtn, refreshStatusBtn, withConfirmation, STATUSES_6, STATUS_LABELS,
 } from './status-picker.js?v=2';
-import { openRemoval } from './remove.js?v=2';
+import { openRemoval } from './remove.js?v=3';
 
 // An individual season has no show, so no show page: this is where its TVDB id goes in.
 function buildTvdbLinkForm(s) {

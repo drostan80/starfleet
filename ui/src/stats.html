@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en" data-refreshable>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>STARFLEET — Statistics</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <!-- Poster art hosts — opens the connection before the first <img> is parsed -->
+  <link rel="preconnect" href="https://artworks.thetvdb.com">
+  <link rel="preconnect" href="https://s4.anilist.co">
+  <link rel="preconnect" href="https://image.tmdb.org">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="css/main.css?v=39">
+  <link rel="stylesheet" href="css/cards-v2.css?v=19">
+  <link rel="stylesheet" href="css/stats.css?v=1">
+  <script src="js/design.js?v=9"></script>
+</head>
+<body>
+
+<!-- ── Top nav ─────────────────────────────────────────── -->
+<nav class="top-nav">
+  <a href="index.html" class="nav-brand" title="Starfleet"><img src="favicon.png" alt="Starfleet"></a>
+  <ul class="nav-links">
+    <li><a href="index.html">Calendar</a></li>
+    <li><a href="list.html">List</a></li>
+    <li><a href="add.html">Add</a></li>
+    <li><a href="stats.html" class="active">Stats</a></li>
+    <li><a href="reviews.html" data-nav="reviews">Reviews</a></li>
+  </ul>
+  <div class="nav-spacer"></div>
+    <a href="downloads.html" class="nav-icon-btn" title="Downloads">DL</a>
+  <button class="nav-search-btn" id="nav-search-btn" title="Search  /"><span>⌕</span></button>
+  <a href="settings.html" class="nav-icon-btn" title="Settings">⚙</a>
+</nav>
+
+<div id="status-banner" class="status-banner hidden"></div>
+
+<main class="st-page" id="st-page" data-all>
+  <div class="st-top">
+    <h1>Statistics</h1>
+    <div class="view-modes" id="st-type" role="group" aria-label="Type">
+      <button class="view-mode active" data-v="all" aria-pressed="true">All</button>
+      <button class="view-mode" data-v="anime" aria-pressed="false">Anime</button>
+      <button class="view-mode" data-v="tv" aria-pressed="false">TV</button>
+      <button class="view-mode" data-v="movie" aria-pressed="false">Films</button>
+    </div>
+    <p id="st-gap"></p>
+  </div>
+  <div class="st-grid" id="st-grid"><p class="st-none">Adding it all up…</p></div>
+</main>
+
+<script type="module" src="js/stats.js?v=1"></script>
+</body>
+</html>

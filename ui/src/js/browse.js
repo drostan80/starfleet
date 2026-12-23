@@ -5,6 +5,9 @@
  *   - Anime: seasonal (AniList) — season+year picker
  *   - TV/Movies: monthly (TMDB) — month+year picker
  *
+ * Two views of them: "Discover" shows only what you have not decided on yet, as posters with Plan
+ * and Skip; "Everything" is the full list with every status.
+ *
  * Manages navigation, status filtering, card rendering, pagination,
  * and add-to-LCARS flows. Wired from add.html's mode toggle.
  */
@@ -13,13 +16,13 @@ import {
   browseSeasonalAnime, browseTmdb,
   searchArrCandidates, addShowWithArr, addShow, skipShow,
   setStatus, setSeasonStatus, setSeasonMapping,
-} from './api.js?v=37';
-import { showBanner } from './calendar.js?v=79';
+} from './api.js?v=38';
+import { showBanner } from './calendar.js?v=80';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_6, STATUS_LABELS as PICKER_LABELS, STATUS_ICON_CLASS, withConfirmation,
 } from './status-picker.js?v=2';
-import { remindKeep } from './keep.js?v=8';
+import { remindKeep } from './keep.js?v=9';
 import { _anilistSvg, _malSvg, _tvdbSvg, _imdbSvg, _tmdbMarkSvg, _tvmazeMarkSvg, _anidbMarkSvg, _syoboiSvg } from './icons.js?v=18';
 
 // ── Constants ────────────────────────────────────────────
@@ -71,6 +74,10 @@ let items = [];          // all loaded items (accumulates across pages)
 let hasNextPage = false;
 let activeFilters = new Set();  // active status filters (empty = show all)
 let loading = false;
+let fetchNo = 0;               // a newer request makes the answer of an older one worthless
+const VIEW_KEY = 'starfleet_browse_view';
+let view = 'discover';
+try { if (localStorage.getItem(VIEW_KEY) === 'all') view = 'all'; } catch { /* the default */ }
 
 // ── Sequel / title helpers ──────────────────────────────
 
@@ -492,6 +499,7 @@ function effectiveStatus(item) {
 // ── Data fetching ────────────────────────────────────────
 
 async function fetchPage(page) {
+  const no = ++fetchNo;
   loading = true;
   updateLoadingState();
   try {
@@ -502,6 +510,7 @@ async function fetchPage(page) {
       const mediaType = browseType === 'tv' ? 'TV' : browseType === 'movie' ? 'MOVIE' : 'ALL';
       result = await browseTmdb(tmdbYear, currentMonth, mediaType, page);
     }
+    if (no !== fetchNo) return;
     if (page === 1) {
       items = result.items;
     } else {
@@ -511,13 +520,121 @@ async function fetchPage(page) {
     hasNextPage = result.hasNextPage;
     // Show/hide degraded-service banner for MAL fallback
     _showSourceBanner(result.source);
-    renderCards();
+    if (view === 'discover') renderDiscover(result.items, page === 1); else renderCards();
   } catch (err) {
-    resultsEl.innerHTML = `<div class="add-empty">Browse failed: ${err.message}</div>`;
+    if (no !== fetchNo) return;
+    if (page > 1) { hasNextPage = false; showBanner(`Could not load more: ${err.message}`, 'error'); return; }
+    resultsEl.innerHTML = '<div class="add-empty"></div>';
+    resultsEl.firstElementChild.textContent = `Browse failed: ${err.message}`;
   } finally {
-    loading = false;
-    updateLoadingState();
+    if (no === fetchNo) {
+      loading = false;
+      updateLoadingState();
+      loadMoreIfSeen();
+    }
   }
+}
+
+// ── Discover: what you have not decided on yet ───────────
+
+let seenEnd = null;     // watches the end of the page: more is loaded when it comes near
+let endInView = false;
+let ownPages = 0;       // pages loaded by itself since you last scrolled; stops at 5
+
+function renderDiscover(fresh, first) {
+  if (first) { resultsEl.innerHTML = ''; ownPages = 0; }
+  resultsEl.querySelector('.disc-end')?.remove();
+  for (const item of fresh) {
+    if (effectiveStatus(item) === 'NOT_IN_LCARS') resultsEl.appendChild(createDiscoverCard(item));
+  }
+  const end = document.createElement('div');
+  end.className = 'disc-end';
+  resultsEl.appendChild(end);
+  seenEnd?.disconnect();
+  endInView = false;
+  seenEnd = new IntersectionObserver((e) => { endInView = e.at(-1).isIntersecting; loadMoreIfSeen(); }, { rootMargin: '500px' });
+  seenEnd.observe(end);
+  countDiscover();
+}
+
+function countDiscover() {
+  const el = document.getElementById('disc-count');
+  const end = resultsEl?.querySelector('.disc-end');
+  if (view !== 'discover' || !end) return;
+  const left = items.filter((i) => effectiveStatus(i) === 'NOT_IN_LCARS').length;
+  if (el) el.textContent = `${left} to decide${hasNextPage ? ' so far' : ''} · ${items.length - left} already decided`;
+  end.replaceChildren();
+  if (hasNextPage) {
+    const more = document.createElement('button');
+    more.className = 'browse-load-more';
+    more.textContent = 'Load more';
+    more.addEventListener('click', () => { ownPages = 0; if (!loading) fetchPage(currentPage + 1); });
+    end.appendChild(more);
+  } else {
+    end.textContent = left ? 'That is everything for this period.' : 'Nothing left to decide for this period.';
+  }
+}
+
+function loadMoreIfSeen() {
+  if (view !== 'discover' || !endInView || loading || !hasNextPage || ownPages >= 5 || resultsEl.hidden) return;
+  ownPages += 1;
+  fetchPage(currentPage + 1);
+}
+window.addEventListener('scroll', () => { ownPages = 0; loadMoreIfSeen(); }, { passive: true });
+
+/** AniList descriptions carry some HTML; only their words are wanted. */
+const plain = (html) => (html ? new DOMParser().parseFromString(html, 'text/html').body.textContent.trim() : '');
+
+function createDiscoverCard(item) {
+  const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
+  const anime = browseType === 'anime';
+  const name = anime ? item.titleEnglish || item.titleRomaji || item.titleNative || '(Untitled)' : item.title;
+  const decide = anime ? onAnimeChipClick : onTmdbChipClick;
+  const card = make('div', 'disc-card');
+  card.dataset.effectiveStatus = effectiveStatus(item);
+
+  const art = make('div', 'disc-art');
+  const src = anime ? item.coverImageUrl : item.posterUrl;
+  art.appendChild(make('div', 'disc-none', name));
+  if (src) { const img = make('img'); img.src = src; img.alt = ''; img.loading = 'lazy'; img.onerror = () => img.remove(); art.appendChild(img); }
+  const facts = anime
+    ? [item.format && formatLabel(item.format), item.episodes && `${item.episodes} ep`, item.startDate, item.studioNames?.[0]]
+    : [item.mediaType === 'MOVIE' ? 'Film' : 'TV', item.releaseDate || (item.firstAirDate && `since ${item.firstAirDate}`), item.voteAverage && `★ ${item.voteAverage.toFixed(1)}`];
+  const open = make('button', 'disc-open');
+  open.type = 'button';
+  open.setAttribute('aria-expanded', 'false');
+  open.setAttribute('aria-label', `About ${name}`);
+  const about = make('div', 'disc-about');
+  about.append(make('p', 'disc-genres', item.genres?.join(', ')), make('p', '', plain(item.description || item.overview) || 'No description yet.'));
+  const links = buildBrowseLinks({ anilist: item.anilistId, mal: item.malId, tvdb: item.tvdbId, imdb: item.imdbId, tmdb: anime ? item.tmdbId : null });
+  if (!anime) {
+    const a = make('a', 'disc-link', 'Open on TMDB');
+    a.href = `https://www.themoviedb.org/${item.mediaType === 'MOVIE' ? 'movie' : 'tv'}/${item.tmdbId}`; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    links.appendChild(a);
+  }
+  about.appendChild(links);
+  open.addEventListener('click', () => open.setAttribute('aria-expanded', card.classList.toggle('open')));
+  art.append(open, about);
+
+  const title = make('div', 'disc-title', name);
+  title.title = [name, item.titleRomaji, item.originalTitle].filter((t, i, a) => t && a.indexOf(t) === i).join('\n');
+  const acts = make('div', 'disc-acts');
+  for (const [st, label] of [['PLANNED', 'Plan'], ['SKIPPED', 'Skip']]) {
+    const b = make('button', `disc-act ${label.toLowerCase()}`, label);
+    b.type = 'button';
+    b.setAttribute('aria-label', `${label}: ${name}`);
+    b.addEventListener('click', () => decide(card, item, st));
+    acts.appendChild(b);
+  }
+  const picker = buildStatusBtn({
+    id: String(item.anilistId || item.malId || item.tmdbId),
+    currentStatus: 'UNTRACKED', statuses: STATUSES_6,
+    onPick: (_wrap, _id, st) => decide(card, item, st),
+  });
+  const cover = make('div', 'disc-cover'); // outside the art, which cuts off what sticks out: the status flower does
+  cover.append(art, picker);
+  card.append(cover, title, make('div', 'disc-facts', facts.filter(Boolean).join(' · ')), acts, make('p', 'disc-done'), make('div', 'cand-spinner'));
+  return card;
 }
 
 function _showSourceBanner(source) {
@@ -545,6 +662,30 @@ function updateLoadingState() {
 
 function renderControls() {
   controlsEl.innerHTML = '';
+  resultsEl.classList.toggle('discover', view === 'discover');
+
+  const views = document.createElement('div');
+  views.className = 'view-modes';
+  views.setAttribute('role', 'group');
+  views.setAttribute('aria-label', 'What to show');
+  for (const [v, label] of [['discover', 'Discover'], ['all', 'Everything']]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `view-mode${v === view ? ' active' : ''}`;
+    b.setAttribute('aria-pressed', v === view);
+    b.textContent = label;
+    b.title = v === 'discover' ? 'Only what you have not decided on yet' : 'Every title, with its status';
+    b.addEventListener('click', () => {
+      if (v === view) return;
+      view = v;
+      try { localStorage.setItem(VIEW_KEY, v); } catch { /* this visit only */ }
+      activeFilters.clear();
+      renderControls();
+      loadFresh();
+    });
+    views.appendChild(b);
+  }
+  controlsEl.appendChild(views);
 
   if (browseType === 'anime') {
     renderSeasonNav();
@@ -552,7 +693,11 @@ function renderControls() {
     renderMonthNav();
   }
 
-  renderFilterBar();
+  if (view === 'all') { renderFilterBar(); return; }
+  const count = document.createElement('span');
+  count.id = 'disc-count';
+  count.className = 'disc-count';
+  controlsEl.appendChild(count);
 }
 
 function renderSeasonNav() {
@@ -1151,7 +1296,7 @@ function applyFilters() {
 // ── Anime chip click (add / status change) ───────────────
 
 async function onAnimeChipClick(card, item, status) {
-  if (loading) return;
+  if (loading && view === 'all') return; // that view redraws its cards; Discover only adds some
 
   const eff = effectiveStatus(item);
   if (eff === status) return;
@@ -1434,7 +1579,7 @@ async function handleAddError(err, card, item, input, status) {
 // ── TMDB chip click (add / status change) ────────────────
 
 async function onTmdbChipClick(card, item, status) {
-  if (loading) return;
+  if (loading && view === 'all') return; // that view redraws its cards; Discover only adds some
 
   const eff = effectiveStatus(item);
   if (eff === status) return;
@@ -1557,6 +1702,8 @@ function refreshCard(card, item) {
     refreshStatusBtn(wrap, eff === 'NOT_IN_LCARS' ? 'PLANNED' : eff, STATUSES_6);
     wrap.style.opacity = eff === 'NOT_IN_LCARS' ? '0.5' : '';
   }
+  const done = card.querySelector('.disc-done');
+  if (done) { done.textContent = PICKER_LABELS[eff] || ''; countDiscover(); }
   // Re-apply filters in case status changed visibility
   applyFilters();
 }
@@ -1627,6 +1774,9 @@ export function initBrowse(results, controls, type) {
  * Tear down browse mode. Called when user switches away from Browse tab.
  */
 export function teardownBrowse() {
+  fetchNo += 1;
+  loading = false;
+  seenEnd?.disconnect();
   if (resultsEl) resultsEl.innerHTML = '';
   if (controlsEl) controlsEl.innerHTML = '';
   items = [];

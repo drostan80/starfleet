@@ -1,0 +1,226 @@
+"""The Statistics page (stats.py), what to score (score_ask.py) and the missing lengths and genres
+(show_facts.py)."""
+
+import json
+
+import pytest
+from tests.test_list_page import _episode, _season, _show, _watch, cfg, conn  # noqa: F401
+
+from lcars import config, list_page, pieces, score_ask, show_facts, stats, util
+
+
+@pytest.fixture(autouse=True)
+def home(monkeypatch, cfg):  # noqa: F811
+    monkeypatch.setattr(config.get_current(), "home_timezone", "Europe/Dublin")
+    show_facts._asked.clear()
+
+
+def _one(conn):  # noqa: F811
+    return stats.build(conn)["shows"][0]
+
+
+def test_ready_is_what_is_on_the_server_and_not_watched(conn):  # noqa: F811
+    _show(conn, status="planned")
+    _season(conn, "z-000001", 1, "planned")
+    _episode(conn, 1, 1, state="watched", file=True)
+    _episode(conn, 1, 2, file=True)
+    _episode(conn, 1, 3)
+    _show(conn, "s-f00001", "planned", shape="movie", available_via_radarr="available")
+    _show(conn, "s-f00002", "completed", shape="movie", available_via_radarr="available")
+    got = {s["id"]: s for s in list_page.build(conn)["shows"]}
+    assert [got[i]["ready"] for i in ("s-aaaaaa", "s-f00001", "s-f00002")] == [1, 1, 0]
+    assert got["s-aaaaaa"]["seasons"][0]["ready"] == 1
+
+
+def test_time_uses_the_shows_length_and_says_what_is_unknown(conn):  # noqa: F811
+    _show(conn, duration_minutes=24)
+    _season(conn, "z-000001", 1, "watching")
+    for n, state in enumerate(["watched", "watched", "unwatched"], 1):
+        _episode(conn, 1, n, state=state)
+    s = _one(conn)
+    assert (s["mins"], s["left"], s["known"], s["watched"]) == (48, 24, 2, 2)
+    conn.execute("UPDATE show SET duration_minutes = NULL")
+    s = _one(conn)
+    assert (s["mins"], s["known"], s["watched"]) == (0, 0, 2)
+
+
+def test_skipped_seasons_do_not_add_time(conn):  # noqa: F811
+    _show(conn, duration_minutes=24)
+    _season(conn, "z-000001", 1, "watching")
+    _season(conn, "z-000002", 2, "skipped")
+    _episode(conn, 1, 1, state="watched")
+    _episode(conn, 2, 1)
+    assert (_one(conn)["mins"], _one(conn)["left"]) == (24, 0)
+
+
+def test_the_day_is_the_day_at_home_and_a_watch_counts_once(conn):  # noqa: F811
+    _show(conn, duration_minutes=24)
+    _season(conn, "z-000001", 1, "watching")
+    _episode(conn, 1, 1, state="watched")
+    _watch(conn, "2026-07-01T23:30:00Z")  # 00:30 on the 2nd in Dublin
+    _watch(conn, "2026-07-02T08:00:00Z")  # the same episode, the same day
+    got = stats.build(conn)
+    assert got["days"] == [["2026-07-02", "tv", 1, 24]]
+    assert got["clock"]["tv"][3 * 24 + 0] == 1  # Thursday, midnight
+    assert got["undated"]["tv"] == 0
+
+
+def test_imports_are_counted_as_undated(conn, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(list_page, "BULK_WATCH_DAY", 2)
+    _show(conn)
+    for n in range(1, 4):
+        _episode(conn, 1, n, state="watched")
+        _watch(conn, "2026-07-11T10:00:00Z", episode=n)
+    _watch(conn, "2026-07-20T10:00:00Z", episode=1)  # this one also has a real day
+    got = stats.build(conn)
+    assert [d[0] for d in got["days"]] == ["2026-07-20"]
+    assert got["undated"]["tv"] == 2
+    json.dumps(got)
+
+
+def test_the_score_is_the_shows_own_or_its_seasons_mean(conn):  # noqa: F811
+    _show(conn)
+    _season(conn, "z-000001", 1, "completed", score=10)
+    _season(conn, "z-000002", 2, "completed", score=13)
+    assert _one(conn)["score"] == 11.5
+    conn.execute("UPDATE show SET score = 15")
+    assert _one(conn)["score"] == 15
+
+
+# ── what to score ──
+
+
+def _finished(conn, season, days=0, show="s-aaaaaa", before="watching"):  # noqa: F811
+    conn.execute(
+        "INSERT INTO season_status_change (season_id, show_id, previous_status, new_status,"
+        " changed_at, changed_by) VALUES (?, ?, ?, 'completed', ?, 'auto_complete')",
+        (season, show, before, util.utc_iso_offset(-days)))
+
+
+def test_a_season_just_finished_without_a_score_is_asked_for(conn):  # noqa: F811
+    _show(conn)
+    for n, more in enumerate([{}, {"score": 12}, {}], 1):
+        _season(conn, f"z-00000{n}", n, "completed", **more)
+    _finished(conn, "z-000001")
+    _finished(conn, "z-000002")  # has one
+    _finished(conn, "z-000003", days=9)  # too long ago
+    assert [(t["season"], t["n"]) for t in score_ask.build(conn)] == [("z-000001", 1)]
+    conn.execute("UPDATE season SET status = 'watching' WHERE id = 'z-000001'")  # taken back
+    assert score_ask.build(conn) == []
+
+
+def test_a_film_just_finished_is_asked_for_and_a_clean_up_is_not(conn, monkeypatch):  # noqa: F811
+    _show(conn, "s-f00001", "completed", shape="movie")
+    conn.execute("INSERT INTO status_change (show_id, previous_status, new_status, changed_at,"
+                 " changed_by) VALUES ('s-f00001', 'planned', 'completed', ?, 'holodeck')",
+                 (util.now_utc_iso(),))
+    got = score_ask.build(conn)
+    assert [(t["show"], t["season"]) for t in got] == [("s-f00001", None)]
+    monkeypatch.setattr(score_ask, "MOST", 0)
+    assert score_ask.build(conn) == []
+
+
+# ── lengths and genres ──
+
+
+def _tmdb(conn, sid, tmdb):  # noqa: F811
+    conn.execute("INSERT INTO show_external_id (show_id, service, external_id, url, created_at)"
+                 " VALUES (?, 'tmdb', ?, 'u', 'a')", (sid, tmdb))
+
+
+@pytest.fixture
+def tmdb(monkeypatch):
+    asked = []
+    answers = {
+        1: {"genres": [{"name": "Sci-Fi & Fantasy"}, {"name": "Drama"}],
+            "season/1": {"episodes": [{"runtime": 42}, {"runtime": 44}, {"runtime": 90}]}},
+        2: {"genres": [{"name": "Comedy"}], "runtime": 101},
+    }
+
+    def details(self, tmdb_id, *, movie):
+        asked.append(tmdb_id)
+        return answers.get(tmdb_id)
+
+    monkeypatch.setattr("lcars.tmdb_client.TmdbClient.details", details)
+    return asked
+
+
+def _fill(conn, **more):  # noqa: F811
+    return pieces.all_at_once(show_facts.fill_steps(conn, **more))
+
+
+def _facts(conn, sid):  # noqa: F811
+    r = conn.execute("SELECT duration_minutes, genres_raw FROM show WHERE id = ?", (sid,))
+    minutes, genres = r.fetchone()
+    return minutes, json.loads(genres or "[]")
+
+
+def test_series_and_films_get_length_and_genres(conn, tmdb):  # noqa: F811
+    _show(conn, "s-000001", "completed")
+    _show(conn, "s-000002", "completed", shape="movie")
+    _tmdb(conn, "s-000001", "1")
+    _tmdb(conn, "s-000002", "2")
+    assert _fill(conn) == {"filled": 2, "remaining": 0}
+    assert _facts(conn, "s-000001") == (44, ["Sci-Fi & Fantasy", "Drama"])
+    assert _facts(conn, "s-000002") == (101, ["Comedy"])
+
+
+def test_what_is_there_is_never_replaced(conn, tmdb):  # noqa: F811
+    _show(conn, "s-000001", duration_minutes=30)
+    _show(conn, "s-000003", genres_raw='["Crime"]')
+    for sid in ("s-000001", "s-000003"):
+        _tmdb(conn, sid, "1")
+    _fill(conn)
+    assert _facts(conn, "s-000001") == (30, ["Sci-Fi & Fantasy", "Drama"])
+    assert _facts(conn, "s-000003") == (44, ["Crime"])
+
+
+def test_what_tmdb_does_not_know_does_not_block_the_rest(conn, tmdb):  # noqa: F811
+    _show(conn, "s-000001", "completed", shape="movie")
+    _show(conn, "s-000002", "completed")
+    _show(conn, "s-000003", "completed", shape="movie")
+    for sid, i in (("s-000001", "77"), ("s-000002", "78"), ("s-000003", "2")):
+        _tmdb(conn, sid, i)
+    for _ in range(4):
+        _fill(conn, limit=1)
+    assert tmdb == [77, 78, 2]  # each asked once
+    assert _facts(conn, "s-000003")[0] == 101
+
+
+def test_anime_and_skipped_shows_are_left_alone(conn, tmdb):  # noqa: F811
+    _show(conn, "s-000001", space="anime")
+    _show(conn, "s-000002", "skipped")
+    for sid in ("s-000001", "s-000002"):
+        _tmdb(conn, sid, "1")
+    assert _fill(conn) == {"filled": 0, "remaining": 0}
+    assert tmdb == []
+
+
+def test_a_season_ticked_as_a_whole_says_nothing_about_the_day(conn):  # noqa: F811
+    _show(conn)
+    for n in range(1, 9):
+        _episode(conn, 1, n, state="watched")
+        _watch(conn, "2026-12-21T14:28:14Z", episode=n)
+    for n in range(1, 4):  # AniList: "watched episode 1 - 3 of season 2"
+        _episode(conn, 2, n, state="watched")
+        _watch(conn, "2026-12-20T14:00:00Z", season=2, episode=n)
+    got = stats.build(conn)
+    assert got["days"] == [["2026-12-20", "tv", 3, 0]]
+    assert got["undated"]["tv"] == 8
+
+
+# ── what LCARS would ask before a status change ──
+
+
+def test_the_question_changes_nothing(conn):  # noqa: F811
+    from lcars import status_rules
+    _show(conn, status="watching")
+    _season(conn, "z-000001", 1, "watching")
+    _episode(conn, 1, 1, date="2999-01-01T00:00:00Z")
+    conn.commit()
+    before = list(conn.iterdump())
+    assert "unaired" in status_rules.question(conn, "completed", season_id="z-000001")
+    assert "unaired" in status_rules.question(conn, "completed", show_id="s-aaaaaa")
+    assert status_rules.question(conn, "paused", show_id="s-aaaaaa") is None
+    assert not conn.in_transaction
+    assert list(conn.iterdump()) == before

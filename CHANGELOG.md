@@ -3,6 +3,19 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.52 — 2026-12-23
+- New Statistics page ("Stats" in the menu), for everything or only anime, TV or films: an activity calendar, totals
+  with milestones, scores, statuses, lengths, genres, studios, release years, what you watched per month and year, and
+  at which hour. Point at anything for its exact numbers; "Numbers" shows a chart as a table.
+- The Add page opens on Discover: posters of what you have not decided on yet, with Plan and Skip. "Everything" is the
+  full list as before.
+- List page: click a score to change it, in the table or on a poster (type it, or turn the mouse wheel).
+- When a season or film is finished, here or in a player, a small card asks for your score.
+- New "Ready to start" view: planned, with something unwatched on the server. "Surprise me" can pick from those only.
+- After changing a status or a score on the List page you have a few seconds to undo it.
+- TV shows and films without a length or genres get them from TMDB, a few at a time after the update.
+- Fixed: opening a season on the Add page could stop Starfleet answering for up to 30 seconds.
+
 ## v0.4.51 — 2026-12-23
 - New "Delete…" button for something added by mistake: on every show and film page, and on each individual season
   waiting for TVDB. It shows what will be removed (Sonarr or Radarr, AniList and MAL, files only if you tick them),

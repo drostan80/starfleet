@@ -178,6 +178,9 @@ class _FakeClient:
     async def poll_anilist_activity(self) -> dict:
         return self._anilist_activity_result
 
+    async def fill_show_facts(self) -> dict:
+        return {"filled": 0, "remaining": 0}
+
     async def fill_film_dates(self) -> dict:
         self.film_dates_calls = getattr(self, "film_dates_calls", 0) + 1
         return {"filled": 4, "remaining": 9}

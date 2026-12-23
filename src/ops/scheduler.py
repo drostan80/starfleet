@@ -349,6 +349,7 @@ async def run_daily_and_weekly_once(client: LcarsClient) -> int:
     untracked_shows = await run_untracked_shows_once(client)
     tvdb_backfill = await run_tvdb_backfill_once(client)
     film_dates = await run_film_dates_once(client)
+    show_facts = await run_show_facts_once(client)
     # pollSeasonSubdivision left this tick 2026-12-23: it asked AniList about every season (66 s,
     # the site frozen meanwhile) for a count nothing reads since 10-05 (`lcars rulecheck` R1.11w).
     # score_sync re-enabled 2026-09-20 — was paused 2026-09-12 over a false-
@@ -383,6 +384,7 @@ async def run_daily_and_weekly_once(client: LcarsClient) -> int:
         + untracked_shows
         + tvdb_backfill
         + film_dates
+        + show_facts
         + score_sync
         + identity_mismatch
     )
@@ -408,6 +410,15 @@ async def run_film_dates_once(client: LcarsClient) -> int:
         return (await client.fill_film_dates())["filled"]
     except Exception:
         logger.exception("film_dates: failed, will retry next tick")
+        return 0
+
+
+async def run_show_facts_once(client: LcarsClient) -> int:
+    """One batch of lengths and genres, same as the film dates above."""
+    try:
+        return (await client.fill_show_facts())["filled"]
+    except Exception:
+        logger.exception("show_facts: failed, will retry next tick")
         return 0
 
 
