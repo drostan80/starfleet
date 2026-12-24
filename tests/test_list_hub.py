@@ -538,3 +538,25 @@ def test_the_old_conflict_reviews_of_a_shared_entry_are_closed(conn, world):
     open_ = conn.execute("SELECT COUNT(*) FROM pending_review WHERE field = 'anilist_id_conflict'"
                          " AND resolved_at IS NULL").fetchone()[0]
     assert open_ == 0
+
+
+async def test_a_poll_never_takes_back_a_change_still_waiting_to_be_sent(conn, world):
+    """The lists were down when you changed it: they still hold the old values, and LCARS's stay."""
+    from lcars import list_queue, list_sync
+
+    _seeded(conn, world, watched=1, progress=1)
+    world.down.update(anilist=True, mal=True)
+    async with list_queue.running(conn):
+        conn.execute("UPDATE season SET status = 'paused' WHERE id = 'z-hub001'")
+        conn.execute("UPDATE episode SET state = 'watched' WHERE id = 'e-hub002'")
+        list_sync.push(conn, "z-hub001")
+        conn.commit()
+        assert conn.execute("SELECT COUNT(*) FROM list_queue").fetchone()[0]
+        with list_queue.direct():
+            _poll(conn)
+            assert (_status(conn), _watched(conn)) == ("paused", 2)
+            world.down.update(anilist=False, mal=False)
+            _poll(conn)
+    assert (_status(conn), _watched(conn)) == ("paused", 2)
+    assert (world.state["anilist"][100]["status"], world.state["mal"][200]["status"]) == (
+        "PAUSED", "on_hold")

@@ -17,7 +17,7 @@ Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` headin
 - Show page: a season's tools are named, under one "Tools" button. New there: mark a range of episodes watched, and "Watched it
   again" for a rewatch. "Delete this show" is at the foot of the page. After a watch the page keeps its place.
 - Taking a watch back in a completed season asks whether it goes back to watching.
-- Settings: download all your data as a file.
+- Settings: download your shows, watches and scores as a file.
 - Starfleet's own question windows everywhere, "Planned" everywhere, and a status menu that works from the keyboard.
 
 ## v0.4.55 — 2026-12-24

@@ -10,7 +10,17 @@ from pathlib import Path
 import httpx
 import pytest
 
-from lcars import anilist_client, config, db, list_queue, mal_client, resolvers, search, server
+from lcars import (
+    anilist_client,
+    config,
+    db,
+    list_queue,
+    list_sync,
+    mal_client,
+    resolvers,
+    search,
+    server,
+)
 
 NOW = "2026-01-01T00:00:00Z"
 
@@ -278,3 +288,29 @@ async def test_taking_a_watch_back_says_what_it_leaves(conn):
 async def test_export_is_read_beside_the_site(conn):
     blob = await resolvers.resolve_export_data(None, None)
     assert '"s-queue1"' in blob and "access_token" not in blob
+
+
+async def test_a_rewatch_stays_in_lcars(conn, lists):
+    """R4.6a: a second viewing changes no status, no date, and neither list."""
+    conn.execute("UPDATE episode SET state = 'watched'")
+    conn.execute("UPDATE season SET status = 'completed', started_at = '2020-01-01',"
+                 " completed_at = '2020-02-01'")
+    conn.execute("UPDATE show SET status = 'completed'")
+    for e in (1, 2, 3):
+        conn.execute("INSERT INTO watch_event (id, show_id, season, episode, watched_at,"
+                     " created_at) VALUES (?, 's-queue1', 1, ?, ?, ?)", (f"w-{e}", e, NOW, NOW))
+    list_sync.push(conn, "z-queue1")  # both lists already say completed, 3 of 3
+    conn.commit()
+    lists.sent.clear()
+    before = tuple(conn.execute("SELECT status, started_at, completed_at FROM season").fetchone())
+    app = server.build_app("t")
+    async with list_queue.running(conn):
+        out = await _ask(app, 'mutation { markEpisodeRangeWatched(showId: "s-queue1", season: 1,'
+                              ' fromEpisode: 1, toEpisode: 3) { id } }')
+        assert len(out["data"]["markEpisodeRangeWatched"]) == 3
+        await _until(lambda: not _left(conn))
+        await asyncio.sleep(0.1)
+    assert lists.sent == []
+    assert tuple(conn.execute(
+        "SELECT status, started_at, completed_at FROM season").fetchone()) == before
+    assert conn.execute("SELECT COUNT(*) FROM watch_event").fetchone()[0] == 6

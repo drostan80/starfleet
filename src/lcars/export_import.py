@@ -41,6 +41,9 @@ EXPORT_IMPORT_TABLES = [
     "availability_poll_checkpoint",
     # depend on show
     "season",
+    "season_span",
+    "season_air_choice",
+    "season_status_change",
     "season_external_id",  # depends on season (range-based external mapping, 2026-08-26)
     "episode",
     "episode_external_id",  # depends on episode (per-episode cross-database identity, 2026-09-12)
@@ -107,6 +110,10 @@ def import_data(conn, raw_json: str) -> dict[str, int]:
     tables = payload.get("tables", {})
     counts: dict[str, int] = {}
     try:
+        # a part can come before its season: checked at the commit instead of row by row
+        if not conn.in_transaction:
+            conn.execute("BEGIN")
+        conn.execute("PRAGMA defer_foreign_keys = ON")
         for table in EXPORT_IMPORT_TABLES:
             rows = tables.get(table, [])
             real_columns = _real_columns(conn, table)
@@ -119,8 +126,8 @@ def import_data(conn, raw_json: str) -> dict[str, int]:
                     [row[c] for c in columns],
                 )
             counts[table] = len(rows)
+        conn.commit()
     except Exception:
         conn.rollback()
         raise
-    conn.commit()
     return counts

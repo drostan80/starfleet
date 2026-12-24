@@ -1018,21 +1018,26 @@ for (const btn of typeBtns) {
 
 /* ── Search ───────────────────────────────────────────── */
 
+let searchNo = 0; // only the last search asked for may fill the page
 async function doSearch() {
   const title = searchInput.value.trim();
   if (!title) return;
+  const mine = ++searchNo;
 
   showAddResults();
   loadingBar.classList.add('active');
   resultsEl.innerHTML = '';
 
   try {
-    candidates = await searchArrCandidates(mediaShape, title);
+    const found = await searchArrCandidates(mediaShape, title);
+    if (mine !== searchNo) return;
+    candidates = found;
     renderCandidates(candidates);
 
     // Pre-check: batch-lookup which candidates are already tracked by external ID
     try {
       const tracked = await batchCheckTracked(candidates);
+      if (mine !== searchNo) return;
       for (const [i, info] of tracked) {
         const card = resultsEl.querySelector(`.cand-card[data-idx="${i}"]`);
         if (!card || card.dataset.showId) continue;
@@ -1067,9 +1072,11 @@ async function doSearch() {
       autoDetectSeason(cand, i);
     }
   } catch (err) {
-    resultsEl.innerHTML = `<div class="add-empty">Search failed: ${err.message}</div>`;
+    if (mine !== searchNo) return;
+    resultsEl.innerHTML = '<div class="add-empty"></div>';
+    resultsEl.firstChild.textContent = `Search failed: ${err.message}`;
   } finally {
-    loadingBar.classList.remove('active');
+    if (mine === searchNo) loadingBar.classList.remove('active');
     loadingBar.style.width = '';
   }
 }
@@ -1511,7 +1518,7 @@ async function autoDetectSeason(cand, cardIdx) {
   if (base === cand.title || base.length < 3) return;
 
   const matches = await searchLcars(base);
-  if (!matches.length) return;
+  if (!matches.length || candidates[cardIdx] !== cand) return; // another search took its place
 
   // Find first tracked match that isn't a movie when we're adding episodic, etc.
   const match = matches.find(m => m.tracked);

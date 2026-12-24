@@ -1300,9 +1300,10 @@ function fmtTimeOnly(isoUtc) {
  *   (used for background polls so the page doesn't visually shift).
  *   Errors are always shown regardless.
  */
+/** True once the page shows what LCARS has; false when it could not, or was left alone. */
 async function render(silent = false) {
   const cfg = requireConfig();
-  if (!cfg) return;
+  if (!cfg) return false;
 
   const { start, end, startLocal, endLocal } = computeRange();
 
@@ -1314,23 +1315,24 @@ async function render(silent = false) {
     if (btn) btn.disabled = state.mode === 'today';
   });
 
-  if (silent && detailsOpen()) return;  // the next refresh will do
+  if (silent && detailsOpen()) return false;  // the next refresh will do
   if (!silent) showBanner('Loading…', 'loading');
 
   try {
     lastFetchedEpisodes = await fetchEpisodesInRange(start, end);
   } catch (err) {
     showBanner(`Failed to load: ${err.message}`, 'error');
-    return;
+    return false;
   }
 
   hideBanner();
-  if (silent && detailsOpen()) return;
+  if (silent && detailsOpen()) return false;
   // Nothing new: the page stays as it is (but not for ever: "aired" and "airing" follow the clock).
   const seen = JSON.stringify([start, end, Math.floor(Date.now() / REDRAW_MS), lastFetchedEpisodes]);
-  if (silent && seen === _drawn) return;
+  if (silent && seen === _drawn) return true;
   _drawn = seen;
   renderEpisodes(lastFetchedEpisodes, cfg);
+  return true;
 }
 
 let _drawn = '', _stamp = null;
@@ -1339,9 +1341,8 @@ async function poll() {
   if (document.hidden) return;
   try {
     const { changeStamp } = await gql('{ changeStamp }');
-    if (changeStamp === _stamp) return;
-    const first = _stamp === null; _stamp = changeStamp;
-    if (!first) await render(true);
+    const now = `${changeStamp} ${Math.floor(Date.now() / REDRAW_MS)}`;
+    if (now !== _stamp && await render(true)) _stamp = now; // not shown yet: asked again next time
   } catch { /* the next one will tell */ }
 }
 

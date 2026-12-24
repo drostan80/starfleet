@@ -2029,4 +2029,11 @@ body:has(dialog[open]) .ask, body.selecting .ask { display: none; }
   html[data-design]:root .top-nav > :is(.status-filter, #watched-toggle-mount) { order: 10; }
   html[data-design]:root .nav-controls { order: 11 !important; }
 }
+/* the bar's real height, for what sticks under it */
+@media (max-width: 640px) {
+  .has-nav-controls { --nav-h: 151px; }
+  html[data-design="slab"]:root { --nav-h: 52px; } html[data-design="slab"]:root .has-nav-controls { --nav-h: 141px; }
+  html[data-design="glass"]:root .top-nav { min-height: 0; }
+  html[data-design="glass"]:root { --nav-h: 62px; } html[data-design="glass"]:root .has-nav-controls { --nav-h: 144px; }
+}
 @media (max-width: 374px) { html[data-design]:root .nav-links a.active { font-size: 0; } }

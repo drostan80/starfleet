@@ -171,13 +171,17 @@ function countLabel(node, text) {
 }
 /** `ep` was marked (its new watch id) or unmarked (null). */
 function noteWatch(ep, watchId) {
+  ep.state = watchId ? 'WATCHED' : 'UNWATCHED';
   ep.watchEvents = { edges: watchId ? [{ node: { id: watchId } }] : [] };
   countLabels.forEach(f => f());
 }
 
 function countWatched(episodes) {
-  return episodes.filter(ep => ep.watchEvents?.edges?.length > 0 || ep.watchEvents?.length > 0).length;
+  return episodes.filter(isSeen).length;
 }
+
+/** Watched, as the List page counts it. Some old watches have no date, so no watch record. */
+function isSeen(ep) { return ep.state === 'WATCHED'; }
 
 /**
  * Attach click-to-edit score behaviour to a container.
@@ -1075,8 +1079,7 @@ function renderHero(show, root, cfg) {
     remindKeep(show.id, 'completed');  // auto-clean applies once completed — offer the keep tag
     const allEps = show.episodes || [];
     const unwatched = allEps.filter(ep => {
-      const isWatched = (ep.watchEvents?.edges?.length > 0) ||
-                        (Array.isArray(ep.watchEvents) && ep.watchEvents.length > 0);
+      const isWatched = isSeen(ep);
       return !isWatched;
     });
     if (unwatched.length === 0) return;
@@ -1087,9 +1090,7 @@ function renderHero(show, root, cfg) {
     for (const ep of unwatched) {
       try {
         const wid = await addWatchEvent(show.id, ep.season, ep.episode);
-        if (!ep.watchEvents) ep.watchEvents = { edges: [] };
-        if (ep.watchEvents.edges) ep.watchEvents.edges.push({ node: { id: wid } });
-        else ep.watchEvents.push({ id: wid });
+        noteWatch(ep, wid);
         ok++;
         // Update watch button in DOM
         const btn = document.querySelector(`.watch-btn[data-episode-id="${ep.id}"]`);
@@ -1157,7 +1158,9 @@ function renderHero(show, root, cfg) {
     metaRow.appendChild(el('span', 'sp-meta-label', 'Episodes'));
     metaRow.appendChild(countLabel(el('span', 'sp-meta-value'), () => {
       const eps = countedEpisodes(show), here = eps.filter(ep => ep.availableLocally).length;
-      const total = Math.max(eps.length, show.totalEpisodes || 0); // announced, not listed yet
+      // announced and not listed yet; it would include the seasons you skip
+      const skips = (show.levels || []).some(l => l.status === 'SKIPPED');
+      const total = skips ? eps.length : Math.max(eps.length, show.totalEpisodes || 0);
       return [`${countWatched(eps)} of ${total} watched`, here && here < eps.length ? `${here} on the server` : '']
         .filter(Boolean).join(' · ');
     }));
@@ -1650,8 +1653,7 @@ function buildAnidbEpRow(ep, show, cfg) {
         showId: show.id,
         season: ep.season,
         episode: ep.episode,
-        watched: (ep.watchEvents?.edges?.length > 0) ||
-                 (Array.isArray(ep.watchEvents) && ep.watchEvents.length > 0),
+        watched: isSeen(ep),
       });
     });
     mpvCell.appendChild(mpvBtn);
@@ -1758,10 +1760,11 @@ function renderLevelOrder(show, section, cfg, targetSeason) {
   const newest = top.find(lv => lv.kind === 'tvdb_season' && lv.seasonNumber > 0);
   const scoreSpans = new Map();
 
+  const notParts = lv => new Set((children.get(lv.id) || []).filter(c => c.kind !== 'part').flatMap(c => c.episodeIds || []));
   const card = (lv, eps, nested, startOpen, extra = {}) => renderSeasonCard(
     lv.kind === 'tvdb_season' ? lv.seasonNumber : lv.decimalSeasonNumber,
     lv, eps, show, section, cfg, startOpen,
-    { levelLabel: levelLabel(lv), kind: lv.kind, nested, scoreSpans, allEpisodes: epsOf(lv), ...extra },
+    { levelLabel: levelLabel(lv), kind: lv.kind, nested, scoreSpans, allEpisodes: epsOf(lv, notParts(lv)), ...extra },
   );
   const absOf = (ep) => ep?.absoluteNumber ?? Infinity;
 
@@ -1790,7 +1793,9 @@ function renderLevelOrder(show, section, cfg, targetSeason) {
       rest = rest.filter(ep => absOf(ep) <= at);
     }
     segments.push({ eps: rest });
-    const seasonSegments = segments.filter(x => x.eps && (x.eps.length || segments.length === 1));
+    // a season whose parts hold every episode still shows its own card, once
+    const filled = segments.filter(x => x.eps?.length);
+    const seasonSegments = filled.length ? filled : [segments.find(x => x.eps)];
     let n = 0;
     for (const seg of segments) {
       if (seg.piece) {
@@ -2626,7 +2631,7 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
     meta.appendChild(reconBtn);
   }
 
-  if (seasonData && episodes.length) addWatchTools(meta, label, episodes, show, isTvdbSeason ? sn : null);
+  if (seasonData && episodes.length) addWatchTools(meta, label, episodes, show, seasonData.status === 'COMPLETED');
   hdr.appendChild(meta);
   const tools = seasonTools(meta);
 
@@ -2696,8 +2701,7 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
 
       // Determine which episodes to mark
       const unwatched = episodes.filter(ep => {
-        const isWatched = (ep.watchEvents?.edges?.length > 0) ||
-                          (Array.isArray(ep.watchEvents) && ep.watchEvents.length > 0);
+        const isWatched = isSeen(ep);
         return !isWatched;
       });
       const aired = unwatched.filter(ep => {
@@ -2730,9 +2734,7 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
         try {
           const wid = await addWatchEvent(show.id, ep.season, ep.episode);
           // Update the episode's local data so UI reflects it
-          if (!ep.watchEvents) ep.watchEvents = { edges: [] };
-          if (ep.watchEvents.edges) ep.watchEvents.edges.push({ node: { id: wid } });
-          else ep.watchEvents.push({ id: wid });
+          noteWatch(ep, wid);
           ok++;
           // Update the watch button in the DOM
           const epRow = card.querySelector(`.sp-ep-row [data-episode-id="${ep.id}"]`);
@@ -2898,8 +2900,7 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
         showId: show.id,
         season: ep.season,
         episode: ep.episode,
-        watched: (ep.watchEvents?.edges?.length > 0) ||
-                 (Array.isArray(ep.watchEvents) && ep.watchEvents.length > 0),
+        watched: isSeen(ep),
       }));
     } else {
       mpvIcon.textContent = avail === 'downloading' ? '⬇' : avail === 'airing' ? '●' : '◷';
@@ -2939,8 +2940,7 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
 
     // Watch / unwatch button
     const watchCell = el('div', 'sp-ep-watch');
-    const isWatched = (ep.watchEvents?.edges?.length > 0) ||
-                      (Array.isArray(ep.watchEvents) && ep.watchEvents.length > 0);
+    const isWatched = isSeen(ep);
     {
       const isFuture = avail === 'future';
       const btn = el('button',
@@ -2968,8 +2968,11 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
               btn.title = isFuture ? 'Unaired — click to override' : 'Mark watched';
               btn.dataset.watchEventId = '';
               noteWatch(ep, null);
-            } else {
-              throw new Error('No watch event id — try refreshing the page');
+            } else if (await ask('It was watched before Starfleet kept dates, so there is no viewing to take back.',
+              { title: 'Watched, without a date', yes: 'Add a viewing dated now' })) {
+              const wid = await addWatchEvent(show.id, ep.season, ep.episode);
+              btn.dataset.watchEventId = wid;
+              noteWatch(ep, wid);
             }
           } else {
             const wid = await addWatchEvent(patchedEp.show.id, patchedEp.season, patchedEp.episode);
@@ -3077,7 +3080,7 @@ function seasonTools(meta) {
 const hasAired = (ep, show) => epAvailState(ep, show.mediaShape, show.durationMinutes) !== 'future';
 
 /** "Mark a range" and "Watched it again" (RULEBOOK R4.6a: a rewatch stays in Starfleet, the lists keep "completed"). */
-function addWatchTools(meta, label, episodes, show, tvdbSeason) {
+function addWatchTools(meta, label, episodes, show, completed) {
   const aired = episodes.filter(ep => hasAired(ep, show) && ep.episode != null);
   const oneSeason = new Set(aired.map(ep => ep.season)).size === 1;
   if (!aired.length || !oneSeason) return;
@@ -3105,7 +3108,7 @@ function addWatchTools(meta, label, episodes, show, tvdbSeason) {
       await mark(from, to, true, n => `✓ ${n} episode${n === 1 ? '' : 's'} marked watched`);
     });
     meta.append(b);
-  } else if (tvdbSeason != null || aired.length) {
+  } else if (completed) {
     const b = el('button', 'sp-season-edit-btn sp-rewatch-btn', '↻');
     b.addEventListener('click', async e => {
       e.stopPropagation();

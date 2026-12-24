@@ -1338,6 +1338,7 @@ def resolve_before_unwatch(_, info, watch_event_id):
 def _completed_level_of(conn, w) -> dict | None:
     for level in conn.execute(
             "SELECT * FROM season WHERE show_id = ? AND status = 'completed'"
+            " AND kind != 'special'"  # may be completed with pieces unwatched (R2.7)
             " ORDER BY kind = 'tvdb_season'", (w["show_id"],)).fetchall():
         if any((e["season"], e["episode"]) == (w["season"], w["episode"])
                for e in status_rules.level_episodes(conn, level)):

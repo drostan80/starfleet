@@ -96,7 +96,7 @@ def test_export_includes_every_table(source_db):
     data = json.loads(blob)
     assert data["schema_version"] == export_import.SCHEMA_VERSION
     assert set(data["tables"]) == set(export_import.EXPORT_IMPORT_TABLES)
-    assert len(data["tables"]) == 29  # 28 + episode_external_id (2026-09-12)
+    assert len(data["tables"]) == 32  # + season_span, _air_choice, _status_change (2026-12-24)
 
 
 def test_export_import_round_trip_restores_everything(source_db, target_db):

@@ -131,7 +131,7 @@ The 3 completed shows holding an unreleased S2 as COMPLETED (A-Rank Party, The F
 
 ## Open / to watch
 
-🧪 **v0.4.56 candidate, on `dev-review-improvements`** (the review of 12-24, items 1–8 and 13–18; user: "1 to 8 / 13 to 18 / You can do"). NOT pushed; waits for the user's check on the test server. What is in it: CHANGELOG.md. New table `list_queue` (migration `c9d0e1f2a3b4`), `list_queue.py`, `search.py`, `dialog.js`, `sync-state.js`, `unwatch.js`, `plain-text.js`. Tests 2,194 passed. Never sent for real to AniList / MAL from the queue yet: watch the first changes after the deploy (Reviews, and `listQueue` empty).
+🧪 **v0.4.56 candidate, on `dev-review-improvements`** (the review of 12-24, items 1–8 and 13–18; user: "1 to 8 / 13 to 18 / You can do"). NOT pushed; waits for the user's check on the test server. What is in it: CHANGELOG.md. New table `list_queue` (migration `c9d0e1f2a3b4`), `list_queue.py`, `search.py`, `dialog.js`, `sync-state.js`, `unwatch.js`, `plain-text.js`. Tests 2,196 passed. The show page now counts by the episode's own state, as the List does (668 old episodes are watched without a dated watch; 12 have a stray watch record but are not marked watched: data, not touched). Never sent for real to AniList / MAL from the queue yet: watch the first changes after the deploy (Reviews, and `listQueue` empty).
 
 📝 **From the same review, kept as notes (user 12-24: "9 to 12 keep in notes"):**
 - **9. Safer mpv helper** (`ui/mpv-helper.py`): it takes requests from any website or device, and mpv can read the address as an option. Accept only Starfleet, only http(s) addresses, and pass the address after `--`. The copy on the PC then needs replacing.
