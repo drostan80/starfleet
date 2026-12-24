@@ -2034,6 +2034,6 @@ body:has(dialog[open]) .ask, body.selecting .ask { display: none; }
   .has-nav-controls { --nav-h: 151px; }
   html[data-design="slab"]:root { --nav-h: 52px; } html[data-design="slab"]:root .has-nav-controls { --nav-h: 141px; }
   html[data-design="glass"]:root .top-nav { min-height: 0; }
-  html[data-design="glass"]:root { --nav-h: 62px; } html[data-design="glass"]:root .has-nav-controls { --nav-h: 144px; }
+  html[data-design="glass"]:root { --nav-h: 62px; } html[data-design="glass"]:root .has-nav-controls { --nav-h: 134px; }
 }
 @media (max-width: 374px) { html[data-design]:root .nav-links a.active { font-size: 0; } }
