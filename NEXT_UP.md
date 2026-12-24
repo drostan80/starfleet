@@ -191,7 +191,6 @@ Priority order (user 2026-10-10):
 - **Data clean-up, parked by the user 2026-12-24 ("busy work for another time"; don't raise it unprompted):**
   - Two films are in the library twice: `s-jqjdd4` / `s-ex27n7` and `s-eczfj9` / `s-2kt1ef`.
   - Youchien WARS (`s-ctydp5`) has a wrong TMDB id: 196890.
-  - The Rookie (`s-qzkhje`) has a banner from an unrelated special.
   - Hirayasumi: check its TMDB id, 297207.
 - **New app version (APK), parked too:** stops the phone resending the old Mushoku Tensei S05E14 watch (already watched as S03E14, nothing lost). The server side is live since v0.4.55. Build it when the user says the next app version is ready.
 - **Syoboi per-station candidates going stale** (user 11-12: "add mouse cursor syoboi idea"): the Mouse Cursor show ("Now That I Can Control Reality With A Mouse Cursor…") S1E4–8 has stored dates from Syoboi's newer schedule (they match AniList), but its per-station Syoboi candidates were last fetched 10-20 and still hold the old schedule. So the candidate refresh is not keeping up with Syoboi changes. Stored dates are right today; the risk is a later rule acting on the stale candidates. Not investigated: check why the station candidates aren't refetched (refresh cadence / history cut-off / fetch path), then decide on a fix.
