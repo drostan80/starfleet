@@ -97,15 +97,78 @@ def _finished(conn, season, days=0, show="s-aaaaaa", before="watching"):  # noqa
         (season, show, before, util.utc_iso_offset(-days)))
 
 
-def test_a_season_just_finished_without_a_score_is_asked_for(conn):  # noqa: F811
+def test_a_season_just_finished_is_asked_for_with_its_score(conn):  # noqa: F811
     _show(conn)
     for n, more in enumerate([{}, {"score": 12}, {}], 1):
         _season(conn, f"z-00000{n}", n, "completed", **more)
     _finished(conn, "z-000001")
-    _finished(conn, "z-000002")  # has one
+    _finished(conn, "z-000002")  # has one: asked all the same
     _finished(conn, "z-000003", days=9)  # too long ago
-    assert [(t["season"], t["n"]) for t in score_ask.build(conn)] == [("z-000001", 1)]
+    got = {t["season"]: (t["n"], t["score"], t["asShow"]) for t in score_ask.build(conn)}
+    assert got == {"z-000001": (1, None, False), "z-000002": (2, 12, False)}
     conn.execute("UPDATE season SET status = 'watching' WHERE id = 'z-000001'")  # taken back
+    assert [t["season"] for t in score_ask.build(conn)] == ["z-000002"]
+
+
+def test_an_answered_card_comes_back_only_when_finished_again(conn):  # noqa: F811
+    _show(conn)
+    _season(conn, "z-000001", 1, "completed")
+    _finished(conn, "z-000001", days=1)
+    score_ask.answer(conn, ["z-000001"])
+    score_ask.answer(conn, ["z-000001"])  # from another device
+    assert score_ask.build(conn) == []
+    conn.execute("UPDATE finish_answered SET answered_at = ?", (util.utc_iso_offset(-0.5),))
+    _finished(conn, "z-000001")
+    assert len(score_ask.build(conn)) == 1
+
+
+def test_a_one_season_show_scored_as_a_show_offers_that_score(conn):  # noqa: F811
+    _show(conn, score=15)
+    _season(conn, "z-000001", 1, "completed")
+    _finished(conn, "z-000001")
+    [t] = score_ask.build(conn)
+    assert (t["score"], t["asShow"]) == (15, True)
+    _season(conn, "z-000002", 2, "planned")  # several seasons: each has its own
+    [t] = score_ask.build(conn)
+    assert (t["score"], t["asShow"]) == (None, False)
+
+
+def _in(days):
+    return util.utc_iso_offset(days)[:10]
+
+
+def test_it_says_when_the_files_go(conn):  # noqa: F811
+    _show(conn, status="watching")
+    _season(conn, "z-000001", 1, "completed")
+    _finished(conn, "z-000001", days=1)
+    _episode(conn, 1, 1, date=util.utc_iso_offset(-400))
+
+    def files():
+        [t] = score_ask.build(conn)
+        return t["files"], t["gone"]
+
+    assert files() == (False, None)
+    _episode(conn, 1, 2, date=util.utc_iso_offset(-300), file=True)
+    assert files() == (True, None)  # the show goes on: its files stay
+    conn.execute("UPDATE show SET status = 'completed'")
+    assert files() == (True, _in(14))  # old show: 15 days from the day it was finished
+    conn.execute("INSERT INTO status_change (id, show_id, previous_status, new_status, changed_at,"
+                 " changed_by) VALUES ('c-000001', 's-aaaaaa', 'watching', 'completed', ?, 'x')",
+                 (util.now_utc_iso(),))
+    assert files() == (True, _in(15))  # the show was finished after the season
+    _episode(conn, 1, 3, date=util.utc_iso_offset(-2), file=True)
+    assert files() == (True, _in(23))  # aired 2 days ago: 10 days after airing, then 15
+
+
+def test_a_film_with_a_score_and_a_file(conn):  # noqa: F811
+    _show(conn, "s-f00001", "completed", shape="movie", score=11,
+          available_via_radarr="available")
+    conn.execute("INSERT INTO status_change (id, show_id, previous_status, new_status, changed_at,"
+                 " changed_by) VALUES ('c-000001', 's-f00001', 'planned', 'completed', ?, 'x')",
+                 (util.now_utc_iso(),))
+    [t] = score_ask.build(conn)
+    assert (t["score"], t["asShow"], t["files"], t["gone"]) == (11, True, True, _in(20))
+    score_ask.answer(conn, ["s-f00001"])
     assert score_ask.build(conn) == []
 
 

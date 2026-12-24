@@ -9,9 +9,9 @@
  * - Month: prev/next step by a month; the grid is whole Mon–Sun weeks around the month
  */
 
-import './score-ask.js?v=4';
+import './score-ask.js?v=5';
 import { getConfig, requireConfig, bootstrapConfig, rewriteHost, applyAppName } from './config.js?v=7';
-import { takeWatchBack } from './unwatch.js?v=2';
+import { takeWatchBack } from './unwatch.js?v=3';
 import { gql, fetchEpisodesInRange, addWatchEvent, setStatus, getShowArtAssets } from './api.js?v=41';
 import { openArtPicker } from './art-picker.js?v=18';
 import {

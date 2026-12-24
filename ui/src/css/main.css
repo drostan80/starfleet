@@ -1993,6 +1993,10 @@ html[data-design="glass"] .ask { background: #1b1d40; }
 .ask-row input:focus { box-shadow: 0 0 0 2px var(--accent-d); }
 .ask-max { color: var(--muted); font: 500 12.5px var(--font-mono); white-space: nowrap; }
 .ask .ask-bad { margin-top: 7px; color: var(--st-dropped); font-size: 13px; }
+.ask { flex-wrap: wrap; }
+.ask-keep { flex: 0 0 100%; display: flex; align-items: center; gap: 12px; padding-top: 10px; border-top: 1px solid var(--border); } .ask-keep[hidden] { display: none; }
+.ask-keep p { flex: 1; min-width: 0; color: var(--muted); font-size: 12.5px; line-height: 1.35; } .ask-keep.warn p { color: var(--text); }
+.ask-keep button { flex: none; white-space: nowrap; color: var(--text); }
 .ask-x { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: 400 20px/1 var(--font-ui); cursor: pointer; } .ask-x:hover { color: var(--text); }
 body:has(dialog[open]) .ask, body.selecting .ask { display: none; }
 .ask-row button { white-space: nowrap; }

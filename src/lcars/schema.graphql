@@ -1753,7 +1753,7 @@ type Query {
   statsPage: StatsPage!
   "What LCARS would ask before this status change (the 'confirmed: true' warnings), null when nothing. Changes nothing."
   statusQuestion(showId: ID, seasonId: ID, status: ShowStatus!): String
-  "Seasons and films finished in the last days that have no score yet (score_ask.py)."
+  "Seasons and films finished in the last days whose card was not answered yet, with their score and when their files are deleted (score_ask.py)."
   toScore: ToScore!
   "RULEBOOK R3.6c/d: seasons with no TVDB show yet (kind individual_season), newest first — they belong to no show, so no show page lists them."
   individualSeasons: [Season!]!
@@ -2258,6 +2258,8 @@ type Mutation {
   syncJellyfinWatched(dryRun: Boolean = true, showId: ID, limit: Int = 500, importSince: String): JellyfinSyncResult!
   "Adds or removes the `keep` tag on the show in Sonarr/Radarr (Maintainerr's cleanup skips a kept show). A dropped show is purged and purge wins over keep, so it cannot be kept until un-dropped. Fails with a message when the show is not in Sonarr/Radarr."
   setShowKeep(showId: ID!, keep: Boolean!): Show!
+  "The card of these finished titles (toScore) was answered: season ids, or show ids for films. Not asked again unless finished again."
+  answerFinished(targets: [ID!]!): Boolean!
   """
   2026-08-18 — `trackingSpace` used to be set-once, at creation only, decided purely from
   whatever the Fribb crowd-dataset happened to know at that exact moment (`show_backfill.py`'s

@@ -1,7 +1,7 @@
 /**
  * keep.js — the `keep` tag in Sonarr/Radarr (Maintainerr cleans a show off the server unless
- * it carries it). A switch on the show page, and a reminder when an old show is added or a
- * show is completed. Self-contained: it only needs `gql` from api.js, so it works with
+ * it carries it). A switch on the show page, and a reminder when an old show is added; for a
+ * finished one, the card of score-ask.js. Self-contained: it only needs `gql` from api.js, so it works with
  * whichever api.js version a page has cached.
  */
 
@@ -17,7 +17,7 @@ const KEEP_QUERY = `
 
 const SET_KEEP = `
   mutation SetShowKeep($showId: ID!, $keep: Boolean!) {
-    setShowKeep(showId: $showId, keep: $keep) { id keep }
+    setShowKeep(showId: $showId, keep: $keep) { id }
   }`;
 
 function banner(html, type) {
@@ -33,9 +33,14 @@ function esc(s) {
 }
 
 export async function setKeep(showId, keep) {
-  const data = await gql(SET_KEEP, { showId, keep });
-  return data.setShowKeep.keep;
+  await gql(SET_KEEP, { showId, keep }); // fails when Sonarr/Radarr refuses
+  window.dispatchEvent(new CustomEvent('starfleet:kept', { detail: { show: showId, keep } }));
+  return keep;
 }
+
+/** true / false, or null when the show is not in Sonarr/Radarr. */
+export const getKeep = async (showId) =>
+  (await gql('query($id: ID!) { show(id: $id) { keep } }', { id: showId })).show?.keep ?? null;
 
 /** The "keep" switch, shown under the show's name. Hidden while loading and when the show is
  *  not in Sonarr/Radarr (nothing to tag). Click toggles the tag. */
@@ -59,6 +64,12 @@ export function renderKeepBadge(container, showId) {
     .then((d) => { kept = d.show ? d.show.keep : null; paint(); })
     .catch(() => { kept = null; paint(); });
 
+  const other = (e) => { // changed on the card of a finished title
+    if (!btn.isConnected) window.removeEventListener('starfleet:kept', other);
+    else if (e.detail.show === showId) { kept = e.detail.keep; paint(); }
+  };
+  window.addEventListener('starfleet:kept', other);
+
   btn.addEventListener('click', async () => {
     btn.disabled = true;
     try {
@@ -73,9 +84,8 @@ export function renderKeepBadge(container, showId) {
   });
 }
 
-/** A one-off reminder: this show is not kept and will be auto-cleaned. `why` is "completed" (the
- *  show was just completed) or "added" (an already-aired show was just added). */
-export async function remindKeep(showId, why) {
+/** A one-off reminder: an already-aired show was just added, is not kept and will be auto-cleaned. */
+export async function remindKeep(showId) {
   let show;
   try {
     show = (await gql(KEEP_QUERY, { id: showId })).show;
@@ -90,11 +100,9 @@ export async function remindKeep(showId, why) {
     const t = e.node.airDateUtc && Date.parse(e.node.airDateUtc);
     return t && t < now;
   });
-  if (why === 'added' && !aired && show.mediaShape !== 'MOVIE') return;
+  if (!aired && show.mediaShape !== 'MOVIE') return;
   const title = esc(show.displayTitle);
-  const text = why === 'completed'
-    ? `<b>${title}</b> is completed: its seasons are cleaned off the server about 25 days after they finish airing, unless you keep it.`
-    : `<b>${title}</b> has already aired: once you complete it, its seasons are cleaned off the server about 25 days after they finish airing, unless you keep it.`;
+  const text = `<b>${title}</b> has already aired: its files are deleted about ${show.mediaShape === 'MOVIE' ? '20 days after you watch it' : '15 days after you complete it'}, unless you keep it.`;
   const el = banner(`${text} <button class="keep-remind-btn" style="margin-left:.6rem;cursor:pointer">★ Keep it</button>`, 'warn');
   const btn = el && el.querySelector('.keep-remind-btn');
   if (btn) {

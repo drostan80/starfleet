@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://s4.anilist.co">
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/main.css?v=41">
+  <link rel="stylesheet" href="css/main.css?v=42">
   <link rel="stylesheet" href="css/discover.css?v=3">
   <style>
     /* Force hidden attribute to work even on elements with explicit display */
@@ -955,7 +955,7 @@
 <script type="module">
 import { gql, searchArrCandidates, addShowWithArr, addShow, setStatus, softDeleteShow, fetchShow, setSeasonMapping, reconcileSeasonMapping, setSeasonStatus, batchCheckTracked } from './js/api.js?v=41';
 import { bootstrapConfig, applyAppName } from './js/config.js?v=7';
-import { showBanner, hideBanner } from './js/calendar.js?v=85';
+import { showBanner, hideBanner } from './js/calendar.js?v=86';
 import { initSearch } from './js/search.js?v=17';
 import { withConfirmation } from './js/status-picker.js?v=3';
 import {
@@ -964,7 +964,7 @@ import {
   parseTvdbCheck, confirmTvdbCheck,
   parseLaterSeasonError, confirmAddSeason1,
   pickCorrectParent, attachSequelToChosenParent, settlePlace,
-} from './js/browse.js?v=48';
+} from './js/browse.js?v=49';
 
 applyAppName();
 await bootstrapConfig();

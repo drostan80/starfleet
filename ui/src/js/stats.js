@@ -3,7 +3,7 @@
 import { bootstrapConfig, applyAppName } from './config.js?v=7';
 import { initSearch } from './search.js?v=17';
 import { gql } from './api.js?v=41';
-import './score-ask.js?v=4';
+import './score-ask.js?v=5';
 
 applyAppName();
 await bootstrapConfig();

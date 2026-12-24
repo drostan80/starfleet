@@ -3,6 +3,11 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.57 — 2026-12-24
+- When you finish a season or a film, the card always appears, also when it already has a score: change it or leave it. It says
+  around which day the files are deleted, and you can keep the show, or stop keeping it, right there.
+- Answering the card on one device answers it on all of them.
+
 ## v0.4.56 — 2026-12-24
 - Phones: the show page fits the screen, with play, download and the watched tick always visible. Reviews shows the list or one
   review over the full width. The top bar is shorter, and the design is chosen in Settings.

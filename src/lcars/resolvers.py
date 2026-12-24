@@ -3787,6 +3787,15 @@ def resolve_set_show_keep(_, info, show_id, keep):
     return _get_show(conn, show_id)
 
 
+@mutation.field("answerFinished")
+def resolve_answer_finished(_, info, targets):
+    conn = db.get_connection()
+    require_client(info)
+    score_ask.answer(conn, targets)
+    conn.commit()
+    return True
+
+
 @mutation.field("setTracked")
 def resolve_set_tracked(_, info, show_id, tracked):
     conn = db.get_connection()

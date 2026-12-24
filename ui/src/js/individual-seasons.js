@@ -1,6 +1,6 @@
 /** The List page's "Individual seasons" block: AniList entries with no TVDB show yet (R3.6c). */
 import { gql, setSeasonStatus, placeSeason, fetchWaitingSeasons, fetchTvdbPreview } from './api.js?v=41';
-import { showBanner, hideBanner } from './calendar.js?v=85';
+import { showBanner, hideBanner } from './calendar.js?v=86';
 import {
   buildStatusBtn, refreshStatusBtn, withConfirmation, STATUSES_6, STATUS_LABELS,
 } from './status-picker.js?v=3';
