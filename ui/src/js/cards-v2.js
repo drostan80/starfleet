@@ -11,7 +11,7 @@
  * calendar.js hands its helpers over with registerHelpers() (no import cycle).
  */
 
-import { buildStatusBtn } from './status-picker.js?v=2';
+import { buildStatusBtn } from './status-picker.js?v=3';
 
 let H = null;
 export function registerHelpers(helpers) { H = helpers; }

@@ -10,9 +10,9 @@
   <link rel="preconnect" href="https://s4.anilist.co">
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/main.css?v=40">
-  <link rel="stylesheet" href="css/show.css?v=28">
-  <script src="js/design.js?v=10"></script>
+  <link rel="stylesheet" href="css/main.css?v=41">
+  <link rel="stylesheet" href="css/show.css?v=29">
+  <script src="js/design.js?v=11"></script>
 </head>
 <body>
 
@@ -28,9 +28,9 @@
   </ul>
   <div class="nav-spacer"></div>
   <span id="watched-toggle-mount"></span>
-    <a href="downloads.html" class="nav-icon-btn" title="Downloads">DL</a>
-  <button class="nav-search-btn" id="nav-search-btn" title="Search  /"><span>⌕</span></button>
-  <a href="settings.html" class="nav-icon-btn" title="Settings">⚙</a>
+    <a href="downloads.html" class="nav-icon-btn" title="Downloads" aria-label="Downloads">DL</a>
+  <button class="nav-search-btn" id="nav-search-btn" title="Search  /" aria-label="Search"><span>⌕</span></button>
+  <a href="settings.html" class="nav-icon-btn" title="Settings" aria-label="Settings">⚙</a>
 </nav>
 
 <!-- ── Status banner (loading / error) ─────────────────── -->
@@ -40,8 +40,8 @@
 <div id="show-root"></div>
 
 <script type="module">
-  import { init } from './js/show.js?v=90';
-  import { initSearch } from './js/search.js?v=16';
+  import { init } from './js/show.js?v=91';
+  import { initSearch } from './js/search.js?v=17';
   await init();
   initSearch();
 </script>

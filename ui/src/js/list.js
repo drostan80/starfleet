@@ -1,14 +1,15 @@
 /* The List page: every tracked show and season from one query (`listPage`), filtered, sorted and
  * counted here. Views of your own are kept on the server (filter presets); the last filters, per browser. */
+import { ask } from './dialog.js?v=1';
 import { bootstrapConfig, getConfig, applyAppName } from './config.js?v=7';
-import { initSearch } from './search.js?v=16';
-import { gql, setStatus, setSeasonStatus, setScore, setSeasonScore, fetchBacklog, fetchRecentGrabs } from './api.js?v=40';
-import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=84';
+import { initSearch } from './search.js?v=17';
+import { gql, setStatus, setSeasonStatus, setScore, setSeasonScore, fetchBacklog, fetchRecentGrabs } from './api.js?v=41';
+import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=85';
 import { parseScore, wheelScore } from './score-input.js?v=1';
-import { attachInfo } from './cards-v2.js?v=17';
-import { buildStatusBtn, refreshStatusBtn, withConfirmation, STATUS_LABELS, STATUS_COLOR } from './status-picker.js?v=2';
-import { loadIndividualSeasons } from './individual-seasons.js?v=9';
-import { drawAddedRecently } from './added-recent.js?v=7';
+import { attachInfo } from './cards-v2.js?v=18';
+import { buildStatusBtn, refreshStatusBtn, withConfirmation, STATUS_LABELS, STATUS_COLOR } from './status-picker.js?v=3';
+import { loadIndividualSeasons } from './individual-seasons.js?v=10';
+import { drawAddedRecently } from './added-recent.js?v=8';
 import { startDownload } from './downloads.js?v=5';
 import { _downloadSvg } from './icons.js?v=18';
 
@@ -457,7 +458,7 @@ function paintPresets() {
   }));
 }
 async function forget(p) {
-  if (!confirm(`Delete the view “${p.name}”?`)) return;
+  if (!await ask(`Delete the view “${p.name}”?`, { yes: 'Delete', danger: true })) return;
   try { await gql('mutation($id: ID!) { deleteFilterPreset(id: $id) }', { id: p.id }); } catch (err) { say(`Not deleted: ${err.message}`, 'error'); return; }
   saved = saved.filter((x) => x !== p); if (current === p.id) choose(PRESETS[0].id); else paintPresets();
 }

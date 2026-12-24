@@ -11,9 +11,9 @@
   <link rel="preconnect" href="https://s4.anilist.co">
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/main.css?v=40">
+  <link rel="stylesheet" href="css/main.css?v=41">
   <link rel="stylesheet" href="css/cards-v2.css?v=21">
-  <script src="js/design.js?v=10"></script>
+  <script src="js/design.js?v=11"></script>
 </head>
 <body class="has-nav-controls">
 
@@ -61,9 +61,9 @@
     <button class="sf-pill sf-ico-pill" id="sf-specials" title="Specials (season 0) — hidden unless that special is marked Watching"><span class="sf-ico">S0</span></button>
   </div>
   <span id="watched-toggle-mount"></span>
-    <a href="downloads.html" class="nav-icon-btn" title="Downloads">DL</a>
-  <button class="nav-search-btn" id="nav-search-btn" title="Search  /"><span>⌕</span></button>
-  <a href="settings.html" class="nav-icon-btn" title="Settings">⚙</a>
+    <a href="downloads.html" class="nav-icon-btn" title="Downloads" aria-label="Downloads">DL</a>
+  <button class="nav-search-btn" id="nav-search-btn" title="Search  /" aria-label="Search"><span>⌕</span></button>
+  <a href="settings.html" class="nav-icon-btn" title="Settings" aria-label="Settings">⚙</a>
 </nav>
 
 <!-- ── Status banner (loading / error) ─────────────────── -->
@@ -73,8 +73,8 @@
 <div class="calendar" id="calendar"></div>
 
 <script type="module">
-  import { init } from './js/calendar.js?v=84';
-  import { initSearch } from './js/search.js?v=16';
+  import { init } from './js/calendar.js?v=85';
+  import { initSearch } from './js/search.js?v=17';
   await init();
   initSearch();
 </script>

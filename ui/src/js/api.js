@@ -27,7 +27,7 @@ const finished = (status) => { if (status === 'COMPLETED') window.dispatchEvent(
  * @returns {Promise<object>} data portion of the response
  * @throws {Error} on HTTP error or GraphQL errors
  */
-export async function gql(query, variables = {}) {
+export async function gql(query, variables = {}, { signal } = {}) {
   const cfg = getConfig();
   if (!cfg) throw new Error('Not configured');
 
@@ -43,6 +43,7 @@ export async function gql(query, variables = {}) {
     },
     body: JSON.stringify({ query, variables }),
     keepalive: leaving,
+    signal,
   });
   let res = await send(cfg.lcars_token);
 
@@ -75,6 +76,7 @@ export async function gql(query, variables = {}) {
   if (!res.ok) {
     throw new Error(`LCARS HTTP ${res.status} ${res.statusText}`);
   }
+  if (/^\s*mutation\b/.test(query)) window.dispatchEvent(new CustomEvent('starfleet:changed'));
   return json.data;
 }
 
@@ -98,7 +100,7 @@ const EPISODES_IN_RANGE_QUERY = `
         filePathSonarr filePathRadarr jellyfinUrl
         state
         seasonEntity { id malId status posterUrl bannerUrl }
-        watchEvents(first: 1) { edges { node { id } } }
+        watchEvents(last: 1) { edges { node { id } } }
         show {
           id displayTitle status score mediaShape trackingSpace tracked
           totalEpisodes posterUrl bannerUrl watchedEpisodeCount availableEpisodeCount
@@ -166,6 +168,17 @@ export async function deleteWatchEvent(watchEventId) {
   `, { id: watchEventId });
   broadcastWatched();
   return data.deleteWatchEvent;
+}
+
+/** Marks episodes `from` to `to` of a season; a rewatch (`onlyUnwatched` false) adds a second watch. */
+export async function markEpisodeRange(showId, season, from, to, onlyUnwatched) {
+  const data = await gql(`
+    mutation MarkRange($s: ID!, $n: Int!, $a: Int!, $b: Int!, $only: Boolean) {
+      markEpisodeRangeWatched(showId: $s, season: $n, fromEpisode: $a, toEpisode: $b, onlyUnwatched: $only) { id }
+    }
+  `, { s: showId, n: season, a: from, b: to, only: onlyUnwatched });
+  broadcastWatched();
+  return data.markEpisodeRangeWatched;
 }
 
 /**
@@ -339,7 +352,7 @@ const SHOW_DETAIL_QUERY = `
       externalIds(first: 20) {
         edges { node { service externalId url source } }
       }
-      watchEvents(first: 1) {
+      watchEvents(last: 1) {
         edges { node { id watchedAt } }
       }
       episodes(first: 200, after: $epAfter) {
@@ -356,7 +369,7 @@ const SHOW_DETAIL_QUERY = `
             titleEn titleJa titleRomaji airdate
           }
           externalIds { service externalId seasonNumber episodeNumber }
-          watchEvents(first: 1) { edges { node { id } } }
+          watchEvents(last: 1) { edges { node { id } } }
         }}
         pageInfo { hasNextPage endCursor }
       }
@@ -546,7 +559,7 @@ export async function fetchBacklog(first = 100) {
           filePathSonarr filePathRadarr jellyfinUrl
           state
           seasonEntity { id malId status posterUrl bannerUrl }
-          watchEvents(first: 1) { edges { node { id } } }
+          watchEvents(last: 1) { edges { node { id } } }
           show {
             id displayTitle status score mediaShape trackingSpace tracked
             totalEpisodes posterUrl specialPosterUrl ovaPosterUrl bonusMoviePosterUrl

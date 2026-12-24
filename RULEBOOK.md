@@ -407,6 +407,8 @@ An episode can be unaired but watched (pre-air showing, leak…).
 - **R2.6 watching** — the season is actively being watched. Picker status. **Set
   manually only**, with one exception: R2.14 (planned season + an episode
   watched). `[clarified 2026-09-27, Q-B]`
+  - `[decided 2026-12-24]` **Taking a watch back** in a completed season never moves it by itself:
+    the page asks "Move it back to watching?", and only your yes sets watching.
 - **R2.7 completed**
   - `[decided 2026-10-06]` **Season 0 is exempt** from "completed has every episode watched"
     (levels of kind `special`): a special can be completed with pieces left unwatched
@@ -1024,3 +1026,4 @@ Asked 2026-09-27. Answers move into the rules above and are logged in §10.
 - 2026-12-18 — R1.0c (a completed show Sonarr lists as continuing is refreshed weekly), R5.8 (only a TVDB season and its parts touch Sonarr; a part stops it only when every part is stopped).
 - 2026-12-18 — R1.11c (a split season's episodes are all held by its parts; the nightly repair of part spans); §7: every release adds a `CHANGELOG.md` entry, shown on the Settings page with the live version.
 - 2026-12-24 — R2.16 (what continues a stopped show or full season is recorded as skipped on the Add page, and asked in Reviews if you add it), R3.4a (an added entry finds its show and season; asked with one click).
+- 2026-12-24 — R2.6 (taking a watch back in a completed season asks before it goes back to watching).

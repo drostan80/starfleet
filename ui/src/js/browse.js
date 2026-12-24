@@ -12,17 +12,18 @@
  * and add-to-LCARS flows. Wired from add.html's mode toggle.
  */
 
+import { plainText } from './plain-text.js?v=1';
 import {
   browseSeasonalAnime, browseTmdb,
   searchArrCandidates, addShowWithArr, addShow, skipShow,
   setStatus, setSeasonStatus, setSeasonMapping, placeSeason, fetchShow, fetchAllShows, resolveReviewChoice,
-} from './api.js?v=40';
-import { showBanner } from './calendar.js?v=84';
+} from './api.js?v=41';
+import { showBanner } from './calendar.js?v=85';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_6, STATUS_LABELS as PICKER_LABELS, STATUS_ICON_CLASS, withConfirmation,
-} from './status-picker.js?v=2';
-import { remindKeep } from './keep.js?v=11';
+} from './status-picker.js?v=3';
+import { remindKeep } from './keep.js?v=12';
 import { _anilistSvg, _malSvg, _tvdbSvg, _imdbSvg, _tmdbMarkSvg, _tvmazeMarkSvg, _anidbMarkSvg, _syoboiSvg } from './icons.js?v=18';
 
 // ── Constants ────────────────────────────────────────────
@@ -1295,7 +1296,7 @@ function createAnimeCard(item) {
   if (item.description) {
     const synopsis = document.createElement('div');
     synopsis.className = 'browse-synopsis';
-    synopsis.textContent = item.description;
+    synopsis.textContent = plainText(item.description);
     body.appendChild(synopsis);
   }
 
@@ -1378,7 +1379,7 @@ function createTmdbCard(item) {
   if (item.overview) {
     const synopsis = document.createElement('div');
     synopsis.className = 'browse-synopsis';
-    synopsis.textContent = item.overview;
+    synopsis.textContent = plainText(item.overview);
     body.appendChild(synopsis);
   }
 

@@ -9,22 +9,23 @@
  * - Month: prev/next step by a month; the grid is whole Mon–Sun weeks around the month
  */
 
-import './score-ask.js?v=3';
+import './score-ask.js?v=4';
 import { getConfig, requireConfig, bootstrapConfig, rewriteHost, applyAppName } from './config.js?v=7';
-import { fetchEpisodesInRange, addWatchEvent, deleteWatchEvent, setStatus, getShowArtAssets } from './api.js?v=40';
-import { openArtPicker } from './art-picker.js?v=17';
+import { takeWatchBack } from './unwatch.js?v=2';
+import { gql, fetchEpisodesInRange, addWatchEvent, setStatus, getShowArtAssets } from './api.js?v=41';
+import { openArtPicker } from './art-picker.js?v=18';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_5 as STATUSES, STATUS_LABELS, STATUS_CLASS, STATUS_COLOR,
   STATUS_ICONS, STATUS_ICON_CLASS, withConfirmation,
-} from './status-picker.js?v=2';
+} from './status-picker.js?v=3';
 import { arrIcon, _anilistSvg, _malSvg, _mpvSvg, _jellyfinSvg, _tvdbSvg, _imdbMarkSvg, _tmdbMarkSvg, _downloadSvg, _tvmazeMarkSvg, _anidbMarkSvg, _syoboiSvg, SVC_ICONS } from './icons.js?v=18';
 import { startDownload, isOnDevice, playOffline } from './downloads.js?v=5';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   registerHelpers, buildCardV2, buildBannerRow, buildBannerGroup, buildBannerTile, patchBannerRows,
   markSeasonEnds, detailsOpen,
-} from './cards-v2.js?v=17';
+} from './cards-v2.js?v=18';
 
 /* ── Constants ────────────────────────────────────────────── */
 
@@ -36,6 +37,7 @@ const MON_NAMES  = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct',
 
 /** Refresh interval when WebSocket subscriptions are unavailable (ms). */
 const POLL_INTERVAL_MS = 10_000;
+const REDRAW_MS = 5 * 60_000; // an unchanged calendar is drawn again this often
 
 const STATUS_FILTER_KEY = 'starfleet_status_filter';
 const TMDB_IMAGE_BASE   = 'https://image.tmdb.org/t/p/w300';
@@ -834,7 +836,7 @@ export async function onWatchToggle(btn, ep) {
     if (btn.dataset.state === 'WATCHED') {
       // watchEventId is pre-populated from the query (watchEvents(first:1))
       if (btn.dataset.watchEventId) {
-        await deleteWatchEvent(btn.dataset.watchEventId);
+        await takeWatchBack(btn.dataset.watchEventId);
         btn.classList.remove('watched');
         btn.dataset.state = 'UNWATCHED';
         btn.title = 'Mark as watched';
@@ -884,9 +886,8 @@ export function showBanner(msg, type = 'info') {
   const banner = document.getElementById('status-banner');
   if (!banner) return;
   banner.className = `status-banner ${type}`;
-  banner.innerHTML = type === 'loading'
-    ? `<span class="spinner"></span>${msg}`
-    : msg;
+  banner.textContent = msg;
+  if (type === 'loading') banner.prepend(Object.assign(document.createElement('span'), { className: 'spinner' }));
 }
 
 export function hideBanner() {
@@ -1325,7 +1326,23 @@ async function render(silent = false) {
 
   hideBanner();
   if (silent && detailsOpen()) return;
+  // Nothing new: the page stays as it is (but not for ever: "aired" and "airing" follow the clock).
+  const seen = JSON.stringify([start, end, Math.floor(Date.now() / REDRAW_MS), lastFetchedEpisodes]);
+  if (silent && seen === _drawn) return;
+  _drawn = seen;
   renderEpisodes(lastFetchedEpisodes, cfg);
+}
+
+let _drawn = '', _stamp = null;
+/** Is there anything new in LCARS? One small question, instead of reading the month again. */
+async function poll() {
+  if (document.hidden) return;
+  try {
+    const { changeStamp } = await gql('{ changeStamp }');
+    if (changeStamp === _stamp) return;
+    const first = _stamp === null; _stamp = changeStamp;
+    if (!first) await render(true);
+  } catch { /* the next one will tell */ }
 }
 
 /* ── Navigation ──────────────────────────────────────────── */
@@ -1617,7 +1634,7 @@ export async function init() {
     window.Capacitor.Plugins.LcarsWs.addListener('episodeAvailabilityChanged', () => render(true));
     window.Capacitor.Plugins.LcarsWs.addListener('showCreated', () => render(true));
   } else {
-    setInterval(() => render(true), POLL_INTERVAL_MS);
+    setInterval(poll, POLL_INTERVAL_MS);
   }
 
   // Fired by launchMpv()'s native branch a couple seconds after VLC

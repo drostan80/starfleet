@@ -104,7 +104,7 @@
     }).catch(function () { msg.textContent = 'Could not save the default design.'; });
   }
 
-  var btn, panel, defaults;
+  var btn, panel, defaults, device;
   function options(box, pick) {
     box.setAttribute('role', 'radiogroup');
     DESIGNS.forEach(function (d) {
@@ -131,6 +131,7 @@
     if (!btn) return; // before the page is built; build() paints
     btn.querySelector('.dz-name').textContent = now.name;
     mark(panel, now);
+    mark(device, now);
     mark(defaults, def);
   }
   function open(on) {
@@ -148,6 +149,8 @@
     btn = wrap.querySelector('.dz-btn');
     panel = wrap.querySelector('.dz-panel');
     options(panel, function (d) { choose(d); use(d); });
+    device = document.getElementById('device-design');
+    if (device) options(device, function (d) { choose(d); use(d); });
     defaults = document.getElementById('default-design');
     if (defaults) {
       var msg = document.getElementById('default-design-msg');

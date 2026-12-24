@@ -6,6 +6,8 @@
  * all share the same widget.
  */
 
+import { ask } from './dialog.js?v=1';
+
 /* ── Shared palette ─────────────────────────────────────── */
 
 export const STATUSES_5 = ['WATCHING', 'COMPLETED', 'PLANNED', 'PAUSED', 'DROPPED'];
@@ -83,6 +85,10 @@ export function buildStatusBtn({
   mainBtn.className = `status-icon-btn ${STATUS_ICON_CLASS[currentStatus] || 'si-watching'}`;
   mainBtn.title = STATUS_LABELS[currentStatus] || currentStatus;
   mainBtn.textContent = STATUS_ICONS[currentStatus] || '●';
+  mainBtn.type = 'button';
+  mainBtn.setAttribute('aria-haspopup', 'true');
+  mainBtn.setAttribute('aria-expanded', 'false');
+  mainBtn.setAttribute('aria-label', `Status: ${mainBtn.title}. Change it`);
   wrap.appendChild(mainBtn);
 
   // Open/close logic
@@ -90,6 +96,8 @@ export function buildStatusBtn({
 
   const closeRadial = () => {
     wrap.classList.remove('radial-open');
+    mainBtn.setAttribute('aria-expanded', 'false');
+    for (const o of wrap.querySelectorAll('.sr-opt')) o.tabIndex = -1;
     if (_moveHandler) {
       document.removeEventListener('mousemove', _moveHandler);
       _moveHandler = null;
@@ -98,6 +106,8 @@ export function buildStatusBtn({
 
   const openRadial = () => {
     wrap.classList.add('radial-open');
+    mainBtn.setAttribute('aria-expanded', 'true');
+    for (const o of wrap.querySelectorAll('.sr-opt')) o.tabIndex = 0;
     if (_moveHandler) return;
     _moveHandler = e => {
       const r  = wrap.getBoundingClientRect();
@@ -110,6 +120,23 @@ export function buildStatusBtn({
 
   wrap.addEventListener('mouseenter', openRadial);
 
+  // Keyboard: Enter or Space opens it, the arrows move, Enter picks, Escape closes
+  mainBtn.addEventListener('click', e => {
+    if (e.detail !== 0) return; // a mouse or a finger: hovering opened it already
+    e.stopPropagation(); e.preventDefault();
+    openRadial();
+    (wrap.querySelector('.sr-opt.cur') || wrap.querySelector('.sr-opt'))?.focus();
+  });
+  wrap.addEventListener('keydown', e => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!wrap.classList.contains('radial-open') || (!step && e.key !== 'Escape')) return;
+    e.preventDefault(); e.stopPropagation();
+    if (!step) { closeRadial(); mainBtn.focus(); return; }
+    const all = [...wrap.querySelectorAll('.sr-opt')], at = all.indexOf(document.activeElement);
+    all[(at + step + all.length) % all.length].focus();
+  });
+  wrap.addEventListener('focusout', e => { if (!wrap.contains(e.relatedTarget) && !wrap.matches(':hover')) closeRadial(); });
+
   // Radial picker petals
   for (let i = 0; i < statuses.length; i++) {
     const s = statuses[i];
@@ -117,10 +144,14 @@ export function buildStatusBtn({
     opt.className = `sr-opt ${STATUS_ICON_CLASS[s] || ''}${s === currentStatus ? ' cur' : ''}`;
     opt.style.setProperty('--a', `${angles[i]}deg`);
     opt.title = STATUS_LABELS[s] || s;
+    opt.type = 'button';
+    opt.tabIndex = -1;
+    opt.setAttribute('aria-label', opt.title);
     opt.textContent = STATUS_ICONS[s] || '●';
     opt.dataset.status = s;
     opt.addEventListener('click', e => {
       e.stopPropagation();
+      if (e.detail === 0) { closeRadial(); mainBtn.focus(); }
       if (onPick) onPick(wrap, id, s);
     });
     wrap.appendChild(opt);
@@ -146,6 +177,7 @@ export function refreshStatusBtn(wrap, newStatus, statuses = STATUSES_5) {
     mainBtn.classList.add(STATUS_ICON_CLASS[newStatus] || 'si-watching');
     mainBtn.textContent = STATUS_ICONS[newStatus] || '●';
     mainBtn.title = STATUS_LABELS[newStatus] || newStatus;
+    mainBtn.setAttribute('aria-label', `Status: ${mainBtn.title}. Change it`);
   }
 
   wrap.querySelectorAll('.sr-opt').forEach(opt => {
@@ -167,7 +199,7 @@ export async function withConfirmation(send) {
   } catch (err) {
     if (!err.message?.includes('confirmed: true')) throw err;
     const warning = err.message.replace(/\s*[—-]?\s*pass confirmed: true to proceed\.?/i, '');
-    if (!confirm(`${warning}\n\nContinue?`)) throw new Error('Not changed (cancelled)');
+    if (!await ask(warning, { title: 'Are you sure?', yes: 'Continue' })) throw new Error('Not changed (cancelled)');
     await send(true);
   }
   return true;

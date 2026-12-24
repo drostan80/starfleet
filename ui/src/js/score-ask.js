@@ -1,7 +1,7 @@
 /* Asks for a score when a season or a film was just finished: ticked here, or watched in a player or
  * in Jellyfin (LCARS knows from its status history). One small card, one title at a time.
  * Imported for its effect by the pages that use calendar.js. */
-import { gql, setScore, setSeasonScore } from './api.js?v=40';
+import { gql, setScore, setSeasonScore } from './api.js?v=41';
 import { parseScore, wheelScore } from './score-input.js?v=1';
 
 const KEY = 'starfleet_score_later'; // this browser: the finished titles you did not want to score

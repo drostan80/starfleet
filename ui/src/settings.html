@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/main.css?v=40">
+  <link rel="stylesheet" href="css/main.css?v=41">
   <link rel="stylesheet" href="css/cards-v2.css?v=21">
   <style>
     .settings-section {
@@ -93,7 +93,7 @@
     .pw-msg.ok { display: block; color: var(--st-watching); }
     .pw-msg.err { display: block; color: #ef4444; }
   </style>
-  <script src="js/design.js?v=10"></script>
+  <script src="js/design.js?v=11"></script>
 </head>
 <body>
 
@@ -108,9 +108,9 @@
     <li><a href="reviews.html" data-nav="reviews">Reviews</a></li>
   </ul>
   <div class="nav-spacer"></div>
-    <a href="downloads.html" class="nav-icon-btn" title="Downloads">DL</a>
-  <button class="nav-search-btn" id="nav-search-btn" title="Search  /"><span>⌕</span></button>
-  <a href="settings.html" class="nav-icon-btn active" title="Settings">⚙</a>
+    <a href="downloads.html" class="nav-icon-btn" title="Downloads" aria-label="Downloads">DL</a>
+  <button class="nav-search-btn" id="nav-search-btn" title="Search  /" aria-label="Search"><span>⌕</span></button>
+  <a href="settings.html" class="nav-icon-btn active" title="Settings" aria-label="Settings">⚙</a>
 </nav>
 
 <!-- ── Settings form ───────────────────────────────────── -->
@@ -127,8 +127,8 @@
         URL of <code>mpv-helper.py</code> running on this machine. Clicking ▶
         on an available episode will stream it via mpv. Leave blank if you
         don't use local playback.
-        <a href="https://github.com/drostan80/web" target="_blank" rel="noopener"
-           style="color:var(--accent)">See mpv-helper.py</a> in the repo root.
+        <a href="https://github.com/drostan80/starfleet/blob/main/ui/mpv-helper.py" target="_blank" rel="noopener"
+           style="color:var(--accent)">See mpv-helper.py</a>.
       </span>
     </div>
 
@@ -139,17 +139,37 @@
     </div>
   </form>
 
+  <!-- ── Design on this device (js/design.js fills it in) ── -->
+  <div class="settings-section">
+    <h2>Design <span class="device-only">(this device only)</span></h2>
+    <div class="field-group">
+      <div class="dz-defaults" id="device-design" aria-label="Design on this device"></div>
+    </div>
+  </div>
+
   <!-- ── Default design (js/design.js fills it in) ────── -->
   <div class="settings-section">
     <h2>Default Design</h2>
     <div class="field-group">
       <div class="dz-defaults" id="default-design" aria-label="Default design"></div>
       <span class="field-hint">
-        Used on every device where you haven't picked another one with the
-        button at the bottom right. That button only changes the device you're on;
-        pick the design marked Default there to follow this setting again.
+        Used on every device where you haven't picked another one above.
+        Pick the design marked Default there to follow this setting again.
       </span>
       <span class="field-hint" id="default-design-msg" role="status"></span>
+    </div>
+  </div>
+
+  <!-- ── Export ─────────────────────────────────────────── -->
+  <div class="settings-section" id="export-section">
+    <h2>Your Data</h2>
+    <div class="field-group">
+      <div><button type="button" class="btn-secondary" id="export-btn">Download everything as a file</button></div>
+      <span class="field-hint">
+        Shows, seasons, episodes, watches and scores, in one JSON file that Starfleet can read back.
+        No passwords or keys are in it.
+      </span>
+      <span class="field-hint" id="export-msg" role="status"></span>
     </div>
   </div>
 
@@ -236,13 +256,32 @@
 
 <script type="module">
   import { getConfig, saveConfig, syncConfig, applyAppName } from './js/config.js?v=7';
-  import { initSearch } from './js/search.js?v=16';
+  import { gql } from './js/api.js?v=41';
+  import { initSearch } from './js/search.js?v=17';
   applyAppName();
   initSearch();
 
   const form      = document.getElementById('settings-form');
   const savedMsg  = document.getElementById('settings-saved');
   const backBtn   = document.getElementById('back-btn');
+
+  // Export: the file is made by LCARS and saved by the browser
+  document.getElementById('export-btn').addEventListener('click', async (e) => {
+    const btn = e.currentTarget, msg = document.getElementById('export-msg');
+    btn.disabled = true; msg.textContent = 'Making the file…';
+    try {
+      const { exportData } = await gql('{ exportData }');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([exportData], { type: 'application/json' }));
+      a.download = `starfleet-${new Date().toLocaleDateString('sv')}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+      msg.textContent = `✓ ${a.download} (${Math.round(exportData.length / 1e6)} MB) is in your downloads`;
+    } catch (err) { msg.textContent = `Not exported: ${err.message}`; }
+    btn.disabled = false;
+  });
+  // the Android app's page cannot save a file made in the page
+  if (window.Capacitor?.isNativePlatform?.()) document.getElementById('export-section').hidden = true;
 
   // Sync config from server on load — lcars_token/tmdb_api_key arrive this
   // way (served from LCARS config, never shown here); mpv_helper_url is

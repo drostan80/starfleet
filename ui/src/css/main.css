@@ -1997,3 +1997,36 @@ html[data-design="glass"] .ask { background: #1b1d40; }
 body:has(dialog[open]) .ask, body.selecting .ask { display: none; }
 .ask-row button { white-space: nowrap; }
 @media (max-width: 760px) { .ask-max { display: none; } .ask { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); } body:has(.ln-undo) .ask { display: none; } }
+
+/* ── Starfleet's question window (dialog.js) and "waiting to sync" (sync-state.js) ─── */
+.sf-dialog { width: min(460px, calc(100vw - 28px)); }
+.sf-dialog-row { display: flex; gap: 10px; margin-top: 18px; }
+.sf-dialog-row button { padding: 9px 18px; font: 600 14px var(--font-ui); cursor: pointer; }
+.sf-dialog-field { display: grid; gap: 5px; margin: 12px 0 0; font-weight: 600; }
+.sf-dialog-field input { height: 38px; padding: 0 12px; font: 400 15px var(--font-ui); background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 7px; }
+.sf-dialog :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sync-wait { flex: none; height: 32px; padding: 0 9px; border: 1px solid var(--st-paused); border-radius: 7px; background: transparent; color: var(--text); font: 600 12.5px/1 var(--font-ui); white-space: nowrap; cursor: pointer; }
+.sync-list { display: grid; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
+.sync-list a { color: var(--text); font-weight: 600; } .sync-list small { display: block; color: var(--muted); font-size: 13px; }
+
+/* ── Phone: one row for the pages and tools; the page you are on keeps its name ───
+ * (a page's own controls and filters take the rows under it). The design is chosen in Settings. */
+@media (max-width: 640px) {
+  .dz, .nav-brand { display: none !important; }
+  .nav-links { overflow: visible; }
+  .status-filter-label, .wt-label { display: none; }
+  html[data-design]:root { --nav-h: 50px; }
+  html[data-design]:root .has-nav-controls { --nav-h: 134px; }
+  html[data-design]:root .top-nav { height: auto; min-height: var(--nav-h); padding: 7px 10px !important; gap: 6px 3px; flex-wrap: wrap; align-items: center; }
+  html[data-design]:root .nav-links { flex: 1 0 auto; gap: 1px; overflow: visible; }
+  html[data-design]:root .nav-links a { display: flex; align-items: center; gap: 0; height: 36px; padding: 0 7px; font-size: 0; }
+  html[data-design]:root .nav-links a.active { gap: 6px; font-size: 13px; }
+  html[data-design]:root .nav-links a::before { display: block; width: 19px; height: 19px; }
+  html[data-design]:root .top-nav:has(.sync-wait) .nav-links a.active { font-size: 0; }
+  html[data-design]:root .nav-badge { top: -2px; right: -2px; }
+  html[data-design]:root .nav-spacer { display: none; }
+  html[data-design]:root :is(.nav-icon-btn, .nav-search-btn) { width: 34px; height: 36px; padding: 0; justify-content: center; }
+  html[data-design]:root .top-nav > :is(.status-filter, #watched-toggle-mount) { order: 10; }
+  html[data-design]:root .nav-controls { order: 11 !important; }
+}
+@media (max-width: 374px) { html[data-design]:root .nav-links a.active { font-size: 0; } }

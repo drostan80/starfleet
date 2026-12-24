@@ -18,10 +18,12 @@ the ObjectType bindings below only exist for fields that need real
 logic (relationships, computed values, paginated connections).
 """
 
+import asyncio
 import datetime
 import json
 import logging
 import re
+import sqlite3
 import urllib.parse
 import uuid
 
@@ -1316,6 +1318,36 @@ def resolve_search(_, info, query, **page_args):
 def resolve_change_stamp(_, info):
     """Moves whenever something was written: a page asks this before reading everything again."""
     return f"{_STARTED}-{db.get_connection().total_changes}"
+
+
+@query.field("beforeUnwatch")
+def resolve_before_unwatch(_, info, watch_event_id):
+    """What the page asks about after a watch is taken back: the smallest completed level holding
+    the episode. LCARS moves nothing by itself (R2.6: watching is yours to set)."""
+    conn = db.get_connection()
+    w = conn.execute("SELECT * FROM watch_event WHERE id = ?", (watch_event_id,)).fetchone()
+    if w is None:
+        raise GraphQLError(f"no such watch_event: {watch_event_id}")
+    others = conn.execute(
+        "SELECT COUNT(*) FROM watch_event WHERE show_id = ? AND season IS ? AND episode IS ?"
+        " AND id != ?", (w["show_id"], w["season"], w["episode"], w["id"])).fetchone()[0]
+    season = None if others or w["episode"] is None else _completed_level_of(conn, w)
+    return {"other_watches": others, "completed_season": season}
+
+
+def _completed_level_of(conn, w) -> dict | None:
+    for level in conn.execute(
+            "SELECT * FROM season WHERE show_id = ? AND status = 'completed'"
+            " ORDER BY kind = 'tvdb_season'", (w["show_id"],)).fetchall():
+        if any((e["season"], e["episode"]) == (w["season"], w["episode"])
+               for e in status_rules.level_episodes(conn, level)):
+            name = f"{_computed_display_title(_get_show(conn, w['show_id']))}, season {w['season']}"
+            if level["kind"] == "part":
+                name += f" part {level['part_number']}"
+            elif level["kind"] != "tvdb_season":
+                name = level["label"] or name
+            return {"id": level["id"], "name": name}
+    return None
 
 
 @query.field("listQueue")
@@ -5220,8 +5252,19 @@ def resolve_delete_filter_preset(_, info, id):
 
 
 @query.field("exportData")
-def resolve_export_data(_, info):
-    return export_import.export_data(db.get_connection())
+async def resolve_export_data(_, info):
+    """Read by a thread over its own connection: tens of MB, and the site keeps answering."""
+    path = db.get_connection().execute("PRAGMA database_list").fetchone()["file"]
+
+    def work() -> str:
+        conn = sqlite3.connect(f"file:{urllib.parse.quote(path)}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute("BEGIN")  # one moment in time, whatever is written meanwhile
+            return export_import.export_data(conn)
+        finally:
+            conn.close()
+    return await asyncio.to_thread(work)
 
 
 @mutation.field("importData")

@@ -1,6 +1,6 @@
 /* Deleting a wrongly added show, film or individual season (user 2026-12-23): says first what will
  * happen in Sonarr / Radarr and on the lists, then does it. */
-import { gql } from './api.js?v=40';
+import { gql } from './api.js?v=41';
 
 const NAMES = { sonarr: 'Sonarr', radarr: 'Radarr', anilist: 'AniList', mal: 'MAL' };
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };

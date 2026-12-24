@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://s4.anilist.co">
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/main.css?v=40">
+  <link rel="stylesheet" href="css/main.css?v=41">
   <link rel="stylesheet" href="css/discover.css?v=3">
   <style>
     /* Force hidden attribute to work even on elements with explicit display */
@@ -591,11 +591,7 @@
     }
 
     /* ── Browse type buttons ────────────────────────────────── */
-    .browse-type-btns {
-      display: flex;
-      gap: 6px;
-      padding: 0 16px 4px;
-    }
+    .add-types { display: flex; flex-wrap: wrap; gap: 8px; }
 
     /* ── Browse controls ────────────────────────────────────── */
     .browse-controls {
@@ -905,7 +901,7 @@
       .browse-card { box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
     }
   </style>
-  <script src="js/design.js?v=10"></script>
+  <script src="js/design.js?v=11"></script>
 </head>
 <body>
 
@@ -920,9 +916,9 @@
     <li><a href="reviews.html" data-nav="reviews">Reviews</a></li>
   </ul>
   <div class="nav-spacer"></div>
-    <a href="downloads.html" class="nav-icon-btn" title="Downloads">DL</a>
-  <button class="nav-search-btn" id="nav-search-btn" title="Search  /"><span>⌕</span></button>
-  <a href="settings.html" class="nav-icon-btn" title="Settings">⚙</a>
+    <a href="downloads.html" class="nav-icon-btn" title="Downloads" aria-label="Downloads">DL</a>
+  <button class="nav-search-btn" id="nav-search-btn" title="Search  /" aria-label="Search"><span>⌕</span></button>
+  <a href="settings.html" class="nav-icon-btn" title="Settings" aria-label="Settings">⚙</a>
 </nav>
 
 <!-- ── Loading bar ─────────────────────────────────────── -->
@@ -931,24 +927,18 @@
 <!-- ── Controls ────────────────────────────────────────── -->
 <div class="add-controls">
   <div class="add-mode-controls" id="add-mode-controls">
-    <button class="type-btn active" data-shape="EPISODIC" data-space="ANIME">Anime</button>
-    <button class="type-btn" data-shape="EPISODIC" data-space="TV">TV</button>
-    <button class="type-btn" data-shape="MOVIE" data-space="ANIME">Anime Movie</button>
-    <button class="type-btn" data-shape="MOVIE" data-space="TV">Movie</button>
-
+    <div class="add-types" role="group" aria-label="What to look for">
+      <button class="type-btn active" aria-pressed="true" data-shape="EPISODIC" data-space="ANIME" data-browse-type="anime">Anime</button>
+      <button class="type-btn" aria-pressed="false" data-shape="MOVIE" data-space="ANIME" data-browse-type="anime" title="Search for a film; the season list below shows anime films among the series">Anime films</button>
+      <button class="type-btn" aria-pressed="false" data-shape="EPISODIC" data-space="TV" data-browse-type="tv">TV</button>
+      <button class="type-btn" aria-pressed="false" data-shape="MOVIE" data-space="TV" data-browse-type="movie">Films</button>
+      <button class="type-btn" aria-pressed="false" data-shape="EPISODIC" data-space="TV" data-browse-type="all" title="Browse TV and films together; a search looks for TV">TV &amp; films</button>
+    </div>
     <div class="add-search-row">
       <input type="text" class="add-search-input" id="add-search" placeholder="Search Sonarr / Radarr…" autocomplete="off" spellcheck="false">
       <button class="add-search-btn" id="add-search-btn">Search</button>
     </div>
   </div>
-</div>
-
-<!-- ── Browse type buttons ────────────────────────────── -->
-<div class="browse-type-btns" id="browse-type-btns">
-  <button class="type-btn browse-type-btn active" data-browse-type="anime">Anime</button>
-  <button class="type-btn browse-type-btn" data-browse-type="all">TV & Movies</button>
-  <button class="type-btn browse-type-btn" data-browse-type="tv">TV</button>
-  <button class="type-btn browse-type-btn" data-browse-type="movie">Movies</button>
 </div>
 
 <!-- ── Browse controls ────────────────────────────────── -->
@@ -963,18 +953,18 @@
 
 <!-- ── Scripts ─────────────────────────────────────────── -->
 <script type="module">
-import { gql, searchArrCandidates, addShowWithArr, addShow, setStatus, softDeleteShow, fetchShow, setSeasonMapping, reconcileSeasonMapping, setSeasonStatus, batchCheckTracked } from './js/api.js?v=40';
+import { gql, searchArrCandidates, addShowWithArr, addShow, setStatus, softDeleteShow, fetchShow, setSeasonMapping, reconcileSeasonMapping, setSeasonStatus, batchCheckTracked } from './js/api.js?v=41';
 import { bootstrapConfig, applyAppName } from './js/config.js?v=7';
-import { showBanner, hideBanner } from './js/calendar.js?v=84';
-import { initSearch } from './js/search.js?v=16';
-import { withConfirmation } from './js/status-picker.js?v=2';
+import { showBanner, hideBanner } from './js/calendar.js?v=85';
+import { initSearch } from './js/search.js?v=17';
+import { withConfirmation } from './js/status-picker.js?v=3';
 import {
   initBrowse, teardownBrowse, setBrowseType,
   parseSequelError, parseIndividualSeason, confirmSequelAttach, attachSequel,
   parseTvdbCheck, confirmTvdbCheck,
   parseLaterSeasonError, confirmAddSeason1,
   pickCorrectParent, attachSequelToChosenParent, settlePlace,
-} from './js/browse.js?v=47';
+} from './js/browse.js?v=48';
 
 applyAppName();
 await bootstrapConfig();
@@ -1015,13 +1005,14 @@ async function searchLcars(query) {
 const typeBtns = document.querySelectorAll('.type-btn');
 for (const btn of typeBtns) {
   btn.addEventListener('click', () => {
-    typeBtns.forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
+    typeBtns.forEach(b => { b.classList.toggle('active', b === btn); b.setAttribute('aria-pressed', String(b === btn)); });
     mediaShape    = btn.dataset.shape;
     trackingSpace = btn.dataset.space;
     // Update placeholder
     const arrName = mediaShape === 'MOVIE' ? 'Radarr' : 'Sonarr';
     searchInput.placeholder = `Search ${arrName}…`;
+    if (btn.dataset.browseType !== currentBrowseType) setBrowseType(currentBrowseType = btn.dataset.browseType);
+    if (currentMode === 'add' && searchInput.value.trim()) doSearch(); // the same words, among the other kind
   });
 }
 
@@ -2058,7 +2049,6 @@ const browseControlsEl = document.getElementById('browse-controls');
 const browseResultsEl = document.getElementById('browse-results');
 let currentMode = 'browse';
 
-const browseTypeBtnsEl = document.getElementById('browse-type-btns');
 let currentBrowseType = 'anime';
 
 /** Switch to add-results view (after a search) */
@@ -2068,7 +2058,6 @@ function showAddResults() {
   resultsEl.hidden = false;
   browseResultsEl.hidden = true;
   browseControlsEl.hidden = true;
-  browseTypeBtnsEl.hidden = true;
 }
 
 /** Switch back to browse view (when search cleared) */
@@ -2079,7 +2068,6 @@ function showBrowseResults() {
   resultsEl.innerHTML = '';
   browseResultsEl.hidden = false;
   browseControlsEl.hidden = false;
-  browseTypeBtnsEl.hidden = false;
 }
 
 // Clear search → revert to browse
@@ -2087,18 +2075,6 @@ searchInput.addEventListener('input', () => {
   if (!searchInput.value.trim() && currentMode === 'add') {
     showBrowseResults();
   }
-});
-
-// Browse type buttons (Anime / TV / Movies)
-document.querySelectorAll('.browse-type-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const type = btn.dataset.browseType;
-    if (type === currentBrowseType) return;
-    currentBrowseType = type;
-    document.querySelectorAll('.browse-type-btn').forEach(b =>
-      b.classList.toggle('active', b.dataset.browseType === type));
-    setBrowseType(type);
-  });
 });
 
 /* ── Init: start in browse mode, focus search ─────────── */

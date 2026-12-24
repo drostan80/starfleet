@@ -261,3 +261,20 @@ async def test_a_range_marks_only_what_was_not_watched(conn):
          ' toEpisode: %d, onlyUnwatched: true) { id } }')
     assert len((await _ask(app, q % 1))["data"]["markEpisodeRangeWatched"]) == 1
     assert len((await _ask(app, q % 3))["data"]["markEpisodeRangeWatched"]) == 2
+
+
+async def test_taking_a_watch_back_says_what_it_leaves(conn):
+    """R2.6: LCARS moves nothing by itself; the page asks with this."""
+    ask = lambda w: resolvers.resolve_before_unwatch(None, None, w)  # noqa: E731
+    for w, e in (("w-1", 1), ("w-2", 2), ("w-3", 3), ("w-3b", 3)):
+        conn.execute("INSERT INTO watch_event (id, show_id, season, episode, watched_at,"
+                     " created_at) VALUES (?, 's-queue1', 1, ?, ?, ?)", (w, e, NOW, NOW))
+    assert ask("w-1") == {"other_watches": 0, "completed_season": None}  # still being watched
+    conn.execute("UPDATE season SET status = 'completed'")
+    assert ask("w-1")["completed_season"] == {"id": "z-queue1", "name": "Q, season 1"}
+    assert ask("w-3") == {"other_watches": 1, "completed_season": None}  # seen twice: stays watched
+
+
+async def test_export_is_read_beside_the_site(conn):
+    blob = await resolvers.resolve_export_data(None, None)
+    assert '"s-queue1"' in blob and "access_token" not in blob

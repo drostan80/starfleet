@@ -44,6 +44,18 @@ scalar ListPage
 scalar StatsPage
 scalar ToScore
 
+type BeforeUnwatch {
+  "Other viewings of the same episode: it stays watched."
+  otherWatches: Int!
+  "The completed season (or part) that would hold an unwatched episode."
+  completedSeason: CompletedSeason
+}
+
+type CompletedSeason {
+  id: ID!
+  name: String!
+}
+
 "One season whose changes AniList or MAL do not have yet."
 type ListQueueEntry {
   seasonId: ID!
@@ -1733,6 +1745,8 @@ type Query {
   listPage: ListPage!
   "Changes whenever LCARS wrote something: ask it before reading a whole page again."
   changeStamp: String!
+  "What taking this watch back would leave behind: the page asks about it (R2.6)."
+  beforeUnwatch(watchEventId: ID!): BeforeUnwatch!
   "Changes saved here and still to be sent to AniList or MAL (list_queue.py), oldest first."
   listQueue: [ListQueueEntry!]!
   "The Statistics page: a row per show of the library, and the watch history per day (stats.py)."

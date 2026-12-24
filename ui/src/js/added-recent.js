@@ -1,6 +1,6 @@
 /* "Added recently": the latest Sonarr and Radarr grabs, side by side, with a play button. Also what
  * Starfleet does not track. Drawn from the grabs the List page already asked for. */
-import { launchMpv } from './calendar.js?v=84';
+import { launchMpv } from './calendar.js?v=85';
 
 const AR_LIMIT = 30;           // items shown
 const AR_BATCH_SECONDS = 120;  // grabs of one season this close together are one batch (a season pack)

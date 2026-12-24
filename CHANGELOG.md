@@ -3,6 +3,23 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.56 — 2026-12-24
+- Phones: the show page fits the screen, with play, download and the watched tick always visible. Reviews shows the list or one
+  review over the full width. The top bar is shorter, and the design is chosen in Settings.
+- Changes are saved at once and sent to AniList and MAL in the background. If one of them does not answer, a small mark in the
+  bar says how many changes are waiting, and they are sent again by themselves.
+- A change that fails is undone completely.
+- Search puts titles first, ignores accents and punctuation, and no longer lets an old answer replace a newer one.
+- Episode counts are right: regular episodes of the seasons you follow, and a season cut in parts counts its parts.
+- Synopses no longer show code such as <br>.
+- Searching and loading seasons on the Add page no longer block the rest of the site; its two rows of type buttons are one.
+- The calendar loads again only when something changed, and rests in a hidden tab.
+- Show page: a season's tools are named, under one "Tools" button. New there: mark a range of episodes watched, and "Watched it
+  again" for a rewatch. "Delete this show" is at the foot of the page. After a watch the page keeps its place.
+- Taking a watch back in a completed season asks whether it goes back to watching.
+- Settings: download all your data as a file.
+- Starfleet's own question windows everywhere, "Planned" everywhere, and a status menu that works from the keyboard.
+
 ## v0.4.55 — 2026-12-24
 - Adding a new season now finds the show it continues (AniList's own link, then the same title in any language) and
   proposes the season by episode order. One click puts it there; a second cour becomes a part of its season.

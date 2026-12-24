@@ -5,7 +5,8 @@
  * Extracted to avoid circular dependency between show.js and calendar.js.
  */
 
-import { fetchShowArt, selectArtAsset, addManualArtUrl, deleteArtAsset } from './api.js?v=40';
+import { ask } from './dialog.js?v=1';
+import { fetchShowArt, selectArtAsset, addManualArtUrl, deleteArtAsset } from './api.js?v=41';
 
 /* ── Helpers ─────────────────────────────────────────────── */
 
@@ -175,7 +176,7 @@ export function openArtPicker(show, seasonId, kind, targetImg, onSelect, onError
     deleteBtn.title = 'Delete this art candidate';
     deleteBtn.addEventListener('click', async (e) => {
       e.stopPropagation();
-      if (!confirm('Delete this art candidate? A manual re-fetch will find it again if it\'s still available from its source.')) return;
+      if (!await ask('A manual re-fetch will find it again if its source still has it.', { title: 'Delete this picture?', yes: 'Delete', danger: true })) return;
       try {
         await deleteArtAsset(asset.id);
         show.artAssets = (show.artAssets || []).filter(a => a.id !== asset.id);

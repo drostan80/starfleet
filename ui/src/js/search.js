@@ -6,7 +6,8 @@
  * Usage: import { initSearch } from './search.js'; initSearch();
  */
 
-import { gql } from './api.js?v=40';
+import { gql } from './api.js?v=41';
+import './sync-state.js?v=2'; // every page with a search has the bar it shows in
 
 /* ── State ────────────────────────────────────────────────── */
 
@@ -35,7 +36,7 @@ async function runSearch(query) {
   abortCtrl = new AbortController();
 
   try {
-    const data = await gql(SEARCH_QUERY, { query, first: 12 });
+    const data = await gql(SEARCH_QUERY, { query, first: 12 }, { signal: abortCtrl.signal });
     return data.search.edges.map(e => e.node);
   } catch (err) {
     if (err.name === 'AbortError') return null;
@@ -57,7 +58,7 @@ const STATUS_COLORS = {
 const STATUS_LABELS = {
   WATCHING:  'Watching',
   COMPLETED: 'Completed',
-  PLANNED:   'Planning',
+  PLANNED:   'Planned',
   PAUSED:    'Paused',
   DROPPED:   'Dropped',
 };

@@ -14,7 +14,7 @@
 
 import { bootstrapConfig, requireConfig, rewriteHost, applyAppName } from './config.js?v=7';
 import {
-  fetchShow, addWatchEvent, deleteWatchEvent, setScore, setSeasonScore,
+  fetchShow, addWatchEvent, markEpisodeRange, setScore, setSeasonScore,
   setSeasonStatus, setSeasonMapping, reconcileSeasonMapping,
   fetchEpisodeSynopses,
   fetchShowArtForSeasons, fetchShowArtShowLevel, fetchShowArt,
@@ -23,21 +23,24 @@ import {
   linkShowExternalId, unlinkShowExternalId, refreshShowMetadata,
   setEpisodeNumber, splitSeason, setDisplayTitle, searchAniList,
   amendShowArrLink, linkAniDb,
-} from './api.js?v=40';
+} from './api.js?v=41';
 import {
   fmtEpBadge, availState, showBanner, hideBanner, launchMpv, episodeCtx,
   onStatusChange, airChangeBadge, isDateOnly,
-} from './calendar.js?v=84';
+} from './calendar.js?v=85';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_6, STATUS_LABELS, withConfirmation, STATUS_ICON_CLASS,
-} from './status-picker.js?v=2';
-import { renderKeepBadge, remindKeep } from './keep.js?v=11';
+} from './status-picker.js?v=3';
+import { renderKeepBadge, remindKeep } from './keep.js?v=12';
 import { SVC_ICONS, _mpvSvg, _jellyfinSvg, _downloadSvg } from './icons.js?v=18';
 import { startDownload } from './downloads.js?v=5';
-import { openRemoval } from './remove.js?v=5';
-import { openArtPicker } from './art-picker.js?v=17';
+import { openRemoval } from './remove.js?v=6';
+import { ask, askFields, askFor } from './dialog.js?v=1';
+import { plainText } from './plain-text.js?v=1';
+import { takeWatchBack } from './unwatch.js?v=2';
+import { openArtPicker } from './art-picker.js?v=18';
 
 /* ── Constants ───────────────────────────────────────────── */
 
@@ -153,6 +156,25 @@ function firstAirDate(episodes) {
 }
 
 /** Count watched episodes (those with at least one watchEvent). */
+/** The episodes a show is counted by, as on the List page: regular ones of seasons you follow. */
+function countedEpisodes(show) {
+  const skipped = new Set((show.levels || []).filter(l => l.status === 'SKIPPED').flatMap(l => l.episodeIds || []));
+  return show.episodes.filter(ep => ep.season !== 0 && (!ep.kind || ep.kind === 'REGULAR') && !skipped.has(ep.id));
+}
+
+/** Labels that count watched episodes: written again after every watch on this page. */
+let countLabels = [];
+function countLabel(node, text) {
+  countLabels.push(() => { node.textContent = text(); });
+  node.textContent = text();
+  return node;
+}
+/** `ep` was marked (its new watch id) or unmarked (null). */
+function noteWatch(ep, watchId) {
+  ep.watchEvents = { edges: watchId ? [{ node: { id: watchId } }] : [] };
+  countLabels.forEach(f => f());
+}
+
 function countWatched(episodes) {
   return episodes.filter(ep => ep.watchEvents?.edges?.length > 0 || ep.watchEvents?.length > 0).length;
 }
@@ -527,7 +549,7 @@ function openAmendPanel(container, show, cfg) {
     const delBtn = el('button', 'sp-amend-del', '✕');
     delBtn.title = `Remove ${SVC_NAMES[ext.service] || ext.service}`;
     delBtn.addEventListener('click', async () => {
-      if (!confirm(`Remove ${SVC_NAMES[ext.service] || ext.service} link?`)) return;
+      if (!await ask(`Remove the ${SVC_NAMES[ext.service] || ext.service} link?`, { yes: 'Remove', danger: true })) return;
       try {
         delBtn.disabled = true;
         await unlinkShowExternalId(show.id, ext.service);
@@ -574,7 +596,7 @@ function openAmendPanel(container, show, cfg) {
           `3. Add the correct one\n` +
           `4. Update the LCARS link\n\n` +
           `Media files will NOT be deleted. Proceed?`;
-        if (!confirm(confirmMsg)) {
+        if (!await ask(confirmMsg, { yes: 'Continue' })) {
           saveBtn.disabled = false;
           saveBtn.textContent = 'Save changes';
           return;
@@ -903,7 +925,7 @@ function openExtEditor(container, show, cfg, service, extId, url) {
         `3. Add the correct one\n` +
         `4. Update the LCARS link\n\n` +
         `Media files will NOT be deleted.\nProceed?`;
-      if (!confirm(confirmMsg)) return;
+      if (!await ask(confirmMsg, { yes: 'Continue' })) return;
       try {
         amendBtn.disabled = true;
         amendBtn.textContent = '…';
@@ -938,7 +960,7 @@ function openExtEditor(container, show, cfg, service, extId, url) {
     const delBtn = el('button', 'sp-ext-del', '✕');
     delBtn.title = 'Remove';
     delBtn.addEventListener('click', async () => {
-      if (!confirm(`Remove ${SVC_NAMES[service] || service} link?`)) return;
+      if (!await ask(`Remove the ${SVC_NAMES[service] || service} link?`, { yes: 'Remove', danger: true })) return;
       try {
         delBtn.disabled = true;
         await unlinkShowExternalId(show.id, service);
@@ -1027,10 +1049,6 @@ function renderHero(show, root, cfg) {
     jf.appendChild(el('span', '', 'Jellyfin'));
     actionRow.appendChild(jf);
   }
-  const del = el('button', 'sp-keep-btn', 'Delete…');
-  del.title = 'Added by mistake? Take it out of Starfleet';
-  del.addEventListener('click', () => openRemoval({ showId: show.id, onDone: () => location.replace('list.html') }));
-  actionRow.appendChild(del);
   header.appendChild(actionRow);
 
   // Meta row
@@ -1062,7 +1080,7 @@ function renderHero(show, root, cfg) {
       return !isWatched;
     });
     if (unwatched.length === 0) return;
-    if (!confirm(`Mark all ${unwatched.length} unwatched episode${unwatched.length > 1 ? 's' : ''} as watched?`)) return;
+    if (!await ask(`Mark all ${unwatched.length} unwatched episode${unwatched.length > 1 ? 's' : ''} as watched?`, { yes: 'Mark watched' })) return;
 
     showBanner(`Marking ${unwatched.length} episodes as watched…`, 'loading');
     let ok = 0, fail = 0;
@@ -1086,16 +1104,7 @@ function renderHero(show, root, cfg) {
         console.warn(`Watch failed for S${ep.season}E${ep.episode}:`, err);
       }
     }
-    // Update all ep count labels
-    document.querySelectorAll('.sp-season-ep-count').forEach(lbl => {
-      const card = lbl.closest('.sp-season');
-      if (!card) return;
-      const sn = parseInt(card.dataset?.season);
-      if (isNaN(sn)) return;
-      const seasonEps = allEps.filter(e => e.season === sn);
-      const watched = countWatched(seasonEps);
-      lbl.textContent = `${watched}/${seasonEps.length} eps`;
-    });
+    countLabels.forEach(f => f());
     showBanner(`✓ ${ok} marked watched${fail ? `, ${fail} failed` : ''}`, fail ? 'error' : 'ok');
     setTimeout(hideBanner, 3000);
   });
@@ -1144,14 +1153,15 @@ function renderHero(show, root, cfg) {
   }
 
   // Episode progress
-  const watched = show.watchedEpisodeCount ?? countWatched(show.episodes);
-  const available = show.availableEpisodeCount ?? 0;
-  const total = show.totalEpisodes || show.episodes.length;
-  metaRow.appendChild(el('span', 'sp-meta-label', 'Episodes'));
-  const progressParts = [`${watched} watched`];
-  if (available && available !== total) progressParts.push(`${available} avail`);
-  progressParts.push(`${total} total`);
-  metaRow.appendChild(el('span', 'sp-meta-value', progressParts.join(' / ')));
+  if (show.mediaShape !== 'MOVIE') {
+    metaRow.appendChild(el('span', 'sp-meta-label', 'Episodes'));
+    metaRow.appendChild(countLabel(el('span', 'sp-meta-value'), () => {
+      const eps = countedEpisodes(show), here = eps.filter(ep => ep.availableLocally).length;
+      const total = Math.max(eps.length, show.totalEpisodes || 0); // announced, not listed yet
+      return [`${countWatched(eps)} of ${total} watched`, here && here < eps.length ? `${here} on the server` : '']
+        .filter(Boolean).join(' · ');
+    }));
+  }
 
   header.appendChild(metaRow);
 
@@ -1191,7 +1201,7 @@ function earliestSeasonDate(seasons, field) {
   return earliest;
 }
 
-function renderBody(show, root, cfg, targetSeason) {
+function renderBody(show, root, cfg, targetSeason, again = false) {
   const body = el('div', 'sp-body');
 
   renderSynopsis(show, body);
@@ -1200,9 +1210,13 @@ function renderBody(show, root, cfg, targetSeason) {
   if (show.mediaShape === 'MOVIE') {
     renderMovieInfo(show, body, cfg);
   } else {
-    renderSeasons(show, body, cfg, targetSeason);
+    renderSeasons(show, body, cfg, targetSeason, again);
   }
 
+  const del = el('button', 'sp-delete-show', 'Delete this show…');
+  del.type = 'button'; del.title = 'Added by mistake? Take it out of Starfleet';
+  del.addEventListener('click', () => openRemoval({ showId: show.id, onDone: () => location.replace('list.html') }));
+  body.appendChild(del);
   root.appendChild(body);
 }
 
@@ -1220,7 +1234,7 @@ function renderSynopsis(show, body) {
 
   // Synopsis text (click to edit)
   const synP = el('p', 'sp-synopsis sp-synopsis-editable',
-    show.synopsis || 'No synopsis available.');
+    plainText(show.synopsis) || 'No synopsis available.');
   if (!show.synopsis) synP.classList.add('empty');
   synP.title = 'Click to edit';
   synP.addEventListener('click', () => {
@@ -1433,7 +1447,7 @@ function renderMovieInfo(show, body, cfg) {
   body.appendChild(section);
 }
 
-function renderSeasons(show, body, cfg, targetSeason) {
+function renderSeasons(show, body, cfg, targetSeason, again = false) {
   const section = el('div', 'sp-seasons');
   const sectionLabel = el('div', 'sp-section-label-row');
   sectionLabel.appendChild(el('span', 'sp-section-label', 'Seasons & Episodes'));
@@ -1476,7 +1490,7 @@ function renderSeasons(show, body, cfg, targetSeason) {
   body.appendChild(section);
 
   // Scroll to target season if specified and exists
-  if (targetSeason != null) {
+  if (targetSeason != null && !again) {
     requestAnimationFrame(() => {
       const targetEl = document.getElementById(`sp-season-${targetSeason}`);
       if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1659,13 +1673,14 @@ function buildAnidbEpRow(ep, show, cfg) {
     try {
       if (watchBtn.dataset.state === 'WATCHED') {
         if (watchBtn.dataset.watchEventId) {
-          await deleteWatchEvent(watchBtn.dataset.watchEventId);
+          await takeWatchBack(watchBtn.dataset.watchEventId);
           watchBtn.dataset.watchEventId = '';
         }
         watchBtn.dataset.state = 'UNWATCHED';
         watchBtn.classList.remove('watched');
         watchBtn.textContent = '○';
         watchBtn.title = 'Mark watched';
+        noteWatch(ep, null);
       } else {
         const id = await addWatchEvent(show.id, ep.season, ep.episode);
         watchBtn.dataset.state = 'WATCHED';
@@ -1673,6 +1688,7 @@ function buildAnidbEpRow(ep, show, cfg) {
         watchBtn.classList.add('watched');
         watchBtn.textContent = '✓';
         watchBtn.title = 'Watched';
+        noteWatch(ep, id);
       }
     } catch (err) {
       showBanner(`Watch error: ${err.message}`, 'error');
@@ -1745,7 +1761,7 @@ function renderLevelOrder(show, section, cfg, targetSeason) {
   const card = (lv, eps, nested, startOpen, extra = {}) => renderSeasonCard(
     lv.kind === 'tvdb_season' ? lv.seasonNumber : lv.decimalSeasonNumber,
     lv, eps, show, section, cfg, startOpen,
-    { levelLabel: levelLabel(lv), kind: lv.kind, nested, scoreSpans, ...extra },
+    { levelLabel: levelLabel(lv), kind: lv.kind, nested, scoreSpans, allEpisodes: epsOf(lv), ...extra },
   );
   const absOf = (ep) => ep?.absoluteNumber ?? Infinity;
 
@@ -1994,7 +2010,7 @@ function openBulkRemapEditor(card, sn, episodes, show, cfg) {
     }
 
     const count = toMove.length;
-    if (!confirm(`Move ${count} episode${count > 1 ? 's' : ''} (E${fromEp}–E${toEp}) from season ${sn} → season ${targetSn} starting at E${startEp}?`)) {
+    if (!await ask(`Move ${count} episode${count > 1 ? 's' : ''} (E${fromEp}–E${toEp}) from season ${sn} → season ${targetSn} starting at E${startEp}?`, { yes: 'Move them' })) {
       return;
     }
 
@@ -2172,7 +2188,7 @@ function openSplitSeasonEditor(card, sn, episodes, show, cfg) {
       return;
     }
 
-    if (!confirm(`Split season ${sn} after episode ${after}?\n${lower.length} eps stay, ${upper.length} eps move to new S${sn + 1}.`)) {
+    if (!await ask(`Split season ${sn} after episode ${after}?\n${lower.length} eps stay, ${upper.length} eps move to new S${sn + 1}.`, { yes: 'Split' })) {
       return;
     }
 
@@ -2343,7 +2359,7 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
     idSuffix = '', rangeLabel = null, scoreSpans = null, minisodes = [],
     // PLAN-CODE 8.2: every level gets a card. Only a TVDB season carries the
     // season-number tools (mapping, remap, split, reconcile).
-    levelLabel = null, kind = 'tvdb_season', nested = false,
+    levelLabel = null, kind = 'tvdb_season', nested = false, allEpisodes = [],
   } = opts;
   const isTvdbSeason = kind === 'tvdb_season' && sn !== 0;
   const card = el('div', `sp-season-card${startOpen ? ' open' : ''}${nested ? ' sp-sub-level' : ''}`);
@@ -2476,8 +2492,9 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
     partBtn.title = 'Make this a part of a TVDB season';
     partBtn.addEventListener('click', async e => {
       e.stopPropagation();
-      const answer = window.prompt(
-        `Make AniList ${seasonData.anilistId} a part of which TVDB season? (${candidateSeasons.join(', ')})`);
+      const answer = await askFor(
+        `AniList ${seasonData.anilistId} becomes a part of one of these seasons: ${candidateSeasons.join(', ')}.`,
+        { title: 'Part of which season?', label: 'Season', yes: 'Make it a part' });
       const n = parseInt(answer, 10);
       if (!candidateSeasons.includes(n)) return;
       partBtn.disabled = true;
@@ -2609,7 +2626,9 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
     meta.appendChild(reconBtn);
   }
 
+  if (seasonData && episodes.length) addWatchTools(meta, label, episodes, show, isTvdbSeason ? sn : null);
   hdr.appendChild(meta);
+  const tools = seasonTools(meta);
 
   // Per-level status picker (RULEBOOK R2.x: status lives on each level; the
   // engine cascades to other levels and the show, so the page re-fetches).
@@ -2661,9 +2680,10 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
   }
 
   // Episode count
-  const watchedCount = countWatched(episodes);
-  const epCountLabel = el('span', 'sp-season-ep-count',
-    `${watchedCount}/${episodes.length} eps`);
+  // a season cut in parts lists no episode itself: it counts its parts' episodes
+  const counted = episodes.length ? episodes : allEpisodes;
+  const epCountLabel = countLabel(el('span', 'sp-season-ep-count'),
+    () => `${countWatched(counted)}/${counted.length} eps`);
   hdr.appendChild(epCountLabel);
 
   // "Mark season watched" button — marks all aired+unwatched episodes
@@ -2692,7 +2712,7 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
       let toMark = aired;
       if (aired.length === 0 && unaired.length > 0) {
         // All aired episodes already watched — offer to mark unaired too
-        if (!confirm(`All aired episodes are watched. Mark ${unaired.length} unaired episode${unaired.length > 1 ? 's' : ''} as watched too?`)) {
+        if (!await ask(`All aired episodes are watched. Mark ${unaired.length} unaired episode${unaired.length > 1 ? 's' : ''} as watched too?`, { yes: 'Mark them too' })) {
           markAllBtn.disabled = false;
           return;
         }
@@ -2748,8 +2768,7 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
       }
 
       // Update ep count label
-      const newWatched = countWatched(episodes);
-      epCountLabel.textContent = `${newWatched}/${episodes.length} eps`;
+      countLabels.forEach(f => f());
 
       showBanner(`✓ ${ok} marked watched${fail ? `, ${fail} failed` : ''}`, fail ? 'error' : 'ok');
       setTimeout(hideBanner, 3000);
@@ -2759,6 +2778,7 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
   }
 
   hdr.appendChild(el('span', 'sp-season-toggle', '▾'));
+  if (tools) hdr.append(tools);
 
   // Toggle handler
   hdr.addEventListener('click', () => {
@@ -2936,17 +2956,18 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
         if (btn.classList.contains('loading')) return;
         // Confirmation for unaired episodes
         if (isFuture && btn.dataset.state !== 'WATCHED') {
-          if (!confirm(`S${ep.season}E${ep.episode} hasn't aired yet. Mark as watched anyway?`)) return;
+          if (!await ask(`S${ep.season}E${ep.episode} hasn't aired yet. Mark it as watched anyway?`, { yes: 'Mark watched' })) return;
         }
         btn.classList.add('loading');
         try {
           if (btn.dataset.state === 'WATCHED') {
             if (btn.dataset.watchEventId) {
-              await deleteWatchEvent(btn.dataset.watchEventId);
+              await takeWatchBack(btn.dataset.watchEventId);
               btn.classList.remove('watched');
               btn.dataset.state = 'UNWATCHED';
               btn.title = isFuture ? 'Unaired — click to override' : 'Mark watched';
               btn.dataset.watchEventId = '';
+              noteWatch(ep, null);
             } else {
               throw new Error('No watch event id — try refreshing the page');
             }
@@ -2956,6 +2977,7 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
             btn.dataset.state = 'WATCHED';
             btn.title = 'Watched — click to unmark';
             btn.dataset.watchEventId = wid;
+            noteWatch(ep, wid);
           }
         } catch (err) {
           console.error('Watch toggle failed:', err);
@@ -2976,7 +2998,7 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
       synRow.hidden = true;
 
       // Text display
-      const synText = el('span', 'sp-ep-syn-text', ep.synopsis || '');
+      const synText = el('span', 'sp-ep-syn-text', plainText(ep.synopsis));
 
       // Edit button
       const editBtn = el('button', 'sp-syn-edit-btn', '✎');
@@ -2991,7 +3013,7 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
       epSrcBtn.addEventListener('click', () => {
         openSynopsisSourcesModal(show, ep.id, (text) => {
           ep.synopsis = text;
-          synText.textContent = text;
+          synText.textContent = plainText(text);
           synBtn.textContent = 'ℹ';
           synBtn.classList.remove('add-mode');
         });
@@ -3016,6 +3038,83 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
   bodyEl.appendChild(epList);
   card.appendChild(bodyEl);
   container.appendChild(card);
+  tools?.reopen(cardId);
+}
+
+/* ── A season's tools: one button, then a row of named ones ── */
+
+const TOOL_NAMES = {
+  'sp-sched-btn': 'Air dates', 'sp-part-btn': 'Make it a part', 'sp-remap-btn': 'Move episodes',
+  'sp-split-btn': 'Split', 'sp-reconcile-btn': 'Check the AniList id', 'sp-range-btn': 'Mark a range watched',
+  'sp-rewatch-btn': 'Watched it again',
+};
+const _openTools = new Set(); // seasons whose tools are open: kept when the page is drawn again
+
+function seasonTools(meta) {
+  const all = [...meta.querySelectorAll('.sp-season-edit-btn')];
+  if (!all.length) return null;
+  const row = el('div', 'sp-season-tools');
+  row.addEventListener('click', e => e.stopPropagation());
+  for (const b of all) {
+    const name = Object.entries(TOOL_NAMES).find(([c]) => b.classList.contains(c))?.[1] ?? 'AniList and MAL links';
+    b.append(el('span', 'sp-tool-name', name));
+    row.append(b);
+  }
+  const more = el('button', 'sp-season-more', 'Tools');
+  more.type = 'button';
+  const show = on => { row.hidden = !on; more.setAttribute('aria-expanded', String(on)); more.classList.toggle('active', on); };
+  more.addEventListener('click', e => {
+    e.stopPropagation();
+    const id = more.closest('.sp-season-card').id, on = row.hidden;
+    show(on); _openTools[on ? 'add' : 'delete'](id);
+  });
+  show(false);
+  row.reopen = id => { if (_openTools.has(id)) show(true); };
+  meta.append(more);
+  return row;
+}
+
+const hasAired = (ep, show) => epAvailState(ep, show.mediaShape, show.durationMinutes) !== 'future';
+
+/** "Mark a range" and "Watched it again" (RULEBOOK R4.6a: a rewatch stays in Starfleet, the lists keep "completed"). */
+function addWatchTools(meta, label, episodes, show, tvdbSeason) {
+  const aired = episodes.filter(ep => hasAired(ep, show) && ep.episode != null);
+  const oneSeason = new Set(aired.map(ep => ep.season)).size === 1;
+  if (!aired.length || !oneSeason) return;
+  const numbers = aired.map(ep => ep.episode), season = aired[0].season;
+  const first = Math.min(...numbers), last = Math.max(...numbers);
+  const mark = async (from, to, onlyUnwatched, done) => {
+    try {
+      const made = await markEpisodeRange(show.id, season, from, to, onlyUnwatched);
+      showBanner(done(made.length), 'ok'); setTimeout(hideBanner, 3500);
+      window.dispatchEvent(new CustomEvent('starfleet:refresh-after-watch'));
+    } catch (err) { showBanner(`Not marked: ${err.message}`, 'error'); }
+  };
+  if (countWatched(aired) < aired.length) {
+    const b = el('button', 'sp-season-edit-btn sp-range-btn', '✓');
+    b.addEventListener('click', async e => {
+      e.stopPropagation();
+      const next = aired.find(ep => !countWatched([ep]))?.episode ?? first;
+      const got = await askFields(`Episodes of ${label} already watched stay as they are.`, [
+        { label: 'From episode', input: { type: 'number', min: first, max: last, value: next } },
+        { label: 'To episode', input: { type: 'number', min: first, max: last, value: last } },
+      ], { title: 'Mark a range watched', yes: 'Mark watched' });
+      if (!got) return;
+      const [from, to] = got.map(Number);
+      if (!(from >= first && to <= last && from <= to)) { showBanner(`Choose episodes between ${first} and ${last}: later ones have not aired`, 'error'); return; }
+      await mark(from, to, true, n => `✓ ${n} episode${n === 1 ? '' : 's'} marked watched`);
+    });
+    meta.append(b);
+  } else if (tvdbSeason != null || aired.length) {
+    const b = el('button', 'sp-season-edit-btn sp-rewatch-btn', '↻');
+    b.addEventListener('click', async e => {
+      e.stopPropagation();
+      if (!await ask(`Adds a second watch, dated now, to the ${aired.length} episodes of ${label}. It counts in your statistics. The season stays completed, and AniList and MAL do not change.`,
+        { title: 'Watched it again?', yes: 'Add the rewatch' })) return;
+      await mark(first, last, false, n => `↻ Rewatch added: ${n} episodes`);
+    });
+    meta.append(b);
+  }
 }
 
 /* ── Season mapping editor ──────────────────────────────── */
@@ -3557,12 +3656,24 @@ export async function init() {
     renderHero(show, root, cfg);
     renderBody(show, root, cfg, targetSeason);
 
+    /** Drawn again in place: the same seasons open, at the same height. */
     const rerender = (updated) => {
       document.title = `Starfleet — ${updated.displayTitle}`;
+      const y = window.scrollY;
+      const open = new Map([...root.querySelectorAll('.sp-season-card')].map(c => [c.id, c.classList.contains('open')]));
+      root.style.minHeight = `${root.offsetHeight}px`; // the page does not jump while it is empty
       root.innerHTML = '';
+      countLabels = [];
       renderBanner(updated, root);
       renderHero(updated, root, cfg);
-      renderBody(updated, root, cfg, targetSeason);
+      renderBody(updated, root, cfg, targetSeason, true);
+      for (const c of root.querySelectorAll('.sp-season-card')) {
+        if (!open.has(c.id) || open.get(c.id) === c.classList.contains('open')) continue;
+        c.classList.toggle('open', open.get(c.id));
+        c.querySelector('.sp-season-body').hidden = !open.get(c.id);
+      }
+      root.style.minHeight = '';
+      window.scrollTo(0, y);
     };
 
     // 2026-09-20 (incident, temporary): automatic lazy-fetch of episode
@@ -3623,9 +3734,7 @@ export async function init() {
         if (lastSnapshot === null) { lastSnapshot = snapshot; return; }  // first tick: baseline
         if (snapshot === lastSnapshot) return;
         lastSnapshot = snapshot;
-        const y = window.scrollY;
         rerender(fresh);
-        window.scrollTo(0, y);
       } catch (err) {
         console.warn('Auto-refresh fetch failed:', err);
       }

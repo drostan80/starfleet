@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/main.css?v=40">
+  <link rel="stylesheet" href="css/main.css?v=41">
   <style>
     /* ── Reviews page ────────────────────────────────────────── */
     .reviews-controls {
@@ -621,8 +621,25 @@
     }
     /* PLAN-CODE 8.8: a choice waiting for its tick */
     .btn-choice:disabled { opacity: .35; cursor: not-allowed; filter: grayscale(1); }
+  
+    /* ── Phone: the list, or one review over the whole width ── */
+    .reviews-back { display: none; }
+    @media (max-width: 760px) {
+      .reviews-controls { height: auto !important; min-height: var(--ctrl-h); flex-wrap: wrap; padding: 8px 12px !important; gap: 8px; }
+      .filter-pills { order: 5; flex: 0 0 100%; overflow-x: auto; padding-bottom: 4px; }
+      .filter-pill { flex: none; white-space: nowrap; }
+      .reviews-controls .toggle-resolved { margin-left: auto; }
+      .reviews-body { display: block; }
+      .review-list { width: auto; border-right: 0; }
+      .review-detail { padding: 14px 12px 40px; }
+      .review-detail:has(> .detail-empty) { display: none; }
+      .reviews-body:not(:has(> .review-detail > .detail-empty)) > .review-list { display: none; }
+      .reviews-body:not(:has(> .review-detail > .detail-empty)) > .reviews-back { display: inline-block; margin: 12px 12px 0; }
+      .review-detail * { min-width: 0; overflow-wrap: anywhere; }
+      .detail-header { flex-wrap: wrap; }
+    }
   </style>
-  <script src="js/design.js?v=10"></script>
+  <script src="js/design.js?v=11"></script>
 </head>
 <body>
 
@@ -637,9 +654,9 @@
     <li><a href="reviews.html" class="active" data-nav="reviews">Reviews</a></li>
   </ul>
   <div class="nav-spacer"></div>
-    <a href="downloads.html" class="nav-icon-btn" title="Downloads">DL</a>
-  <button class="nav-search-btn" id="nav-search-btn" title="Search  /"><span>⌕</span></button>
-  <a href="settings.html" class="nav-icon-btn" title="Settings">⚙</a>
+    <a href="downloads.html" class="nav-icon-btn" title="Downloads" aria-label="Downloads">DL</a>
+  <button class="nav-search-btn" id="nav-search-btn" title="Search  /" aria-label="Search"><span>⌕</span></button>
+  <a href="settings.html" class="nav-icon-btn" title="Settings" aria-label="Settings">⚙</a>
 </nav>
 
 <div id="status-banner" class="status-banner hidden"></div>
@@ -659,6 +676,7 @@
 
 <!-- ── Reviews body: list + detail ──────────────────────── -->
 <div class="reviews-body">
+  <button type="button" class="btn-secondary reviews-back" id="reviews-back">← All reviews</button>
   <div class="review-list" id="review-list">
     <div class="reviews-loading"><span class="spinner"></span>Loading…</div>
   </div>
@@ -669,12 +687,12 @@
 
 <script type="module">
   import { bootstrapConfig, applyAppName } from './js/config.js?v=7';
-  import { initSearch } from './js/search.js?v=16';
+  import { initSearch } from './js/search.js?v=17';
   import {
     gql, fetchPendingReviews, resolvePendingReview, setSeasonScore,
     linkShowExternalId, setSeasonMapping, unlinkShowExternalId,
     resolveTvdbConsolidation, resolveReviewChoice,
-  } from './js/api.js?v=40';
+  } from './js/api.js?v=41';
 
   applyAppName();
   await bootstrapConfig();
@@ -1262,11 +1280,21 @@
   }
 
   /* ── Select / detail pane ───────────────────────────────── */
+  let _listY = 0; // a phone shows the list or one review: where the list was
+  const onPhone = window.matchMedia('(max-width: 760px)');
   function selectReview(r) {
+    if (detailEl.querySelector(':scope > .detail-empty')) _listY = window.scrollY;
     _selected = r.id;
     renderList();
     renderDetail(r);
+    if (onPhone.matches) window.scrollTo(0, 0);
   }
+  document.getElementById('reviews-back').addEventListener('click', () => {
+    _selected = null;
+    detailEl.innerHTML = '<div class="detail-empty">Select a review to inspect</div>';
+    renderList();
+    window.scrollTo(0, _listY);
+  });
 
   /** You asked for an entry that continues a show or season you dropped or skipped: why, the record,
    *  what would be added, your choice. */

@@ -131,6 +131,14 @@ The 3 completed shows holding an unreleased S2 as COMPLETED (A-Rank Party, The F
 
 ## Open / to watch
 
+🧪 **v0.4.56 candidate, on `dev-review-improvements`** (the review of 12-24, items 1–8 and 13–18; user: "1 to 8 / 13 to 18 / You can do"). NOT pushed; waits for the user's check on the test server. What is in it: CHANGELOG.md. New table `list_queue` (migration `c9d0e1f2a3b4`), `list_queue.py`, `search.py`, `dialog.js`, `sync-state.js`, `unwatch.js`, `plain-text.js`. Tests 2,194 passed. Never sent for real to AniList / MAL from the queue yet: watch the first changes after the deploy (Reviews, and `listQueue` empty).
+
+📝 **From the same review, kept as notes (user 12-24: "9 to 12 keep in notes"):**
+- **9. Safer mpv helper** (`ui/mpv-helper.py`): it takes requests from any website or device, and mpv can read the address as an option. Accept only Starfleet, only http(s) addresses, and pass the address after `--`. The copy on the PC then needs replacing.
+- **10. Safer backup:** the nightly job copies the database while it is in use, onto one drive. Use SQLite's own snapshot, check it, keep a copy elsewhere, and test a restore.
+- **11. Sync status page:** last run, errors and waiting changes for AniList, MAL, Sonarr and Jellyfin (the "waiting to sync" mark covers only the changes waiting for AniList / MAL).
+- **12. Quick scoring:** go through completed seasons without a score one by one (1,351 on 12-24).
+
 ✅ **The four R1.11c shows, fixed on prod 12-23** (user's yes; `scripts/part_fixes_20261223.py`; snapshot `lcars.db.bak-20261223-pre-part-fixes`; 37,211 watch events unchanged; six list entries read back completed). All four proposals below applied. Found on the way: the spans of Apothecary S3 part 1 and Chitose part 2 also held the skipped minis between their episodes, which is why they never completed by themselves (cut around them; no other part has this). Mushoku Tensei now reads watching (part 1 completed + part 2 planned, R2.18).
 - ✅ **Correction, same evening** (`scripts/apothecary_part1_20261223.py`, snapshot `lcars.db.bak-20261223-pre-apothecary-part1`): the film's corrected date sorts it before S3E12, so the next numbering swapped them (film abs 60, E12 abs 61), part 1 held the film and AniList went to 11/12. Part 1 is now 49-59 and 61; AniList and MAL read back 12/12. Rehearse any span/date fix with the renumbering too, until nothing changes.
 - 👀 **After 12-29:** Chitose S1E25 (in no AniList entry). S1 was kept on watching for it, but any later episode change on the show can turn S1 completed, because both its parts are.
