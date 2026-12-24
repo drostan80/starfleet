@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap">
   <link rel="stylesheet" href="css/main.css?v=40">
-  <link rel="stylesheet" href="css/discover.css?v=1">
+  <link rel="stylesheet" href="css/discover.css?v=3">
   <style>
     /* Force hidden attribute to work even on elements with explicit display */
     [hidden] { display: none !important; }
@@ -963,18 +963,18 @@
 
 <!-- ── Scripts ─────────────────────────────────────────── -->
 <script type="module">
-import { gql, searchArrCandidates, addShowWithArr, addShow, setStatus, softDeleteShow, fetchShow, setSeasonMapping, reconcileSeasonMapping, setSeasonStatus, batchCheckTracked } from './js/api.js?v=38';
+import { gql, searchArrCandidates, addShowWithArr, addShow, setStatus, softDeleteShow, fetchShow, setSeasonMapping, reconcileSeasonMapping, setSeasonStatus, batchCheckTracked } from './js/api.js?v=40';
 import { bootstrapConfig, applyAppName } from './js/config.js?v=7';
-import { showBanner, hideBanner } from './js/calendar.js?v=81';
-import { initSearch } from './js/search.js?v=14';
+import { showBanner, hideBanner } from './js/calendar.js?v=84';
+import { initSearch } from './js/search.js?v=16';
 import { withConfirmation } from './js/status-picker.js?v=2';
 import {
   initBrowse, teardownBrowse, setBrowseType,
   parseSequelError, parseIndividualSeason, confirmSequelAttach, attachSequel,
   parseTvdbCheck, confirmTvdbCheck,
   parseLaterSeasonError, confirmAddSeason1,
-  pickCorrectParent, attachSequelToChosenParent,
-} from './js/browse.js?v=41';
+  pickCorrectParent, attachSequelToChosenParent, settlePlace,
+} from './js/browse.js?v=47';
 
 applyAppName();
 await bootstrapConfig();
@@ -1192,7 +1192,7 @@ function renderCandidates(cands) {
  *   false      — not a sequel/later-season error; caller should treat
  *                `err` as a real failure.
  */
-async function handleSequelOrLaterSeason(err, card, status) {
+async function handleSequelOrLaterSeason(err, card, status, input) {
   // PLAN-CODE 8.8: the TVDB show doesn't fit what you're adding — look first.
   const check = parseTvdbCheck(err.message);
   if (check) {
@@ -1218,6 +1218,24 @@ async function handleSequelOrLaterSeason(err, card, status) {
     return 'handled';
   }
   const sequel = parseSequelError(err.message);
+  if (sequel?.place) {
+    const placed = await settlePlace(sequel, {
+      name: input.titleEnglish || input.titleRomaji || input.titleNative, status, skipInput: input,
+      onBusy: (on) => card.classList.toggle('loading', on),
+    });
+    if (placed?.later || placed?.removed) {
+      showBanner(placed.message, 'info');
+    } else if (placed) {
+      // the status belongs to the new season, not to the whole show
+      if (placed.seasonId) card.dataset.seasonId = placed.seasonId;
+      setCardTracked(card, placed.seasonId ? '' : placed.showId, placed.status);
+      card.classList.add('tracked');
+      showBanner(placed.message, 'ok');
+    } else {
+      showBanner('Cancelled: nothing was changed', 'info');
+    }
+    return 'handled';
+  }
   if (sequel) {
     const choice = await confirmSequelAttach(sequel);
     if (choice === 'attach') {
@@ -1328,7 +1346,7 @@ async function onChipClick(card, cand, status) {
       try {
         show = await addShow(input);
       } catch (err) {
-        const outcome = await handleSequelOrLaterSeason(err, card, status);
+        const outcome = await handleSequelOrLaterSeason(err, card, status, input);
         if (outcome === 'handled') { card.classList.remove('loading'); return; }
         if (outcome === 'separate') {
           show = await addShow({ ...input, skipSequelCheck: true });
@@ -1361,7 +1379,7 @@ async function onChipClick(card, cand, status) {
           await openSeasonResolution(card, match[1], cand, { allowSeparateAdd: true, status });
           return;
         }
-        const outcome = await handleSequelOrLaterSeason(err, card, status);
+        const outcome = await handleSequelOrLaterSeason(err, card, status, input);
         if (outcome === 'handled') { card.classList.remove('loading'); return; }
         if (outcome === 'separate') {
           result = await addShowWithArr({ ...input, skipSequelCheck: true });

@@ -5,7 +5,7 @@
  * Extracted to avoid circular dependency between show.js and calendar.js.
  */
 
-import { fetchShowArt, selectArtAsset, addManualArtUrl, deleteArtAsset } from './api.js?v=38';
+import { fetchShowArt, selectArtAsset, addManualArtUrl, deleteArtAsset } from './api.js?v=40';
 
 /* ── Helpers ─────────────────────────────────────────────── */
 

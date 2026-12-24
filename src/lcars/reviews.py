@@ -37,6 +37,9 @@ Kinds with choices:
   yes, update to the proposed TVDB id (despite its mismatches) / no, use the TVDB id you give /
   log the show without a TVDB id for now. Replacing changes the Sonarr series' TVDB id in place
   and LCARS's link together, and puts Sonarr back if any check after it fails.
+- `follows_stopped` — you add an entry that continues a show you dropped or skipped, or a full
+  season you skipped (user 12-24): yes, add it / no, skip it / remove it and keep nothing / wrong
+  match, it is a different show (it waits for its own TVDB id).
 - `tvdb_candidate` — a TVDB id only one source suggests for an existing show (R3.7e): it is
   this show / it isn't / the TVDB id in your note is (R1.14 and R3.2a still apply).
 """
@@ -79,6 +82,10 @@ LABELS = {
     "acknowledge": "Understood, leave it as it is",
     "link_ok": "The AniList link is right — ignore this gap",
     "confirm": "Confirm",
+    "yes_add_season": "Yes, add it",
+    "no_skip_entry": "No, skip it",
+    "remove_entry": "Remove it, keep nothing",
+    "add_as_other_show": "Wrong match: it is a different show, add it separately",
 }
 
 ID_LABELS = {"anilist_id": "AniList", "mal_id": "MAL"}
@@ -294,6 +301,10 @@ def resolve_choice(conn, review_id: str, choice: str, client: str, note: str | N
         from lcars import tvdb_guard
 
         tvdb_guard.resolve(conn, row["entity_id"], payload, choice, note)
+    elif field == "follows_stopped":
+        from lcars import placement
+
+        outcome = placement.answer_review(conn, payload, choice, client)
     elif field == "same_tvdb_show" and choice == "merge":
         result = consolidation.apply_group(conn, payload["tvdb_id"], fribb.load_dataset())
         if not result.get("merged"):

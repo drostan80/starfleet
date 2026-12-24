@@ -669,12 +669,12 @@
 
 <script type="module">
   import { bootstrapConfig, applyAppName } from './js/config.js?v=7';
-  import { initSearch } from './js/search.js?v=14';
+  import { initSearch } from './js/search.js?v=16';
   import {
     gql, fetchPendingReviews, resolvePendingReview, setSeasonScore,
     linkShowExternalId, setSeasonMapping, unlinkShowExternalId,
     resolveTvdbConsolidation, resolveReviewChoice,
-  } from './js/api.js?v=38';
+  } from './js/api.js?v=40';
 
   applyAppName();
   await bootstrapConfig();
@@ -920,6 +920,7 @@
     if (r.field === 'tvdb_recheck') return 'TVDB id: Fribb now disagrees';
     if (r.field === 'tvdb_link') return 'TVDB link';
     if (r.field === 'tvdb_replace') return 'TVDB id: deleted on TheTVDB';
+    if (r.field === 'follows_stopped') return 'continues something you stopped';
     if (r.field.startsWith('add_check:')) return 'add check: needs you';
     if (r.field === 'sonarr_deleted') return 'deleted from Sonarr';
     if (r.field === 'radarr_deleted') return 'deleted from Radarr';
@@ -1206,6 +1207,12 @@
     }
   }
 
+  /** An entry LCARS doesn't hold yet has no label of its own: its title is in the question. */
+  function payloadTitle(r) {
+    if (r.field !== 'follows_stopped') return '';
+    try { return JSON.parse(r.payload || '{}').title || ''; } catch { return ''; }
+  }
+
   /* ── Render list ────────────────────────────────────────── */
   function renderList() {
     const visible = filteredReviews();
@@ -1222,7 +1229,7 @@
       const resolved = !!r.resolvedAt;
       const isSelected = _selected === r.id;
       const info = _labels.get(r.entityId);
-      const title = info?.label || `${r.entityType}:${r.entityId}`;
+      const title = info?.label || payloadTitle(r) || `${r.entityType}:${r.entityId}`;
       const posterUrl = info?.posterUrl;
 
       return `
@@ -1259,6 +1266,34 @@
     _selected = r.id;
     renderList();
     renderDetail(r);
+  }
+
+  /** You asked for an entry that continues a show or season you dropped or skipped: why, the record,
+   *  what would be added, your choice. */
+  function stoppedReviewHtml(r) {
+    let p = {};
+    try { p = JSON.parse(r.payload || '{}'); } catch {}
+    const pl = p.place || {};
+    const s = pl.stopped || {};
+    const section = (label, body) => `<div class="detail-section"><div class="detail-section-label">${label}</div>${body}</div>`;
+    const line = (html) => `<div style="font-size:13px;line-height:1.5">${html}</div>`;
+    const entry = [p.anilist_id && `<a href="https://anilist.co/anime/${esc(p.anilist_id)}" target="_blank" rel="noopener" style="color:var(--accent)">AniList ${esc(p.anilist_id)} ↗</a>`,
+      p.mal_id && `<a href="https://myanimelist.net/anime/${esc(p.mal_id)}" target="_blank" rel="noopener" style="color:var(--accent)">MAL ${esc(p.mal_id)} ↗</a>`].filter(Boolean).join(' · ');
+    const where = pl.kind === 'wait' ? 'kept in the List’s “waiting for TVDB” section'
+      : pl.kind === 'special' ? `a special of ${esc(pl.showTitle)}`
+      : `${pl.kind === 'part' ? 'another part of ' : ''}season ${esc(pl.season)} of ${esc(pl.showTitle)}`;
+    const button = (id, label, note, cls = '') => `<div style="margin-top:12px"><button class="btn-primary ${cls} btn-choice" data-choice="${id}">${label}</button> <span style="font-size:12px;color:var(--muted)">${note}</span></div>`;
+    const uid = r.id.replace(/[^a-z0-9]/gi, '');
+    return section('1 · Why this review', line(`<strong>${esc(p.question)}</strong>`) + line(`Matched because ${esc(pl.why)}.`))
+      + section('2 · What you have now', line(`<a href="show.html?id=${encodeURIComponent(pl.showId || '')}" style="color:var(--accent)">${esc(pl.showTitle)}</a>${s.what ? ` ${esc(s.what)}` : ''}: <strong style="color:var(--st-dropped)">${esc(s.status)}</strong>`))
+      + section('3 · What would be added', line(`“${esc(p.title)}” (${entry}), as <strong>${where}</strong>, ${esc(p.status)}.`) + (pl.moves ? line(esc(pl.moves)) : '') + (pl.unsure ? line('AniList could not be reached when this was asked: the season is checked again when you say yes.') : ''))
+      + (r.resolvedAt ? section('Resolution', line(`${esc(r.resolutionNote || '')} · ${fmtDate(r.resolvedAt)}`))
+        : section('4 · Your choice',
+          button('yes_add_season', `Yes, add it as ${esc(p.status)}`, pl.kind === 'part' ? 'That season is followed again; its other parts keep their status.' : 'You follow the show again from this season; the earlier ones keep their status.', 'btn-approve')
+          + button('no_skip_entry', 'No, skip it', 'It is remembered as skipped and not offered again.')
+          + button('add_as_other_show', 'Wrong match: it is a different show, add it separately', 'It waits for its own TVDB id, in the List’s “waiting for TVDB” section.')
+          + button('remove_entry', 'Remove it, keep nothing', 'Closes this question. Nothing is added or marked.')
+          + `<span class="action-status" id="action-status-${uid}"></span>`));
   }
 
   /** PLAN-CODE phase 10 — "TVDB id: deleted on TheTVDB", laid out the way it is decided:
@@ -1891,6 +1926,7 @@
 
     detailEl.innerHTML = r.field === 'tvdb_replace'
       ? headerHtml + replaceReviewHtml(r)
+      : r.field === 'follows_stopped' ? headerHtml + stoppedReviewHtml(r)
       : headerHtml + metaHtml + linksHtml + diffHtml + chainHtml + evidenceHtml + actionsHtml;
 
     // Wire up chain toggle

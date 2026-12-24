@@ -24,3 +24,14 @@
 .disc-card.tracked .disc-acts { display: none; } .disc-card.tracked .disc-done { display: flex; } .disc-card.tracked :is(.disc-art, .disc-title, .disc-facts) { opacity: .38; }
 .disc-end { grid-column: 1 / -1; padding: 10px 0 30px; text-align: center; color: var(--muted); font: 400 13.5px/1.4 var(--font-ui); }
 @media (max-width: 640px) { .browse-results.discover { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; padding: 12px; } }
+/* what a new season continues, and what you decided on that one */
+.disc-follows { margin-top: 3px; min-height: 1.35em; color: var(--muted); font: 400 12.5px/1.35 var(--font-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.disc-follows b { color: var(--text); font-weight: 600; } .disc-follows :is(.st-skipped, .st-dropped) { color: var(--st-dropped); }
+/* where does it go? */
+.place-dialog { max-width: 460px; text-align: left; } .place-dialog .place-name { font: 700 16px/1.3 var(--font-head); }
+.sequel-confirm-dialog p.place-why { color: var(--muted); font-size: 13px; } .place-dialog .place-moves { padding: 9px 11px; border: 1px solid var(--border); border-radius: 7px; font-size: 13px; }
+.place-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; } .place-form :is(select, input) { height: 34px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; } .place-form input { width: 70px; }
+.place-dialog .sequel-confirm-btns { flex-wrap: wrap; justify-content: flex-start; } .place-dialog .sequel-confirm-btns [data-c=wait] { background: transparent; color: var(--text); }
+.place-dialog .sequel-confirm-separate button { margin: 4px 4px 0 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--text); font: 600 12px/1.2 var(--font-ui); cursor: pointer; }
+.place-choices { display: grid; gap: 8px; margin: 14px 0 0; } .place-choices button { padding: 9px 12px; border: 1px solid var(--border); border-radius: 7px; background: transparent; color: var(--text); font: 600 13px/1.3 var(--font-ui); text-align: left; cursor: pointer; }
+.place-choices button:hover { border-color: var(--text); } .place-choices .main { border-color: transparent; background: var(--accent); color: var(--on-accent, #fff); }

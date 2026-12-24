@@ -1433,6 +1433,8 @@ input AddShowInput {
   malId: Int
   "2026-09-22 — when true, skips the sequel/later-season auto-detection for this one add. For the explicit \"It isn't a sequel — add as new show anyway\" choice, where a human already rejected the auto-detected match once: resubmitting the same input without this flag would re-run the exact same detection against the same static data and loop back into the same prompt. Defaults to false."
   skipSequelCheck: Boolean
+  "The status you picked, for the question asked when the entry continues something you dropped or skipped."
+  wantedStatus: ShowStatus
   "PLAN-CODE 8.8 (R3.7): a TVDB id from a title search — a guess. LCARS confirms it (Fribb, or the series already in Sonarr with matching titles) before using it; unconfirmed, the add becomes an individual season with a review (or, with no AniList/MAL id, a `tvdb_check:{json}` error carrying the evidence)."
   tvdbCandidateId: Int
   "PLAN-CODE 8.8: you saw the mismatches in the evidence (anime vs a non-animation TVDB show, first-air years apart) and it's right anyway."
@@ -1456,6 +1458,8 @@ input AddShowWithArrInput {
   unmonitored: Boolean
   "2026-09-22 — see AddShowInput's own field docstring. Same bypass, same reason, this input's own sequel checks."
   skipSequelCheck: Boolean
+  "The status you picked, for the question asked when the entry continues something you dropped or skipped."
+  wantedStatus: ShowStatus
   "PLAN-CODE 8.8 (R3.7): a TVDB id from a title search — a guess. LCARS confirms it (Fribb, or the series already in Sonarr with matching titles) before using it; unconfirmed, the add becomes an individual season with a review (or, with no AniList/MAL id, a `tvdb_check:{json}` error carrying the evidence)."
   tvdbCandidateId: Int
   "PLAN-CODE 8.8: you saw the mismatches in the evidence (anime vs a non-animation TVDB show, first-air years apart) and it's right anyway."
@@ -1557,6 +1561,45 @@ type SeasonalBrowseItem {
   lcarsSeasonSource: SeasonSource
   "If matched via a season row, whether the season's ID mapping is confirmed. Null when no season match."
   lcarsSeasonMatched: Boolean
+  "Not in LCARS, but it continues this show (AniList's own link, or the same title): the show, and the status of the season it follows."
+  followsShowId: ID
+  followsTitle: String
+  followsStatus: ShowStatus
+  "AniList links it to a show you paused, dropped or skipped, or such a full season: Discover leaves it out."
+  followsStopped: Boolean
+  "You asked for it and the question is waiting in Reviews."
+  inReview: Boolean
+}
+
+"Where an AniList entry goes in a show LCARS knows (placement.py): a proposal, nothing is attached until placeSeason."
+type SeasonPlace {
+  showId: ID!
+  showTitle: String!
+  "season | part | special, or wait: it follows a show you skipped."
+  kind: String!
+  season: Int
+  "Why there, in words."
+  why: String!
+  "What else moves when you say yes (a special that held the season's number); null when nothing does."
+  moves: String
+  followsStatus: ShowStatus
+  "dropped or skipped, when you stopped the show or the season it continues; null otherwise."
+  stoppedStatus: ShowStatus
+}
+
+type WaitingSeason {
+  seasonId: ID!
+  "Its English title when AniList has one."
+  title: String
+  place: SeasonPlace
+}
+
+type TvdbPreview {
+  title: String!
+  "What typing this id would do, in words."
+  effect: String!
+  "False: something is missing (which season), or it can't be done."
+  ok: Boolean!
 }
 
 type SeasonalBrowseResult {
@@ -1683,6 +1726,10 @@ type Query {
   toScore: ToScore!
   "RULEBOOK R3.6c/d: seasons with no TVDB show yet (kind individual_season), newest first — they belong to no show, so no show page lists them."
   individualSeasons: [Season!]!
+  "Each waiting season with the show it seems to continue, when LCARS knows one."
+  waitingSeasons: [WaitingSeason!]!
+  "What a TVDB id typed on a waiting season would do. Changes nothing."
+  tvdbPreview(seasonId: ID!, tvdbId: Int!, seasonNumber: Int): TvdbPreview!
   "Give a show or an individual season. Reads only."
   removalPreview(showId: ID, seasonId: ID): RemovalPreview!
 
@@ -2513,6 +2560,8 @@ type Mutation {
   resolvePendingReview(id: ID!, resolutionNote: String): PendingReview!
   "RULEBOOK R4.8b: apply one of the review's choices (its effect is done, then the review closes)."
   resolveReviewChoice(id: ID!, choice: String!, note: String): PendingReview!
+  "Attaches an AniList/MAL entry where you said: kind season, part (another part of that season) or special of a tracked show; kind wait keeps it as a season waiting for TVDB. waitingSeasonId: the waiting season it is now, whose status and history go with it. Returns its level."
+  placeSeason(showId: ID, kind: String!, seasonNumber: Int, anilistId: Int, malId: Int, title: String, waitingSeasonId: ID, status: ShowStatus, confirmed: Boolean = false): Season!
   "An individual season (no TVDB show, so no show page) gets the TVDB id you typed: the show is created, sent to Sonarr, and the season joins it. A TVDB show that doesn't fit the entry is refused unless despite is true. Returns the season's new level."
   linkIndividualSeason(seasonId: ID!, tvdbId: Int!, seasonNumber: Int, despite: Boolean): Season!
 

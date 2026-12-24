@@ -86,6 +86,24 @@ def _last_watched(conn) -> tuple[dict, set]:
     return last, seen
 
 
+def _next_to_play(conn) -> tuple[dict, dict]:
+    """({show: next}, {(show, season): next}): the first unwatched episode with a file, as
+    [episode id, season, episode, path]. Specials only when nothing else is left."""
+    by_show: dict = {}
+    by_season: dict = {}
+    for r in conn.execute(
+        "SELECT show_id, season, episode, id, COALESCE(file_path_sonarr, file_path_radarr) AS path"
+        " FROM episode WHERE state = 'unwatched' AND available_locally = 1"
+        " AND COALESCE(file_path_sonarr, file_path_radarr) IS NOT NULL"
+        f" AND {status_rules.followed_sql()}"
+        " ORDER BY kind <> 'regular' OR season IS NULL OR season = 0, season, episode"
+    ):
+        entry = [r["id"], r["season"], r["episode"], r["path"]]
+        by_show.setdefault(r["show_id"], entry)
+        by_season.setdefault((r["show_id"], r["season"]), entry)
+    return by_show, by_season
+
+
 def _season_list_links(conn) -> tuple[dict, set]:
     """({season: {service: [service, id, url]}}, the (season, service) pairs of the links table)
     for AniList and MAL, which live on the season; the older season columns fill the gaps."""
@@ -149,6 +167,8 @@ def build(conn) -> dict:
     ):
         todo[r["show_id"]].append([r["season"], r["n"], r["newest"]])
 
+    next_show, next_season = _next_to_play(conn)
+
     recent = (datetime.datetime.now(datetime.UTC).date()
               - datetime.timedelta(days=air_sources.FINISHED_GRACE_DAYS)).isoformat()
     out = []
@@ -171,6 +191,7 @@ def build(conn) -> dict:
                 "done": (z["completed_at"] or "")[:10] or None,
                 "lw": last.get((sid, z["season_number"])),
                 "ext": list(season_links.get(z["id"], {}).values()),
+                "next": next_season.get((sid, z["season_number"])),
             })
         eps = per_show_episodes[sid]
         first = min((e["first"] for e in eps if e["first"]), default=None)
@@ -179,6 +200,8 @@ def build(conn) -> dict:
         if movie:
             first = final = s["release_date"]
             years = {int(first[:4])} if first else set()
+        ready_film = (movie and s["available_via_radarr"] == "available"
+                      and not (s["status"] == "completed" or sid in seen))
         ext = list(links[sid])
         have = {x[0] for x in ext}
         for service in ("anilist", "mal"):  # as season_ranges.show_list_id: the earliest season's
@@ -205,9 +228,11 @@ def build(conn) -> dict:
             "here": int(s["available_via_radarr"] == "available") if movie
             else sum(e["here"] for e in eps),
             # of those, what is not watched yet
-            "ready": int(s["available_via_radarr"] == "available"
-                         and not (s["status"] == "completed" or sid in seen)) if movie
-            else sum(e["ready"] for e in eps),
+            "ready": int(ready_film) if movie else sum(e["ready"] for e in eps),
+            # what a click on ▶ plays; the app stores a film under its show's id
+            "next": ([sid, None, None, s["file_path_radarr"]]
+                     if ready_film and s["file_path_radarr"] else None) if movie
+            else next_show.get(sid),
             "first": first, "last": final, "years": sorted(years),
             "airing": bool(first and first >= recent) if movie
             else any(e["airing"] for e in eps),

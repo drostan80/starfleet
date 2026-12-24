@@ -82,7 +82,8 @@
 }
 /* The poster alone (user 2026-12-23, from Cinema, for every design): the links lie over its left edge
    and show with the details, on hover, on a long press (info-on) or with the keyboard. The hover rule
-   is for real pointers only: a tap also sets :hover, and would land on a link it had just uncovered. */
+   is for real pointers only (data-ptr, cards-v2.js): a tap also sets :hover, and would land on a link
+   it had just uncovered. */
 html { --strip-w: 26px; }
 .card2 > .svc-strip {
   position: absolute;
@@ -96,9 +97,7 @@ html { --strip-w: 26px; }
   pointer-events: none;
   transition: opacity 0.16s ease;
 }
-@media (hover: hover) {
-  .card2:hover > .svc-strip, .banner-row:hover > .card2 > .svc-strip { opacity: 1; pointer-events: auto; }
-}
+:where(html[data-ptr="mouse"]) .card2:hover > .svc-strip, :where(html[data-ptr="mouse"]) .banner-row:hover > .card2 > .svc-strip { opacity: 1; pointer-events: auto; }
 .card2.info-on > .svc-strip, .card2:has(:focus-visible) > .svc-strip { opacity: 1; pointer-events: auto; }
 .card2 .svc-dl { background: transparent; border-radius: 50%; color: var(--muted); opacity: 0.85; }
 .card2 .svc-dl svg { width: 13px; height: 13px; }
@@ -119,7 +118,7 @@ html { --strip-w: 26px; }
   transition: opacity 0.18s ease;
   z-index: 2;
 }
-.card2:hover .card2-frost { opacity: 1; }
+:where(html[data-ptr="mouse"]) .card2:hover .card2-frost { opacity: 1; }
 .card2-top {
   position: absolute;
   top: 0;
@@ -148,7 +147,7 @@ html { --strip-w: 26px; }
 }
 /* clickable only while they can be seen: on a touchscreen a tap would land on them unseen */
 .card2-title, .card2-art-btn { pointer-events: none; }
-@media (hover: hover) { .card2:hover :is(.card2-title, .card2-art-btn) { pointer-events: auto; } }
+:where(html[data-ptr="mouse"]) .card2:hover :is(.card2-title, .card2-art-btn) { pointer-events: auto; }
 .card2:is(.info-on, :has(:focus-visible)) :is(.card2-title, .card2-art-btn) { pointer-events: auto; }
 .card2-title:hover { color: var(--accent); }
 .card2-line {
@@ -182,7 +181,7 @@ html { --strip-w: 26px; }
   opacity: 0;
   transition: opacity 0.15s, background 0.15s;
 }
-.card2:hover .card2-art-btn { opacity: 1; }
+:where(html[data-ptr="mouse"]) .card2:hover .card2-art-btn { opacity: 1; }
 .card2-art-btn:hover { background: var(--accent); }
 .card2-art-btn:disabled { opacity: 0.4; cursor: default; }
 /* ── The banner row (1D planner) ──────────────────── */
@@ -280,10 +279,8 @@ html { --strip-w: 26px; }
 /* 1D: the banner alone too; its details over it on hover, on a long press or with the keyboard */
 .with-card .has-img > :is(.bn-scrim, .bn-info) { opacity: 0; transition: opacity 0.18s ease; }
 .with-card .has-img .bn-title { pointer-events: none; }
-@media (hover: hover) {
-  .with-card:hover .has-img > :is(.bn-scrim, .bn-info) { opacity: 1; }
-  .with-card:hover .has-img .bn-title { pointer-events: auto; }
-}
+:where(html[data-ptr="mouse"]) .with-card:hover .has-img > :is(.bn-scrim, .bn-info) { opacity: 1; }
+:where(html[data-ptr="mouse"]) .with-card:hover .has-img .bn-title { pointer-events: auto; }
 .with-card .has-img:is(.info-on, :has(:focus-visible)) > :is(.bn-scrim, .bn-info) { opacity: 1; }
 .with-card .has-img:is(.info-on, :has(:focus-visible)) .bn-title { pointer-events: auto; }
 

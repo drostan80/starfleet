@@ -400,3 +400,22 @@ def test_a_part_inside_a_season_you_placed_by_hand_is_your_structure_and_stays(c
     r = run(conn, entries, facts)
     assert conn.execute("SELECT kind FROM season WHERE id = 'z-vp2000'").fetchone()[0] == "part"
     assert r["linked"] == 0 or r["plan"][0]["left"] == []  # nothing inside S1 was moved
+
+
+def test_a_part_keeps_its_number_when_it_gets_its_episodes(conn):
+    """2026-12-24: part 1 had no episodes yet when part 2 was added; the nightly pass gave it its
+    episodes and called it part 3."""
+    tvdb_season(conn, "z-s20000", 2, 25, 12, "2026-01-09T15:00:00Z")
+    for sid, number, anilist in (("z-p10000", 1, 501), ("z-p20000", 2, 502)):
+        conn.execute(
+            "INSERT INTO season (id, show_id, season_number, part_number, kind, parent_id,"
+            " anilist_id, status, source, created_at, updated_at) VALUES"
+            " (?, 's-lr0001', 2, ?, 'part', 'z-s20000', ?, 'planned', 'fribb', ?, ?)",
+            (sid, number, anilist, T, T))
+    row = conn.execute("SELECT * FROM season WHERE id = 'z-p10000'").fetchone()
+    parent = conn.execute("SELECT * FROM season WHERE id = 'z-s20000'").fetchone()
+    level_parts.apply(conn, {"parent": parent, "entries": [
+        {"row": row, "anilist_id": 501, "spans": [(25, 36)]}]})
+    assert [tuple(r) for r in conn.execute(
+        "SELECT part_number, abs_start, abs_end FROM season WHERE kind = 'part'"
+        " ORDER BY part_number")] == [(1, 25, 36), (2, None, None)]

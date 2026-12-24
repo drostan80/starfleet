@@ -15,14 +15,14 @@
 import {
   browseSeasonalAnime, browseTmdb,
   searchArrCandidates, addShowWithArr, addShow, skipShow,
-  setStatus, setSeasonStatus, setSeasonMapping,
-} from './api.js?v=38';
-import { showBanner } from './calendar.js?v=81';
+  setStatus, setSeasonStatus, setSeasonMapping, placeSeason, fetchShow, fetchAllShows, resolveReviewChoice,
+} from './api.js?v=40';
+import { showBanner } from './calendar.js?v=84';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_6, STATUS_LABELS as PICKER_LABELS, STATUS_ICON_CLASS, withConfirmation,
 } from './status-picker.js?v=2';
-import { remindKeep } from './keep.js?v=9';
+import { remindKeep } from './keep.js?v=11';
 import { _anilistSvg, _malSvg, _tvdbSvg, _imdbSvg, _tmdbMarkSvg, _tvmazeMarkSvg, _anidbMarkSvg, _syoboiSvg } from './icons.js?v=18';
 
 // ── Constants ────────────────────────────────────────────
@@ -242,6 +242,158 @@ export function confirmTvdbCheck(ev) {
   });
 }
 
+/** "season 2 of X", "another part of season 2 of X"… */
+export function placeText(p) {
+  const show = `<em>${_esc(p.showTitle)}</em>`;
+  if (p.kind === 'special') return `a special of ${show}`;
+  if (p.kind === 'part') return `another part of <strong>season ${p.season}</strong> of ${show}`;
+  return `<strong>season ${p.season}</strong> of ${show}`;
+}
+
+/**
+ * Where does this entry go? Shows LCARS's proposal and why, lets the user correct it.
+ * Resolves { choice: 'place', kind, season } | { choice: 'wait' | 'skip' | 'other' | 'cancel' }.
+ */
+function askPlace(p, name) {
+  return new Promise(resolve => {
+    const wait = p.kind === 'wait';
+    const overlay = document.createElement('div');
+    overlay.className = 'sequel-confirm-overlay';
+    overlay.innerHTML = `
+      <div class="sequel-confirm-dialog place-dialog" role="dialog" aria-modal="true" aria-label="Where does it go?">
+        <p class="place-name">${_esc(name)}</p>
+        <p>${wait ? `This continues <em>${_esc(p.showTitle)}</em>, which you <strong>skipped</strong>.`
+    : `This looks like ${placeText(p)}.`}</p>
+        <p class="place-why">Why: ${_esc(p.why)}.</p>
+        ${p.unsure ? `<p class="place-moves">${_esc(p.unsure)}</p>` : ''}
+        ${p.moves ? `<p class="place-moves">${_esc(p.moves)}</p>` : ''}
+        ${wait ? '' : `<div class="place-form">
+          <label>Add it as <select>
+            <option value="season">season</option>
+            <option value="part">another part of season</option>
+            <option value="special">a special</option></select></label>
+          <input type="number" min="1" step="1" inputmode="numeric" aria-label="Season number" value="${p.season ?? ''}">
+        </div>`}
+        <div class="sequel-confirm-btns">
+          ${wait ? '<button data-c="skip" class="btn-confirm">Skip this one too</button><button data-c="wait">Plan it anyway</button>'
+    : '<button data-c="place" class="btn-confirm">Add it there</button>'}
+          <button data-c="cancel" class="btn-cancel">Cancel</button>
+        </div>
+        ${wait ? '' : `<p class="sequel-confirm-separate">Not right?
+          <button data-c="other">It continues another show…</button>
+          <button data-c="wait">Keep it waiting for TVDB</button></p>`}
+      </div>`;
+    document.body.appendChild(overlay);
+    const kind = overlay.querySelector('select');
+    const num = overlay.querySelector('input');
+    if (kind) {
+      kind.value = p.kind;
+      kind.onchange = () => { num.hidden = kind.value === 'special'; };
+      kind.onchange();
+    }
+    const done = (answer) => { document.removeEventListener('keydown', esc); overlay.remove(); resolve(answer); };
+    const esc = (e) => { if (e.key === 'Escape') done({ choice: 'cancel' }); };
+    document.addEventListener('keydown', esc);
+    overlay.querySelectorAll('[data-c]').forEach(b => {
+      b.onclick = () => {
+        if (b.dataset.c !== 'place') return done({ choice: b.dataset.c });
+        const season = parseInt(num.value, 10);
+        if (kind.value !== 'special' && !(season > 0)) { num.focus(); return; }
+        done({ choice: 'place', kind: kind.value, season: kind.value === 'special' ? null : season });
+      };
+    });
+    overlay.querySelector('.btn-confirm').focus();
+  });
+}
+
+/** It continues something the user dropped or skipped: the same question as in Reviews, where it stays
+ * when this is closed without an answer. Resolves a review choice id, or null. */
+function askStopped(p) {
+  return new Promise(resolve => {
+    const overlay = document.createElement('div');
+    overlay.className = 'sequel-confirm-overlay';
+    const yes = p.kind === 'wait' ? 'Yes, add it (it waits for TVDB)'
+      : `Yes, add it as ${p.kind === 'special' ? 'a special' : `${p.kind === 'part' ? 'a part of ' : ''}season ${p.season}`}`;
+    overlay.innerHTML = `
+      <div class="sequel-confirm-dialog place-dialog" role="dialog" aria-modal="true" aria-label="Are you sure?">
+        <p class="place-name">Are you sure?</p>
+        <p>${_esc(p.question)}</p>
+        <p class="place-why">Why: ${_esc(p.why)}.</p>
+        ${p.unsure ? `<p class="place-moves">${_esc(p.unsure)}</p>` : ''}
+        <div class="place-choices">
+          <button data-c="no_skip_entry" class="main">No, skip it</button>
+          <button data-c="yes_add_season">${_esc(yes)}</button>
+          <button data-c="add_as_other_show">Wrong match: it is a different show, add it separately</button>
+          <button data-c="remove_entry">Remove it, keep nothing</button>
+        </div>
+        <p class="sequel-confirm-separate"><button data-c="">Decide later (it stays in Reviews)</button></p>
+      </div>`;
+    document.body.appendChild(overlay);
+    const done = (v) => { document.removeEventListener('keydown', esc); overlay.remove(); resolve(v || null); };
+    const esc = (e) => { if (e.key === 'Escape') done(null); };
+    document.addEventListener('keydown', esc);
+    overlay.querySelectorAll('[data-c]').forEach(b => { b.onclick = () => done(b.dataset.c); });
+    overlay.querySelector('.main').focus();
+  });
+}
+
+/**
+ * An entry that continues a show LCARS knows: ask where it goes, then save the answer whatever it is.
+ * The status picked is the new season's, never the whole show's.
+ * Returns { seasonId, showId, status, message }, { later } or { removed } with a message, or null
+ * when cancelled.
+ */
+export async function settlePlace(sequel, { name, status, skipInput, onBusy = () => {} }) {
+  let p = sequel.place;
+  const entry = { anilistId: sequel.sequelAnilistId, malId: sequel.sequelMalId, title: name };
+  if (p.reviewId) {
+    onBusy(false);
+    const choice = await askStopped(p);
+    if (!choice) return { later: true, message: 'Waiting for your answer in Reviews' };
+    onBusy(true);
+    const r = await resolveReviewChoice(p.reviewId, choice);
+    if (choice === 'remove_entry') return { removed: true, message: 'Removed: nothing was kept' };
+    return {
+      seasonId: null, showId: null, status: choice === 'no_skip_entry' ? 'SKIPPED' : status,
+      message: r.resolutionNote,
+    };
+  }
+  for (;;) {
+    onBusy(false);
+    const a = await askPlace(p, name);
+    if (a.choice === 'cancel') return null;
+    if (a.choice === 'other') {
+      const chosen = await pickCorrectParent();
+      if (!chosen) continue;
+      const show = await fetchShow(chosen.id);
+      const next = Math.max(0, ...show.seasons.filter(s => s.anilistId || s.malId).map(s => s.seasonNumber || 0)) + 1;
+      p = { showId: chosen.id, showTitle: chosen.title, kind: 'season', season: next, why: 'you chose this show; the number is its next season' };
+      continue;
+    }
+    onBusy(true);
+    if (a.choice === 'skip') {
+      const { wantedStatus, tvdbCandidateId, unmonitored, ...skip } = skipInput;
+      const show = await skipShow(skip);
+      return { seasonId: null, showId: show.id, status: 'SKIPPED', message: 'Skipped' };
+    }
+    const vars = a.choice === 'wait' ? { ...entry, kind: 'wait', status }
+      : { ...entry, showId: p.showId, kind: a.kind, seasonNumber: a.season, status };
+    let season;
+    try {
+      await withConfirmation(async (confirmed) => { season = await placeSeason({ ...vars, confirmed }); });
+    } catch (err) { // e.g. that season is taken: say so and ask again, nothing was changed
+      showBanner(err.message, 'error');
+      continue;
+    }
+    const where = a.kind === 'special' ? 'a special' : `${a.kind === 'part' ? 'a part of ' : ''}season ${a.season}`;
+    return {
+      seasonId: season.id, showId: season.show?.id || null, status,
+      message: a.choice === 'wait' ? 'Kept in the List’s “waiting for TVDB” section'
+        : `Added as ${where} of ${p.showTitle}`,
+    };
+  }
+}
+
 export function confirmSequelAttach(sequel) {
   return new Promise(resolve => {
     const overlay = document.createElement('div');
@@ -291,7 +443,6 @@ export function confirmSequelAttach(sequel) {
  * Promise<{id, title} | null> (null on cancel).
  */
 export async function pickCorrectParent() {
-  const { fetchAllShows } = await import('./api.js');
   const allShows = await fetchAllShows();
   const candidates = allShows.filter(s => s.tracked && s.trackingSpace === 'anime');
 
@@ -344,7 +495,6 @@ export async function pickCorrectParent() {
  * the same setSeasonMapping path attachSequel already uses.
  */
 export async function attachSequelToChosenParent(parentShowId, anilistId, malId) {
-  const { fetchShow, setSeasonMapping } = await import('./api.js');
   const parent = await fetchShow(parentShowId);
   const nextSeason = Math.max(0, ...parent.seasons.map(s => s.seasonNumber || 0)) + 1;
   await setSeasonMapping(parentShowId, nextSeason, anilistId, malId);
@@ -541,11 +691,14 @@ let seenEnd = null;     // watches the end of the page: more is loaded when it c
 let endInView = false;
 let ownPages = 0;       // pages loaded by itself since you last scrolled; stops at 5
 
+/** Not decided on, and not something that continues a show or season you dropped or skipped. */
+const undecided = (i) => effectiveStatus(i) === 'NOT_IN_LCARS' && !i.followsStopped && !i.inReview;
+
 function renderDiscover(fresh, first) {
   if (first) { resultsEl.innerHTML = ''; ownPages = 0; }
   resultsEl.querySelector('.disc-end')?.remove();
   for (const item of fresh) {
-    if (effectiveStatus(item) === 'NOT_IN_LCARS') resultsEl.appendChild(createDiscoverCard(item));
+    if (undecided(item)) resultsEl.appendChild(createDiscoverCard(item));
   }
   const end = document.createElement('div');
   end.className = 'disc-end';
@@ -561,7 +714,7 @@ function countDiscover() {
   const el = document.getElementById('disc-count');
   const end = resultsEl?.querySelector('.disc-end');
   if (view !== 'discover' || !end) return;
-  const left = items.filter((i) => effectiveStatus(i) === 'NOT_IN_LCARS').length;
+  const left = items.filter(undecided).length;
   if (el) el.textContent = `${left} to decide${hasNextPage ? ' so far' : ''} · ${items.length - left} already decided`;
   end.replaceChildren();
   if (hasNextPage) {
@@ -633,7 +786,14 @@ function createDiscoverCard(item) {
   });
   const cover = make('div', 'disc-cover'); // outside the art, which cuts off what sticks out: the status flower does
   cover.append(art, picker);
-  card.append(cover, title, make('div', 'disc-facts', facts.filter(Boolean).join(' · ')), acts, make('p', 'disc-done'), make('div', 'cand-spinner'));
+  const follows = make('div', 'disc-follows');
+  if (item.followsTitle) {
+    const st = (item.followsStatus || '').toLowerCase();
+    follows.textContent = `Continues ${item.followsTitle}`;
+    if (st) follows.append(' · ', make('b', `st-${st}`, st));
+    follows.title = follows.textContent;
+  }
+  card.append(cover, title, make('div', 'disc-facts', facts.filter(Boolean).join(' · ')), follows, acts, make('p', 'disc-done'), make('div', 'cand-spinner'));
   return card;
 }
 
@@ -1317,8 +1477,14 @@ async function onAnimeChipClick(card, item, status) {
     return;
   }
 
-  // Show-level match: change show status
-  if (item.lcarsShowId) {
+  if (item.settled) {
+    showBanner('Just decided: reload the page to change it', 'info');
+    return;
+  }
+
+  // Show-level match: change show status. An entry that is only recorded as skipped is in no list:
+  // un-skipping it adds it, below.
+  if (item.lcarsShowId && item.lcarsStatus !== 'SKIPPED') {
     card.classList.add('loading');
     try {
       await withConfirmation((c) => setStatus(item.lcarsShowId, status, c));
@@ -1349,6 +1515,7 @@ async function onAnimeChipClick(card, item, status) {
     };
 
     let show;
+    if (status !== 'SKIPPED') input.wantedStatus = status;
 
     if (status === 'SKIPPED') {
       show = await skipShow(input);
@@ -1470,11 +1637,11 @@ async function handleAddError(err, card, item, input, status) {
     card.classList.remove('loading');
     return true;
   }
-  // Already tracked — not an error, just inform.
+  // Already tracked — not an error: show the status it really has.
   const tracked = err.message.match(/already tracked \(show ([^)]+)\)/);
   if (tracked) {
     item.lcarsShowId = tracked[1];
-    item.lcarsStatus = 'PLANNED';
+    item.lcarsStatus = (await fetchShow(tracked[1])).status;
     refreshCard(card, item);
     showBanner('Already tracked', 'info');
     card.classList.remove('loading');
@@ -1483,6 +1650,30 @@ async function handleAddError(err, card, item, input, status) {
 
   // Sequel detected — ask user to confirm season attach.
   const sequel = parseSequelError(err.message);
+  if (sequel?.place) {
+    const placed = await settlePlace(sequel, {
+      name: item.titleEnglish || item.titleRomaji || item.titleNative, status, skipInput: input,
+      onBusy: (on) => card.classList.toggle('loading', on),
+    });
+    if (placed?.later || placed?.removed) {
+      item.inReview = !!placed.later;
+      item.removed = !!placed.removed;
+      refreshCard(card, item);
+      showBanner(placed.message, 'info');
+    } else if (placed) {
+      item.lcarsSeasonId = placed.seasonId;
+      item.lcarsSeasonStatus = placed.seasonId ? placed.status : null;
+      item.lcarsShowId = placed.showId;
+      item.lcarsStatus = placed.status;
+      item.settled = !placed.seasonId;
+      refreshCard(card, item);
+      showBanner(placed.message, 'ok');
+    } else {
+      showBanner('Cancelled: nothing was changed', 'info');
+    }
+    card.classList.remove('loading');
+    return true;
+  }
   if (sequel) {
     const choice = await confirmSequelAttach(sequel);
     if (choice === 'attach') {
@@ -1584,8 +1775,8 @@ async function onTmdbChipClick(card, item, status) {
   const eff = effectiveStatus(item);
   if (eff === status) return;
 
-  // Already tracked: change show status
-  if (item.lcarsShowId) {
+  // Already tracked: change show status (only recorded as skipped: un-skipping it adds it, below)
+  if (item.lcarsShowId && item.lcarsStatus !== 'SKIPPED') {
     card.classList.add('loading');
     try {
       await withConfirmation((c) => setStatus(item.lcarsShowId, status, c));
@@ -1703,7 +1894,11 @@ function refreshCard(card, item) {
     wrap.style.opacity = eff === 'NOT_IN_LCARS' ? '0.5' : '';
   }
   const done = card.querySelector('.disc-done');
-  if (done) { done.textContent = PICKER_LABELS[eff] || ''; countDiscover(); }
+  if (done) {
+    done.textContent = item.removed ? 'Removed' : item.inReview ? 'Waiting in Reviews' : PICKER_LABELS[eff] || '';
+    if (item.inReview || item.removed) card.classList.add('tracked');
+    countDiscover();
+  }
   // Re-apply filters in case status changed visibility
   applyFilters();
 }

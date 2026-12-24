@@ -539,6 +539,13 @@ An episode can be unaired but watched (pre-air showing, leak…).
     all of them?"). `[clarified 2026-09-27, Q-J4]`
   - Example: S1 watched, S2 dropped, S3 skipped → show is **dropped** (R2.13),
     S4 auto-marks **skipped**.
+  - **On the Add page too** `[user 2026-12-24]`: an entry AniList links to a show you paused, dropped
+    or skipped, or to a **full season** (never season 0, never a decimal season) you paused,
+    dropped or skipped with no later season still followed, is **recorded as skipped** when the page meets
+    it: seen under "Everything", un-skipped there or on the show page. A match by title alone
+    never skips anything. If you add such an entry yourself, a **review** asks first: yes, add
+    it / no, skip it / remove it, keep nothing / wrong match, a different show. Un-skipping an
+    entry already recorded as skipped is itself the answer: no review.
 - **R2.17** Last season watching → show watching; that season set completed → show
   completed; when a new (planned) season is added → show reverts to planned; and so
   on.
@@ -574,6 +581,10 @@ An episode can be unaired but watched (pre-air showing, leak…).
   rules apply from that manual status. The UI may show a message explaining the
   effect (e.g. "setting this season completed will mark x (unaired) episodes
   watched").
+- **R3.4a An added entry finds the show it continues** `[user 2026-12-24]`: by AniList's "follows"
+  link, then a shared TVDB id, then the same title in any language or alias. Its season comes
+  from the episode order (R1.10a): the empty season it fills, a part of a season, or the next
+  one. LCARS **asks with one click**; a title match never links by itself.
 - **R3.5** A season found automatically (AniList relation, Fribb or other) as
   related to a previous one **but linked to a different TVDB id**:
   - that show is tracked → add it to that show with the corresponding status;
@@ -1012,3 +1023,4 @@ Asked 2026-09-27. Answers move into the rules above and are logged in §10.
 - 2026-10-10 — §7: a UI change is validated by the user on a test server (`scripts/ui_test_server.sh`) before any tag or CI.
 - 2026-12-18 — R1.0c (a completed show Sonarr lists as continuing is refreshed weekly), R5.8 (only a TVDB season and its parts touch Sonarr; a part stops it only when every part is stopped).
 - 2026-12-18 — R1.11c (a split season's episodes are all held by its parts; the nightly repair of part spans); §7: every release adds a `CHANGELOG.md` entry, shown on the Settings page with the live version.
+- 2026-12-24 — R2.16 (what continues a stopped show or full season is recorded as skipped on the Add page, and asked in Reviews if you add it), R3.4a (an added entry finds its show and season; asked with one click).

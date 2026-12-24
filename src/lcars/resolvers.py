@@ -819,6 +819,23 @@ def resolve_individual_seasons(*_):
     return [dict(r) for r in rows]
 
 
+@query.field("waitingSeasons")
+async def resolve_waiting_seasons(*_):
+    from lcars import placement
+
+    return await placement.without_waiting(lambda: placement.suggestions(db.get_connection()))
+
+
+@query.field("tvdbPreview")
+def resolve_tvdb_preview(_, info, season_id, tvdb_id, season_number=None):
+    from lcars import placement
+
+    try:
+        return placement.preview(db.get_connection(), season_id, tvdb_id, season_number)
+    except placement.Refused as e:
+        raise GraphQLError(str(e)) from None
+
+
 @query.field("show")
 def resolve_show(_, info, id):
     return _get_show(db.get_connection(), id)
@@ -3338,6 +3355,7 @@ def resolve_recent_grabs(_, info, service: str, page: int = 1, page_size: int = 
 @query.field("browseSeasonalAnime")
 async def resolve_browse_seasonal_anime(_, info, season, year, page=1):
     result = browse.fetch_seasonal_browse(db.get_connection(), season, year, page)
+    await browse.skip_what_follows_stopped(db.get_connection(), result)
     await browse.add_tvdb_links(result["items"])
     return result
 
@@ -3540,6 +3558,9 @@ def resolve_set_season_status(_, info, season_id, status=None, confirmed=False):
         # RULEBOOK R2.7, R2.15–R2.18 (phase 4): warnings (R3.4, Q-J4) come
         # back as a GraphQLError asking for confirmed: true.
         fx = status_rules.set_level_status(conn, season_id, status, client, confirmed=confirmed)
+        # un-skipping one part: its season is followed again, or the part would be on no list
+        if status in ("planned", "watching"):
+            fx.merge(status_rules.follow_part_again(conn, season_id, client))
     except status_rules.NeedsConfirmation as e:
         conn.rollback()
         raise GraphQLError(str(e)) from None
@@ -4947,6 +4968,55 @@ def resolve_resolve_review_choice(_, info, id, choice, note=None):
             conn.commit()
         raise GraphQLError(str(e)) from None
     return _get_pending_review(conn, id)
+
+
+@mutation.field("placeSeason")
+def resolve_place_season(_, info, kind, show_id=None, season_number=None, anilist_id=None,
+                         mal_id=None, title=None, waiting_season_id=None, status=None,
+                         confirmed=False):
+    """You said where an entry goes (the Add page's question, or a waiting season's button)."""
+    from lcars import add_check, placement
+
+    conn = db.get_connection()
+    client = require_client(info)
+    if client not in RESOLVING_CLIENTS:
+        raise GraphQLError(
+            f"{client!r} cannot place a season — only {sorted(RESOLVING_CLIENTS)} can")
+    if waiting_season_id:
+        row = conn.execute("SELECT * FROM season WHERE id = ? AND kind = 'individual_season'",
+                           (waiting_season_id,)).fetchone()
+        if row is None:
+            raise GraphQLError("this isn't waiting any more")
+        anilist_id, mal_id, title = row["anilist_id"], row["mal_id"], row["label"]
+    if anilist_id is None and mal_id is None:
+        raise GraphQLError("an AniList or MAL id is needed")
+    c = add_check.Candidate(add_check.USER, anilist_id=anilist_id, mal_id=mal_id,
+                            titles=[title] if title else [])
+    try:
+        if kind == "wait":
+            if add_check._season_by_list_id(conn, anilist_id, mal_id) is not None:
+                raise placement.Refused("LCARS already has this entry")
+            level_id = add_check.create_individual_season(conn, c)
+            list_sync.push(conn, level_id)
+        else:
+            level_id = placement.apply(conn, c, show_id, kind, season_number,
+                                       waiting=waiting_season_id)
+        if status and not waiting_season_id:
+            fx = status_rules.set_level_status(conn, level_id, status, client, confirmed=confirmed)
+            fx.merge(status_rules.follow_part_again(conn, level_id, client))
+            _apply_status_effects(
+                conn, season_mapping.get_season(conn, level_id)["show_id"], fx)
+        elif waiting_season_id:
+            fx = status_rules.follow_part_again(conn, level_id, client)
+            _apply_status_effects(
+                conn, season_mapping.get_season(conn, level_id)["show_id"], fx)
+            now_status = season_mapping.get_season(conn, level_id)["status"]
+            sonarr_sync.apply(conn, [(level_id, None, now_status)])  # R5.6/R5.8 on your status
+    except (placement.Refused, status_rules.NeedsConfirmation) as e:
+        conn.rollback()
+        raise GraphQLError(str(e)) from None
+    conn.commit()
+    return season_mapping.get_season(conn, level_id)
 
 
 @mutation.field("linkIndividualSeason")

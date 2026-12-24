@@ -78,6 +78,7 @@ class SequelDetectedError(ShowInputError):
     def __init__(
         self, parent_show_id: str, parent_title: str, next_season: int,
         sequel_anilist_id: int | None = None, sequel_mal_id: int | None = None,
+        place: dict | None = None,
     ):
         self.parent_show_id = parent_show_id
         self.parent_title = parent_title
@@ -91,6 +92,7 @@ class SequelDetectedError(ShowInputError):
             "nextSeason": next_season,
             "sequelAnilistId": sequel_anilist_id,
             "sequelMalId": sequel_mal_id,
+            **({"place": place} if place else {}),  # placement.propose: where, and why
         }, separators=(",", ":"))
         super().__init__(f"sequel_of:{payload}")
 
@@ -598,7 +600,11 @@ def _promote_stub(conn, show_id: str, input: dict) -> str:
     docstring already calls this safe "any time after (retry/
     refresh)"."""
     now = util.now_utc_iso()
-    conn.execute("UPDATE show SET tracked = 1, updated_at = ? WHERE id = ?", (now, show_id))
+    # Adding something you had skipped un-skips it: tracked but still "skipped" was on no list.
+    conn.execute(
+        "UPDATE show SET tracked = 1, updated_at = ?,"
+        " status = CASE status WHEN 'skipped' THEN 'planned' ELSE status END WHERE id = ?",
+        (now, show_id))
     existing_services = {
         row["service"]
         for row in conn.execute(
@@ -671,6 +677,84 @@ def _add_new_show_to_sonarr(conn, show_id: str, input: dict) -> None:
     conn.commit()
 
 
+def _ask_place(conn, input: dict) -> str | None:
+    """An anime entry that continues a show LCARS knows is never refused as "already tracked": you
+    are asked where it goes (SequelDetectedError with `place`, carried out by `placeSeason`).
+    Returns a show id only for an entry over several whole seasons (R1.22, attached as before);
+    None when it continues nothing, so it is a new show or a waiting season."""
+    from lcars import add_check, placement
+
+    if (input.get("media_shape") == "movie" or input.get("tracking_space") != "anime"
+            or input.get("skip_sequel_check") or input.get("tvdb_vetted")):
+        return None
+    if input.get("anilist_id") is None and input.get("mal_id") is None:
+        return None
+    c = add_check.Candidate(
+        add_check.USER,
+        anilist_id=int(input["anilist_id"]) if input.get("anilist_id") is not None else None,
+        mal_id=int(input["mal_id"]) if input.get("mal_id") is not None else None,
+        tvdb_id=int(input["tvdb_id"]) if input.get("tvdb_id") is not None else None,
+        titles=[input[k] for k in ("title_english", "title_romaji", "title_native")
+                if input.get(k)],
+    )
+    placement.with_anilist_id(c)
+    held = add_check._season_by_list_id(conn, c.anilist_id, c.mal_id)
+    if held is not None:
+        if held["show_id"] and conn.execute(
+                "SELECT tracked FROM show WHERE id = ?", (held["show_id"],)).fetchone()[0]:
+            raise ShowInputError(
+                f"this season is already tracked (show {held['show_id']}) — refusing to add it"
+                " twice")
+        return None  # waiting for TVDB, or a skipped show's: the callers know what to do
+    d = add_check.classify(conn, c, _try_load_fribb_dataset() or [])
+    if d.kind == "span":
+        add_check.apply_decision(conn, d, c)
+        conn.commit()
+        return d.show_id
+    if d.kind == "new_show":
+        return None
+    kinds = {"new_season": "season", "link_season": "season", "part": "part", "special": "special"}
+    show = conn.execute("SELECT * FROM show WHERE id = ?", (d.show_id,)).fetchone() \
+        if d.show_id else None
+    if d.kind in kinds and show is not None:
+        place = {"showId": show["id"], "showTitle": placement._name(show), "how": "id",
+                 "title": c.titles[0] if c.titles else None, "followsStatus": show["status"],
+                 "kind": kinds[d.kind], "season": d.season_number or None, "level": d.season_id,
+                 "why": d.reason, "moves": None,
+                 "stopped": placement.level_stopped(conn, show, d.season_id)
+                 or placement.stopped(conn, show)}
+    else:
+        place = placement.propose(conn, c, also=[show] if show is not None else [])
+    if place is None:
+        return None
+    unskip = conn.execute(  # an entry already recorded as skipped: wanting it now is the answer
+        "SELECT 1 FROM show_external_id x JOIN show s ON s.id = x.show_id WHERE s.tracked = 0 AND"
+        " s.status = 'skipped' AND x.service = 'anilist' AND x.external_id = ?",
+        (str(c.anilist_id),)).fetchone()
+    if place["stopped"] and unskip is None:  # it continues what you stopped: asked in Reviews
+        place["reviewId"], place["question"] = placement.open_review(
+            conn, c, dict(place), input.get("wanted_status") or "planned")
+        conn.commit()
+    raise SequelDetectedError(place["showId"], place["showTitle"], place["season"],
+                              sequel_anilist_id=c.anilist_id, sequel_mal_id=c.mal_id, place=place)
+
+
+def _waiting_season(conn, candidate) -> None:
+    """No TVDB id yet (R3.2, R3.6c): kept as a season waiting for TVDB, never a show without one.
+    Always raises: IndividualSeasonAdded (saved), or what is missing."""
+    from lcars import add_check, list_sync
+
+    if candidate.anilist_id is None and candidate.mal_id is None:
+        raise ShowInputError("no TVDB id — find the show on TVDB first (R3.2)")
+    held = add_check._season_by_list_id(conn, candidate.anilist_id, candidate.mal_id)
+    if held is not None and held["show_id"] is None:
+        raise IndividualSeasonAdded(held["id"], None, existing=True)
+    season_id = add_check.create_individual_season(conn, candidate)
+    list_sync.push(conn, season_id)  # mirrored like any season (R3.6b)
+    conn.commit()
+    raise IndividualSeasonAdded(season_id, candidate.titles[0] if candidate.titles else None)
+
+
 def add_checked(conn, input: dict, *, add_to_sonarr: bool = True) -> str:
     """Your own add (browse/add, addShowWithArr) through the one add check
     (phase 5, R3.1), mapped onto what the clients handle until phase 8:
@@ -684,10 +768,19 @@ def add_checked(conn, input: dict, *, add_to_sonarr: bool = True) -> str:
         tvdb_vetting,
     )
 
+    placed = _ask_place(conn, input)
+    if placed is not None:
+        return placed
     input = tvdb_vetting.vet(conn, input)  # PLAN-CODE 8.8: before anything is written
-    if input.get("skip_sequel_check") or input.get("media_shape") == "movie":
-        return create_show(conn, input)
     title_keys = ("title_english", "title_romaji", "title_native")
+    if input.get("skip_sequel_check") or input.get("media_shape") == "movie":
+        if (input.get("media_shape") == "episodic" and input.get("tracking_space") == "anime"
+                and input.get("tvdb_id") is None and not input.get("no_tvdb_ok")
+                and (input.get("anilist_id") or input.get("mal_id"))):
+            _waiting_season(conn, add_check.Candidate(  # "not that show": it waits for its own
+                add_check.USER, anilist_id=input.get("anilist_id"), mal_id=input.get("mal_id"),
+                titles=[input[k] for k in title_keys if input.get(k)]))
+        return create_show(conn, input)
     candidate = add_check.Candidate(
         add_check.USER,
         anilist_id=int(input["anilist_id"]) if input.get("anilist_id") is not None else None,
@@ -722,15 +815,7 @@ def add_checked(conn, input: dict, *, add_to_sonarr: bool = True) -> str:
             _add_new_show_to_sonarr(conn, show_id, {**input, "tvdb_id": d.tvdb_id})
         return show_id
     if d.kind == "individual_season":
-        # No TVDB id yet (R3.2, R3.6c): never a show without one.
-        from lcars import list_sync
-
-        if candidate.anilist_id is None and candidate.mal_id is None:
-            raise ShowInputError("no TVDB id — find the show on TVDB first (R3.2)")
-        season_id = add_check.create_individual_season(conn, candidate)
-        list_sync.push(conn, season_id)  # mirrored like any season (R3.6b)
-        conn.commit()
-        raise IndividualSeasonAdded(season_id, candidate.titles[0] if candidate.titles else None)
+        _waiting_season(conn, candidate)
     raise ShowInputError(d.reason or f"not added ({d.kind})")
 
 
@@ -912,6 +997,8 @@ def skip_show(conn, input: dict) -> str:
     Otherwise creates a new row with status='skipped', tracked=0, and
     inserts external-id links (same shape as create_show, minus the
     metadata fetch)."""
+    from lcars import add_check  # deferred: add_check imports this module lazily
+
     primary = input["primary_title"]
     title_field = f"title_{primary}"
     if not input.get(title_field):
@@ -927,6 +1014,20 @@ def skip_show(conn, input: dict) -> str:
         ).fetchone()
         if existing is None:
             existing_show_id = None
+    if existing_show_id is not None:
+        listed = {k: input.get(k) for k in ("anilist_id", "mal_id") if input.get(k) is not None}
+        if existing["tracked"] and listed and input["media_shape"] == "episodic" \
+                and add_check._season_by_list_id(conn, input.get("anilist_id"),
+                                                 input.get("mal_id")) is None:
+            # another season of a show you follow: this entry is skipped, the show is left alone
+            if conn.execute(
+                "SELECT 1 FROM show_external_id WHERE show_id = ? AND service IN ('anilist',"
+                " 'mal') AND external_id IN (?, ?)",
+                (existing_show_id, str(input.get("anilist_id")), str(input.get("mal_id"))),
+            ).fetchone() is None:
+                input = {k: v for k, v in input.items()
+                         if k not in ("tvdb_id", "tmdb_id", "imdb_id")}
+                existing_show_id = None
     if existing_show_id is not None:
         if existing["tracked"]:
             return existing_show_id  # already tracked — no-op
@@ -1563,6 +1664,21 @@ def amend_show_arr_link(
     return result
 
 
+def _remember_tmdb_id(conn, show_id: str, input: dict) -> None:
+    """A film or TV card you add turns out to be a show you follow: its TMDB id is kept on that show
+    (when it has none), so the card doesn't come back. Not for an anime entry, whose TMDB id is only
+    a title search's guess."""
+    if input.get("tmdb_id") is None or input.get("anilist_id") or input.get("mal_id"):
+        return
+    url = _TMDB_URL_TEMPLATES[input["media_shape"]].format(id=input["tmdb_id"])
+    conn.execute(
+        "INSERT INTO show_external_id (show_id, service, external_id, url, created_at)"
+        " SELECT ?, 'tmdb', ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM show_external_id"
+        " WHERE service = 'tmdb' AND (show_id = ? OR external_id = ?))",
+        (show_id, str(input["tmdb_id"]), url, util.now_utc_iso(), show_id, str(input["tmdb_id"])))
+    conn.commit()
+
+
 def create_show_with_arr_add(conn, input: dict) -> tuple[str, dict]:
     """B.21 — addShowWithArr's own backing logic. Returns (show_id,
     arr_result); arr_result carries sonarr_created/radarr_created/
@@ -1571,6 +1687,19 @@ def create_show_with_arr_add(conn, input: dict) -> tuple[str, dict]:
     docstring above for the full ordering rationale."""
     from lcars import tvdb_vetting
 
+    placed = _ask_place(conn, input)  # before Sonarr is touched, and before any refusal
+    if placed is not None:
+        return placed, {"sonarr_created": False, "radarr_created": False, "matched_title": None,
+                        "matched_tvdb_id": None, "matched_tmdb_id": None}
+    listed = input.get("anilist_id") is not None or input.get("mal_id") is not None
+    if listed and input.get("media_shape") == "episodic" and input.get("tmdb_id") is not None:
+        # that TMDB id came with a title search: another show's says nothing about this entry
+        owner = conn.execute(
+            "SELECT 1 FROM show_external_id x JOIN show s ON s.id = x.show_id"
+            " WHERE x.service = 'tmdb' AND x.external_id = ? AND s.tracked = 1",
+            (str(input["tmdb_id"]),)).fetchone()
+        if owner is not None:
+            input = {k: v for k, v in input.items() if k != "tmdb_id"}
     input = tvdb_vetting.vet(conn, input)  # PLAN-CODE 8.8: before Sonarr is touched
     primary = input["primary_title"]
     title_field = f"title_{primary}"
@@ -1608,6 +1737,7 @@ def create_show_with_arr_add(conn, input: dict) -> tuple[str, dict]:
                     sequel_anilist_id=input.get("anilist_id"),
                     sequel_mal_id=input.get("mal_id"),
                 )
+            _remember_tmdb_id(conn, existing_show_id, input)
             raise ShowInputError(
                 "a show already exists for one of these external ids and is already"
                 f" tracked (show {existing_show_id}) — refusing to create a duplicate"
@@ -1628,9 +1758,10 @@ def create_show_with_arr_add(conn, input: dict) -> tuple[str, dict]:
                 "SELECT tracked FROM show WHERE id = ?", (recheck_id,)
             ).fetchone()
             if recheck["tracked"]:
+                _remember_tmdb_id(conn, recheck_id, input)
                 raise ShowInputError(
                     "the resolved Sonarr/Radarr entry's own id already belongs to a"
-                    f" different, already-tracked LCARS show ({recheck_id}) — refusing to"
+                    f" different, already tracked (show {recheck_id}) — refusing to"
                     " create a duplicate or an orphaned Sonarr/Radarr entry"
                 )
             existing_show_id = recheck_id  # a different stub than originally matched

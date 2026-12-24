@@ -3,6 +3,21 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.55 — 2026-12-24
+- Adding a new season now finds the show it continues (AniList's own link, then the same title in any language) and
+  proposes the season by episode order. One click puts it there; a second cour becomes a part of its season.
+- "Waiting for TVDB" rows get the same suggestion with one button, and "Check this id" says what a TVDB id is before
+  anything changes.
+- What continues a show, or a full season, you paused, dropped or skipped is marked skipped by itself. It is under "Everything"
+  on the Add page, where you can un-skip it.
+- If you add something that continues a show you paused, dropped or skipped, a review asks first: add it, skip it, remove it, or
+  add it as a different show.
+- Discover shows which show an entry continues, and no longer offers again what you already added or skipped.
+- Fixed: clicking a score opened the show page. The play button is back at full size, with the blue one for episodes
+  stored on this device.
+- Fixed: adding a film or show you had skipped left it skipped, and on no list.
+- Fixed: a nightly job could renumber the first part of a split season.
+
 ## v0.4.54 — 2026-12-23
 - Calendar banners are now only the picture, like the posters: point at one (or press and hold on a touchscreen) and a
   panel beside it shows the title, episode, time and links. In Month, and in the 3-day and week planner; the 1-day

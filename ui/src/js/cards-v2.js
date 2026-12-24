@@ -119,6 +119,17 @@ function airTimeText(ep, withZone = true) {
 
 /* ── Showing the hover band without a mouse ─────────────── */
 
+/**
+ * Is the pointer in use a mouse (or a pen) or a finger? On <html> for the hover rules of the cards:
+ * `@media (hover)` describes the machine, and says "touch" for a mouse on some of them, which showed
+ * the details with their buttons switched off (user 2026-12-24).
+ */
+const setPointer = (kind) => { document.documentElement.dataset.ptr = kind; };
+setPointer(window.matchMedia('(hover: hover)').matches ? 'mouse' : 'touch');
+for (const type of ['pointerover', 'pointerdown']) {
+  window.addEventListener(type, (e) => setPointer(e.pointerType === 'touch' ? 'touch' : 'mouse'), { capture: true, passive: true });
+}
+
 let _infoDismissWired = false;
 
 /**
@@ -154,9 +165,9 @@ export function attachInfo(root) {
   let sy = 0;
   const cancel = () => clearTimeout(timer);
   root.addEventListener('touchstart', (e) => {
-    // a.ln-open covers a List poster: a press on it is a press on the card
-    if (e.target.closest?.('button, a:not(.ln-open)')) return;
-    held = false;
+    held = false;  // whatever is touched: a tap on a button after the hold must count
+    // a.ln-open and .ln-big cover a List poster: a press on them is a press on the card
+    if (e.target.closest?.('button:not(.ln-big), a:not(.ln-open)')) return;
     const t = e.touches[0];
     sx = t.clientX;
     sy = t.clientY;

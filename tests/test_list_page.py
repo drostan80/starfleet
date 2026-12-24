@@ -130,6 +130,36 @@ def test_what_is_on_the_server_per_season_show_and_film(conn):
     assert (by["s-film01"]["here"], by["s-film02"]["here"]) == (1, 0)
 
 
+def test_next_to_play_is_the_first_unwatched_episode_with_a_file(conn):
+    _show(conn)
+    _season(conn, "z-000001", 1)
+    _season(conn, "z-000002", 2)
+    _season(conn, "z-000003", 3, "skipped")
+    _episode(conn, 0, 1, file=True, kind="special")
+    _episode(conn, 1, 1, file=True, state="watched")
+    _episode(conn, 1, 2)
+    _episode(conn, 2, 2, file=True)
+    _episode(conn, 2, 1, file=True)
+    _episode(conn, 3, 1, file=True)
+    conn.execute("UPDATE episode SET file_path_sonarr = '/data/' || season || 'x' || episode"
+                 " WHERE available_via_sonarr = 'available'")
+    s = _one(conn)
+    assert s["next"][1:] == [2, 1, "/data/2x1"]
+    assert [z["next"] and z["next"][1:] for z in s["seasons"]] == [None, [2, 1, "/data/2x1"]]
+    conn.execute("UPDATE episode SET state = 'watched' WHERE season = 2")
+    assert _one(conn)["next"][1:] == [0, 1, "/data/0x1"]  # a special, when nothing else is left
+
+
+def test_next_to_play_of_a_film(conn):
+    more = {"shape": "movie", "available_via_radarr": "available", "file_path_radarr": "/data/f"}
+    _show(conn, "s-film01", **more)
+    _show(conn, "s-film02", "completed", **more)
+    _show(conn, "s-film03", shape="movie")
+    by = {s["id"]: s["next"] for s in list_page.build(conn)["shows"]}
+    assert by == {"s-film01": ["s-film01", None, None, "/data/f"],
+                  "s-film02": None, "s-film03": None}
+
+
 def test_last_watched_ignores_import_days(conn, monkeypatch):
     monkeypatch.setattr(list_page, "BULK_WATCH_DAY", 2)
     _show(conn)

@@ -47,9 +47,13 @@ def mem_db():
     conn.row_factory = sqlite3.Row
     conn.execute(
         "CREATE TABLE show ("
-        "  id TEXT PRIMARY KEY, status TEXT, tracked INTEGER DEFAULT 1"
+        "  id TEXT PRIMARY KEY, status TEXT, tracked INTEGER DEFAULT 1,"
+        "  media_shape TEXT DEFAULT 'episodic', display_title_override TEXT,"
+        "  title_english TEXT, title_romaji TEXT, title_native TEXT"
         ")"
     )
+    conn.execute("CREATE TABLE show_synonym (show_id TEXT, synonym TEXT)")
+    conn.execute("CREATE TABLE pending_review (field TEXT, entity_id TEXT, resolved_at TEXT)")
     conn.execute(
         "CREATE TABLE show_external_id ("
         "  show_id TEXT, service TEXT, external_id TEXT,"
@@ -127,7 +131,7 @@ def test_cache_expires(mem_db):
 
 
 def test_tracked_show_matched_via_show_external_id(mem_db):
-    mem_db.execute("INSERT INTO show VALUES ('s-abc', 'WATCHING', 1)")
+    mem_db.execute("INSERT INTO show (id, status, tracked) VALUES ('s-abc', 'WATCHING', 1)")
     mem_db.execute(
         "INSERT INTO show_external_id VALUES ('s-abc', 'anilist', '12345')"
     )
@@ -144,7 +148,7 @@ def test_tracked_show_matched_via_show_external_id(mem_db):
 
 
 def test_tracked_show_matched_via_season_anilist_id(mem_db):
-    mem_db.execute("INSERT INTO show VALUES ('s-def', 'PLANNED', 1)")
+    mem_db.execute("INSERT INTO show (id, status, tracked) VALUES ('s-def', 'PLANNED', 1)")
     mem_db.execute(
         "INSERT INTO season (id, show_id, season_number, anilist_id, status)"
         " VALUES ('z-s1', 's-def', 1, 67890, 'WATCHING')"
@@ -164,7 +168,7 @@ def test_tracked_show_matched_via_season_anilist_id(mem_db):
 
 
 def test_untracked_stub_ignored(mem_db):
-    mem_db.execute("INSERT INTO show VALUES ('s-stub', 'PLANNED', 0)")  # tracked=0
+    mem_db.execute("INSERT INTO show (id, status, tracked) VALUES ('s-stub', 'PLANNED', 0)")
     mem_db.execute(
         "INSERT INTO show_external_id VALUES ('s-stub', 'anilist', '11111')"
     )
@@ -256,7 +260,7 @@ def test_result_shape(mem_db):
 
 def test_tracked_show_external_ids_enriched(mem_db):
     """Tracked shows should carry tvdb/imdb/tmdb from show_external_id."""
-    mem_db.execute("INSERT INTO show VALUES ('s-enr', 'WATCHING', 1)")
+    mem_db.execute("INSERT INTO show (id, status, tracked) VALUES ('s-enr', 'WATCHING', 1)")
     mem_db.executemany(
         "INSERT INTO show_external_id VALUES (?, ?, ?)",
         [

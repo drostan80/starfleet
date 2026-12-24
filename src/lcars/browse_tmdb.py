@@ -87,6 +87,28 @@ def _cross_reference(
     return result
 
 
+def _cross_reference_titles(conn: sqlite3.Connection, items: list[dict], shape: str) -> dict:
+    """The anime ones you decided on in the anime tab, where a show keeps its AniList id and no TMDB
+    id: found by their Japanese original title, whole, against shows with no TMDB id at all."""
+    from lcars import placement
+
+    wanted = {i["id"]: placement.full_key(i.get("original_title") or i.get("original_name") or "")
+              for i in items if i.get("original_language") == "ja"}
+    if not any(wanted.values()):
+        return {}
+    known = {}
+    for r in conn.execute(
+        "SELECT id, status, tracked, title_native, title_romaji, title_english FROM show s"
+        " WHERE media_shape = ? AND tracking_space = 'anime' AND (tracked = 1 OR status ="
+        " 'skipped') AND NOT EXISTS (SELECT 1 FROM show_external_id x WHERE x.show_id = s.id"
+        " AND x.service = 'tmdb')", (shape,)):
+        for title in (r["title_native"], r["title_romaji"], r["title_english"]):
+            if title:
+                known.setdefault(placement.full_key(title), r)
+    return {tid: {"show_id": known[k]["id"], "status": known[k]["status"]}
+            for tid, k in wanted.items() if k and k in known}
+
+
 # ── Flattening ───────────────────────────────────────────────
 
 
@@ -175,7 +197,8 @@ def fetch_tmdb_tv(
 
     # Cross-reference
     tmdb_ids = [r["id"] for r in results]
-    lcars_matches = _cross_reference(conn, tmdb_ids)
+    lcars_matches = {**_cross_reference_titles(conn, results, "episodic"),
+                     **_cross_reference(conn, tmdb_ids)}
 
     items = [_flatten_tv(r, lcars_matches.get(r["id"])) for r in results]
 
@@ -205,7 +228,8 @@ def fetch_tmdb_movies(
     results = tmdb_page.get("results") or []
 
     tmdb_ids = [r["id"] for r in results]
-    lcars_matches = _cross_reference(conn, tmdb_ids)
+    lcars_matches = {**_cross_reference_titles(conn, results, "movie"),
+                     **_cross_reference(conn, tmdb_ids)}
 
     items = [_flatten_movie(r, lcars_matches.get(r["id"])) for r in results]
 

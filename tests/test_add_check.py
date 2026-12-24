@@ -1,5 +1,6 @@
 """The one add check (PLAN-CODE phase 5.1) — RULEBOOK R3.1–R3.7a, R4.7."""
 
+import json
 import os
 import sqlite3
 import subprocess
@@ -204,8 +205,18 @@ def test_your_add_of_a_new_tvdb_season_asks_to_add_it_as_season_n(conn, monkeypa
     assert (err.value.parent_show_id, err.value.next_season) == ("s-mush01", 3)
 
 
-def test_your_add_of_another_cour_is_added_to_the_show(conn, monkeypatch):
-    assert _user_add(conn, monkeypatch, anilist_id=127720) == "s-mush01"
+def test_your_add_of_another_cour_asks_then_splits_the_season(conn, monkeypatch):
+    from lcars import placement, shows
+
+    conn.execute("UPDATE season SET score = 9, list_sync = 1, status_set_manually = 1"
+                 " WHERE id = 'z-mush01'")
+    with pytest.raises(shows.SequelDetectedError) as err:
+        _user_add(conn, monkeypatch, anilist_id=127720)
+    place = json.loads(str(err.value)[len("sequel_of:"):])["place"]
+    assert (place["kind"], place["season"], place["showId"]) == ("part", 1, "s-mush01")
+    placement.apply(conn, _c(USER, anilist_id=127720), "s-mush01", "part", 1)
+    first = conn.execute("SELECT * FROM season WHERE anilist_id = 108465").fetchone()
+    assert (first["kind"], first["score"], first["list_sync"]) == ("part", 9, 1)
     assert conn.execute(
         "SELECT COUNT(*) FROM season WHERE parent_id = 'z-mush01' AND kind = 'part'"
     ).fetchone()[0] == 2

@@ -27,7 +27,7 @@ hypothetical. Reset alongside the throttle for the same reason.
 
 import pytest
 
-from lcars import anilist_client, level_reconcile, watch_reconcile
+from lcars import anilist_client, level_reconcile, placement, watch_reconcile
 
 
 @pytest.fixture(autouse=True)
@@ -74,6 +74,9 @@ def _no_real_anilist_facts(monkeypatch):
         raise anilist_client.AniListError("AniList is not reachable in tests")
 
     monkeypatch.setattr(level_reconcile, "facts_for", offline)
+    monkeypatch.setattr(placement, "links_for", offline)
+    placement._cache.clear()
+    placement._refused_at = 0.0
 
 
 @pytest.fixture

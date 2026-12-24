@@ -41,17 +41,17 @@ html[data-design="glass"] .ln-bar { background: rgba(18,20,46,.82); -webkit-back
 .ln-none { position: absolute; inset: 0; display: grid; place-items: center; padding: 14px; text-align: center; font: 600 15px/1.3 var(--font-head); color: var(--muted); overflow: hidden; overflow-wrap: anywhere; }
 .card2-art img { position: relative; z-index: 1; }
 .card2-art > a.ln-open { position: absolute; inset: 0; z-index: 1; }
-.ln-score, .ln-tag { position: absolute; top: 7px; z-index: 3; padding: 4px 7px; border-radius: 7px; border: 0; background: rgba(8,9,13,.8); color: #fff; font: 600 11.5px/1 var(--font-mono); }
-.ln-score { left: 7px; } .ln-tag { right: 7px; } /* the links open over the left edge: a button there would be covered */
+.ln-tag { position: absolute; top: 7px; z-index: 3; padding: 4px 7px; border-radius: 7px; border: 0; background: rgba(8,9,13,.8); color: #fff; font: 600 11.5px/1 var(--font-mono); }
+.ln-tag { right: 7px; } /* the links open over the left edge: a button there would be covered */
 button.ln-tag { cursor: pointer; background: var(--accent); color: var(--on-accent); }
-.card2:is(:hover, .info-on, :has(:focus-visible)) :is(.ln-score, .ln-tag:not(button)) { opacity: 0; }
+:where(html[data-ptr="mouse"]) .card2:hover .ln-tag:not(button), .card2:is(.info-on, :has(:focus-visible)) .ln-tag:not(button) { opacity: 0; }
 .card2:hover .card2-top { padding-top: 10px; } .card2:has(button.ln-tag):is(:hover, .info-on) .card2-title { padding-top: 26px; }
 html:is([data-design="modern"], [data-design="cinema"]) .card2:has(button.ln-tag):is(:hover, .info-on) .card2-title { padding-top: 0; }
 .ln-prog { position: absolute; left: 0; right: 26px; bottom: 0; height: 4px; z-index: 3; background: rgba(0,0,0,.6); }
 .ln-prog i { display: block; height: 100%; background: var(--st-completed); }
-.ln-why { position: absolute; left: 6px; right: 6px; bottom: 12px; z-index: 3; display: flex; flex-wrap: wrap; gap: 4px; pointer-events: none; }
+.ln-why { position: absolute; left: 6px; right: 6px; bottom: 38px; z-index: 3; display: flex; flex-wrap: wrap; gap: 4px; pointer-events: none; }
 .ln-why span { padding: 4px 6px; border-radius: 5px; background: rgba(8,9,13,.85); color: #fff; font: 600 11px/1 var(--font-ui); }
-.card2:is(:hover, .info-on, :has(:focus-visible)) .ln-here { opacity: 0; } /* Modern and Cinema put the details there */
+:where(html[data-ptr="mouse"]) .card2:hover .ln-here, .card2:is(.info-on, :has(:focus-visible)) .ln-here { opacity: 0; } /* Modern and Cinema put the details there */
 .ln-why:not(.ln-here) ~ .ln-here { bottom: auto; top: 34px; }
 
 /* selecting */
@@ -89,14 +89,28 @@ html[data-design="glass"] .ln-table th { background: #1b1d40; }
 .ln-score-in { width: 56px; box-sizing: border-box; padding: 5px 6px; margin-right: -7px; border: 1px solid var(--accent); border-radius: 6px; background: var(--surface-2); color: var(--text); font: inherit; text-align: right; outline: none; }
 .selecting .ln-score-btn { pointer-events: none; }
 .ln-only { display: flex; align-items: center; gap: 9px; margin-top: 16px; cursor: pointer; } .ln-only input { width: 17px; height: 17px; accent-color: var(--accent); }
-/* on a poster, in the panel that opens on hover */
-.ln-rate { height: 26px; margin-top: 5px; display: flex; justify-content: center; pointer-events: none; }
-.ln-rate .ln-score-btn { margin: 0; padding: 4px 9px; border-color: rgba(255,255,255,.3); background: rgba(8,9,13,.6); color: #fff; font: 600 12px/1 var(--font-mono); }
-.ln-rate .ln-score-btn.avg { color: rgba(255,255,255,.75); } .ln-rate .ln-score-in { margin: 0; height: 26px; text-align: center; font: 600 12.5px/1 var(--font-mono); background: var(--surface); }
-@media (hover: hover) { .card2:hover .ln-rate { pointer-events: auto; } }
-.card2:is(.info-on, :has(:focus-visible)) .ln-rate, .card2:has(.ln-score-in) .ln-rate { pointer-events: auto; }
-.card2:has(.ln-score-in) .card2-frost { opacity: 1; }
-.selecting .ln-rate { visibility: hidden; }
+/* on a poster: one place, in sight and clickable all the time; without a score it comes with the details */
+.card2-art > :is(.ln-score-btn, .ln-score-in).star { position: absolute; right: 30px; bottom: 9px; z-index: 5; box-sizing: border-box; height: 24px; margin: 0; padding: 0 8px; min-width: 0; border-radius: 7px; font: 600 12px/22px var(--font-mono); text-align: center; }
+.card2-art > .ln-score-btn.star { border-color: rgba(255,255,255,.3); background: rgba(8,9,13,.8); color: #fff; }
+.card2-art > .ln-score-btn.star::before { content: ''; position: absolute; inset: -9px -5px -9px -10px; } /* a near miss is not a click on the poster */
+.card2-art > .ln-score-btn.star.avg { color: rgba(255,255,255,.75); }
+.card2-art > .ln-score-in.star { width: 56px; background: var(--surface); }
+.card2-art > .ln-score-btn.none { opacity: 0; pointer-events: none; }
+:where(html[data-ptr="mouse"]) .card2:hover .card2-art > .ln-score-btn.none, .card2:is(.info-on, :has(:focus-visible)) .card2-art > .ln-score-btn.none { opacity: 1; pointer-events: auto; }
+html:is([data-design="modern"], [data-design="cinema"]) #list-grid .card2-top { padding-bottom: 40px; } /* their details are at the bottom */
+.selecting .ln-score-btn.star { visibility: hidden; }
+#list-grid .card2-title { padding-inline: 0; } /* no round buttons beside it here */
+
+/* ▶ on a poster */
+.ln-big { position: absolute; z-index: 2; left: 50%; top: 50%; width: 88px; height: 88px; transform: translate(-50%, -50%); padding: 0; border: 0; border-radius: 50%; background: none; color: rgba(255,255,255,.94); cursor: pointer; display: grid; place-items: center; }
+.ln-big.whole { left: 0; top: 0; width: 100%; height: 100%; transform: none; border-radius: 0; }
+.ln-big span { margin-top: 18px; display: grid; justify-items: center; gap: 5px; font-size: 2.9rem; line-height: 1; text-shadow: 0 0 3px rgba(0,0,0,.95), 0 0 3px rgba(0,0,0,.95), 0 2px 8px rgba(0,0,0,.9); -webkit-text-stroke: 1px rgba(0,0,0,.55); transition: transform .15s; }
+.ln-big small { padding: 4px 7px; border-radius: 6px; background: rgba(8,9,13,.8); color: #fff; font: 600 11.5px/1 var(--font-mono); text-shadow: none; -webkit-text-stroke: 0; }
+html:is([data-design="modern"], [data-design="cinema"]) .ln-big.whole span { margin-top: -62px; }
+.ln-big:hover span { transform: scale(1.12); }
+.ln-big:focus-visible { outline-offset: -4px; }
+.on-device .ln-big { color: var(--st-completed); }
+.selecting .ln-big { visibility: hidden; }
 /* undo */
 .ln-undo { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 2147480000; display: flex; align-items: center; gap: 16px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 10px 10px 13px 18px; border: var(--bw, 1px) solid var(--border); border-radius: var(--r, 10px); background: var(--pop, var(--surface)); color: var(--text); box-shadow: var(--pop-sh, 0 12px 40px rgba(0,0,0,.6)); font: 600 14px/1.3 var(--font-ui); overflow: hidden; }
 html[data-design="glass"] .ln-undo { background: #1b1d40; }
@@ -155,6 +169,10 @@ html[data-design="glass"] .ln-dialog { background: rgba(27,30,62,.86); -webkit-b
                      background: transparent; color: var(--text); cursor: pointer; }
 .indiv-del { padding: 3px 10px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--st-dropped); font: 600 12px var(--font-ui); cursor: pointer; }
 .indiv-del:hover { border-color: var(--st-dropped); }
+.indiv-place { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13.5px; }
+.indiv-place .indiv-why { flex-basis: 100%; color: var(--muted); font-size: 12px; } .indiv-place .indiv-msg.error { flex-basis: 100%; color: #e5484d; }
+.indiv-place button, .indiv-link button.yes { padding: 4px 12px; border: 1px solid transparent; border-radius: 5px; background: var(--accent); color: var(--on-accent, #fff); font: 700 12.5px/1.3 var(--font-ui); cursor: pointer; }
+.indiv-row > .indiv-msg { flex-basis: 100%; font-size: 13px; }
 .indiv-link .indiv-msg { flex-basis: 100%; }
 .indiv-link .indiv-msg.error { color: #e5484d; }
 .indiv-row .indiv-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }

@@ -1177,6 +1177,31 @@ export async function browseTmdb(year, month, mediaType = 'ALL', page = 1) {
   return data.browseTmdb;
 }
 
+/** Puts an AniList/MAL entry where the user said (kind: season | part | special | wait). */
+export async function placeSeason(vars) {
+  const data = await gql(`
+    mutation PlaceSeason($showId: ID, $kind: String!, $seasonNumber: Int, $anilistId: Int, $malId: Int,
+        $title: String, $waitingSeasonId: ID, $status: ShowStatus, $confirmed: Boolean) {
+      placeSeason(showId: $showId, kind: $kind, seasonNumber: $seasonNumber, anilistId: $anilistId, malId: $malId,
+        title: $title, waitingSeasonId: $waitingSeasonId, status: $status, confirmed: $confirmed) {
+        id status show { id displayTitle }
+      }
+    }`, vars);
+  return data.placeSeason;
+}
+
+/** What each waiting season seems to continue. Asks AniList, so it is loaded after the list itself. */
+export async function fetchWaitingSeasons() {
+  return (await gql(`{ waitingSeasons { seasonId title
+    place { showId showTitle kind season why moves followsStatus stoppedStatus } } }`)).waitingSeasons;
+}
+
+export async function fetchTvdbPreview(seasonId, tvdbId, seasonNumber) {
+  return (await gql(`query($s: ID!, $t: Int!, $n: Int) {
+    tvdbPreview(seasonId: $s, tvdbId: $t, seasonNumber: $n) { title effect ok } }`,
+  { s: seasonId, t: tvdbId, n: seasonNumber })).tvdbPreview;
+}
+
 export async function browseSeasonalAnime(season, year, page = 1) {
   const data = await gql(`
     query BrowseSeasonal($season: AnimeSeason!, $year: Int!, $page: Int) {
@@ -1189,6 +1214,7 @@ export async function browseSeasonalAnime(season, year, page = 1) {
           studioNames startDate
           lcarsShowId lcarsStatus
           lcarsSeasonId lcarsSeasonStatus lcarsSeasonSource lcarsSeasonMatched
+          followsShowId followsTitle followsStatus followsStopped inReview
         }
         currentPage lastPage total hasNextPage source
       }

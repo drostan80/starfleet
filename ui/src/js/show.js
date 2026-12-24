@@ -23,21 +23,21 @@ import {
   linkShowExternalId, unlinkShowExternalId, refreshShowMetadata,
   setEpisodeNumber, splitSeason, setDisplayTitle, searchAniList,
   amendShowArrLink, linkAniDb,
-} from './api.js?v=38';
+} from './api.js?v=40';
 import {
   fmtEpBadge, availState, showBanner, hideBanner, launchMpv, episodeCtx,
   onStatusChange, airChangeBadge, isDateOnly,
-} from './calendar.js?v=81';
+} from './calendar.js?v=84';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_6, STATUS_LABELS, withConfirmation, STATUS_ICON_CLASS,
 } from './status-picker.js?v=2';
-import { renderKeepBadge, remindKeep } from './keep.js?v=9';
+import { renderKeepBadge, remindKeep } from './keep.js?v=11';
 import { SVC_ICONS, _mpvSvg, _jellyfinSvg, _downloadSvg } from './icons.js?v=18';
 import { startDownload } from './downloads.js?v=5';
-import { openRemoval } from './remove.js?v=3';
-import { openArtPicker } from './art-picker.js?v=15';
+import { openRemoval } from './remove.js?v=5';
+import { openArtPicker } from './art-picker.js?v=17';
 
 /* ── Constants ───────────────────────────────────────────── */
 

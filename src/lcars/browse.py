@@ -459,6 +459,30 @@ def _best_matching_result(query: str, results: list[dict]) -> dict | None:
     return None
 
 
+async def skip_what_follows_stopped(conn, result: dict) -> None:
+    """Records as skipped what continues a show or full season you dropped or skipped (R2.16), and
+    shows it so on this page. AniList is asked in a thread, never the database."""
+    from lcars import placement
+
+    media = [m for m in result.pop("stopped_media", []) if m["id"] not in placement.in_review(conn)]
+    if not media:
+        return
+    done: list[int] = []
+
+    def work():
+        placement._known(placement.skip_facts_needed(conn, media))
+        done.extend(placement.auto_skip(conn, [m for m in media if m["id"] not in done]))
+
+    await placement.without_waiting(work)
+    found = _cross_reference(conn, done)
+    for item in result["items"]:
+        match = found.get(item["anilist_id"])
+        if match:
+            item.update(lcars_show_id=match["show_id"], lcars_status=match["status"],
+                        lcars_season_id=match["season_id"],
+                        lcars_season_status=match["season_status"])
+
+
 async def add_tvdb_links(items: list[dict], wait: float = 2.0) -> None:
     """The TVDB ids Sonarr knows, for the link icons. One question per title, up to 50 for a page,
     which froze LCARS for as long as 33 s (2026-12-23). They need no database, so they run in a
@@ -763,11 +787,24 @@ def fetch_seasonal_browse(
     }
     if tvdb_ids_to_check:
         tvdb_matches = _cross_reference_by_tvdb(conn, tvdb_ids_to_check)
-        lcars_matches.update(tvdb_matches)
+        # A followed show's id does not say which season this is: the card stays undecided, or a
+        # click on it would change the whole show.
+        lcars_matches.update({a: m for a, m in tvdb_matches.items() if m["status"] == "skipped"})
+
+    # What the undecided ones continue: shown on the card, so a second half of a season you
+    # skipped is not taken for another show.
+    from lcars import placement
+
+    placement.remember(media_list)
+    follows = placement.follows(
+        conn, [m for m in media_list if m["id"] not in lcars_matches])
 
     # Flatten
+    asked = placement.in_review(conn)
     items = [
-        _flatten_media(m, lcars_matches.get(m["id"]), fribb_tvdb.get(m["id"]))
+        {**_flatten_media(m, lcars_matches.get(m["id"]), fribb_tvdb.get(m["id"])),
+         **{f"follows_{k}": v for k, v in follows.get(m["id"], {}).items()},
+         "in_review": m["id"] in asked}
         for m in media_list
     ]
 
@@ -778,7 +815,13 @@ def fetch_seasonal_browse(
         "total": page_info.get("total", len(items)),
         "has_next_page": page_info.get("hasNextPage", False),
         "source": "ANILIST",
+        "stopped_media": [m for m in media_list if follows.get(m["id"], {}).get("stopped")],
     }
+
+
+def _mal_by_anilist(conn, anilist_by_mal: dict[int, int]) -> dict[int, dict]:
+    found = _cross_reference(conn, [int(a) for a in anilist_by_mal.values()])
+    return {mid: found[int(a)] for mid, a in anilist_by_mal.items() if int(a) in found}
 
 
 def _fetch_seasonal_from_mal(
@@ -852,8 +895,21 @@ def _fetch_seasonal_from_mal(
     if still_missing_tvdb:
         _enrich_tvdb_from_lcars_relations(conn, still_missing_tvdb, fribb_by_mal)
 
+    # An entry skipped or added with its AniList id only is still the same one.
+    lcars_matches.update(_mal_by_anilist(conn, {
+        mid: ids["anilist_id"] for mid, ids in fribb_by_mal.items() if ids.get("anilist_id")}))
+
+    # MAL says nothing about what an entry follows: the same title is all there is to go by.
+    from lcars import placement
+
+    follows = placement.follows(conn, [
+        {"id": n["id"], "title": {"romaji": n.get("title"),
+                                  "english": (n.get("alternative_titles") or {}).get("en"),
+                                  "native": (n.get("alternative_titles") or {}).get("ja")}}
+        for n in nodes if n.get("id") not in lcars_matches])
     items = [
-        _flatten_mal_media(n, lcars_matches.get(n.get("id")), fribb_by_mal.get(n.get("id")))
+        {**_flatten_mal_media(n, lcars_matches.get(n.get("id")), fribb_by_mal.get(n.get("id"))),
+         **{f"follows_{k}": v for k, v in follows.get(n.get("id"), {}).items()}}
         for n in nodes
     ]
 

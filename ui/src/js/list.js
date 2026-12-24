@@ -1,15 +1,16 @@
 /* The List page: every tracked show and season from one query (`listPage`), filtered, sorted and
  * counted here. Views of your own are kept on the server (filter presets); the last filters, per browser. */
 import { bootstrapConfig, getConfig, applyAppName } from './config.js?v=7';
-import { initSearch } from './search.js?v=14';
-import { gql, setStatus, setSeasonStatus, setScore, setSeasonScore, fetchBacklog, fetchRecentGrabs } from './api.js?v=38';
-import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=81';
+import { initSearch } from './search.js?v=16';
+import { gql, setStatus, setSeasonStatus, setScore, setSeasonScore, fetchBacklog, fetchRecentGrabs } from './api.js?v=40';
+import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=84';
 import { parseScore, wheelScore } from './score-input.js?v=1';
-import { attachInfo } from './cards-v2.js?v=16';
+import { attachInfo } from './cards-v2.js?v=17';
 import { buildStatusBtn, refreshStatusBtn, withConfirmation, STATUS_LABELS, STATUS_COLOR } from './status-picker.js?v=2';
-import { loadIndividualSeasons } from './individual-seasons.js?v=6';
-import { drawAddedRecently } from './added-recent.js?v=4';
+import { loadIndividualSeasons } from './individual-seasons.js?v=9';
+import { drawAddedRecently } from './added-recent.js?v=7';
 import { startDownload } from './downloads.js?v=5';
+import { _downloadSvg } from './icons.js?v=18';
 
 applyAppName();
 await bootstrapConfig();
@@ -35,11 +36,11 @@ let YEARS = [], GENRES = [], STUDIOS = [];
 
 const showItem = (s) => ({ key: s.id, show: s, season: null, title: s.title, status: s.status, ext: s.ext,
   score: s.score ?? avg(s.seasons.map((x) => x.score).filter((x) => x != null)),
-  poster: s.poster, first: s.first, last: s.last, years: s.years, total: s.total, watched: s.watched, here: s.here, ready: s.ready, lw: s.lw, done: s.done, airing: s.airing });
+  poster: s.poster, first: s.first, last: s.last, years: s.years, total: s.total, watched: s.watched, here: s.here, ready: s.ready, next: s.next, lw: s.lw, done: s.done, airing: s.airing });
 const seasonItem = (s, x) => ({ key: x.id, show: s, season: x, title: s.title, sub: `Season ${x.n}`, status: x.status,
   ext: [...s.ext.filter((e) => !seasonal(e)), ...x.ext], // AniList and MAL: this season's own entry
   score: x.score, poster: x.poster || s.poster, first: x.first, last: x.last, years: x.first ? range(+x.first.slice(0, 4), +x.last.slice(0, 4)) : [],
-  total: x.total, watched: x.watched, here: x.here, ready: x.ready, lw: x.lw, done: x.done, airing: x.airing });
+  total: x.total, watched: x.watched, here: x.here, ready: x.ready, next: x.next, lw: x.lw, done: x.done, airing: x.airing });
 
 let raw = '';
 /** Takes a `listPage` answer; false when nothing changed since the last one. */
@@ -206,7 +207,6 @@ const pickStatus = (i) => buildStatusBtn({ id: i.key, currentStatus: i.status, o
 /* ── Posters ── */
 const small = (u) => u?.replace('image.tmdb.org/t/p/original', 'image.tmdb.org/t/p/w342');
 const link = (i) => `show.html?id=${encodeURIComponent(i.show.id)}`;
-const score = (v) => (v == null ? '' : `★ ${+v.toFixed(2)}`);
 const span = (i) => { const a = i.first?.slice(0, 4), b = i.last?.slice(0, 4); return !a ? 'no date' : a === b ? a : `${a}–${b}`; };
 const count = (i) => (i.show.type === 'movie' ? (i.watched ? 'watched' : 'not watched') : i.total ? `${i.watched}/${i.total}` : 'no episodes');
 /** What is on the server; said on every card and row while the Available filter is on. */
@@ -220,18 +220,45 @@ function findPoster(i) {
 }
 const grabNote = (i) => { const g = grabOf(i); return g ? [epCode(g.seasonNumber, g.episodeNumber), ago(g.date)].filter(Boolean).join(' · ') : ''; };
 
+/* ▶ on a poster: the next unwatched episode, or the film. In these two views the whole poster plays;
+ * elsewhere only the ▶ does, and the rest of the poster opens the show. */
+const posterPlays = () => f.special === 'backlog' || f.special === 'ready';
+function nextUp(i) {
+  if (!i.next) return null;
+  const [id, season, episode, file] = i.next, code = i.show.type === 'movie' ? '' : epCode(season, episode);
+  const ctx = { showId: i.show.id, season, episode, episodeId: id, watched: false };
+  return { id, season, episode, file, code, ctx, play: () => launchMpv(file, cfg, ctx) };
+}
+function downloadIcon(i, n) {
+  const a = el('a', 'svc svc-dl on'); a.href = '#'; a.title = n.code ? `Download ${n.code}` : 'Download'; a.innerHTML = _downloadSvg;
+  a.addEventListener('click', (e) => {
+    e.preventDefault();
+    startDownload({ showTitle: i.title, label: n.code || 'Film', filePath: n.file, episodeId: n.id, showId: i.show.id, season: n.season, episode: n.episode });
+    say('Download started');
+  });
+  return a;
+}
+
 function buildCard(i) {
-  const card = el('article', 'show-card card2');
+  const card = el('article', 'show-card card2'), n = nextUp(i);
   card.dataset.key = i.key;
-  card.append(buildSvcStrip(i.ext, null, null, false, cfg, null, i.show.jf));
+  const strip = buildSvcStrip(i.ext, null, n?.file, !!n, cfg, n?.ctx, i.show.jf);
+  if (n) { card.dataset.dlEp = n.id; strip.append(downloadIcon(i, n)); } // dlEp, downloads.js: blue when it is on this device
+  card.append(strip);
   const art = el('div', 'card-art card2-art');
   art.dataset.showId = i.show.id;
   art.append(el('div', 'ln-none', i.title));
   if (i.poster) {
     const img = el('img'); img.loading = 'lazy'; img.alt = ''; img.src = small(i.poster); img.onerror = () => { img.remove(); findPoster(i); }; art.append(img);
   } else if (f.special !== 'attention') findPoster(i); // there, a missing poster should look missing
-  const open = el('a', 'ln-open'); open.href = link(i); open.setAttribute('aria-label', i.title); art.append(open);
-  if (i.score != null) art.append(el('span', 'ln-score', score(i.score)));
+  const whole = n && posterPlays();
+  if (!whole) { const open = el('a', 'ln-open'); open.href = link(i); open.setAttribute('aria-label', i.title); art.append(open); }
+  if (n) {
+    const play = el('button', 'ln-big'); play.type = 'button'; play.classList.toggle('whole', whole);
+    play.title = `Play ${n.code || 'this film'}`; play.setAttribute('aria-label', `Play ${i.title} ${n.code}`.trim());
+    const face = el('span', '', '▶'); if (n.code) face.append(el('small', '', n.code));
+    play.append(face); play.addEventListener('click', n.play); art.append(play);
+  }
   if (f.special === 'grabs') art.append(el('span', 'ln-tag', grabNote(i)));
   else if (SPECIAL.backlog(i)) {
     const t = el('button', 'ln-tag', `${todoCount(i)} to watch`); t.type = 'button'; t.addEventListener('click', () => backlogDialog(i)); art.append(t);
@@ -242,8 +269,7 @@ function buildCard(i) {
   const frost = el('div', 'card2-frost'), top = el('div', 'card2-top'), line = el('div', 'card2-line');
   const title = el('a', 'card2-title', i.sub ? `${i.title} · ${i.sub}` : i.title); title.href = link(i); title.title = i.title;
   line.append(el('span', 'card2-time', span(i)), el('span', 'card2-badge', count(i)));
-  const rate = el('div', 'ln-rate'); rate.append(scoreButton(i, true));
-  top.append(title, line, rate); frost.append(top); art.append(frost, el('span', 'ln-check', '✓'));
+  top.append(title, line); frost.append(top); art.append(frost, scoreButton(i, true), el('span', 'ln-check', '✓'));
   const st = pickStatus(i); st.classList.add('status-tab');
   card.append(art, st);
   card.classList.toggle('sel', selected.has(i.key));
@@ -277,14 +303,14 @@ function buildTable() {
 const ownScore = (i) => (i.season ?? i.show).score;
 function scoreButton(i, star = false) {
   const own = ownScore(i), text = i.score == null ? '–' : String(+i.score.toFixed(2)), b = el('button', 'ln-score-btn', star ? `★ ${text}` : text);
-  b.type = 'button'; b.classList.toggle('star', star); b.classList.toggle('avg', own == null && i.score != null);
+  b.type = 'button'; b.classList.toggle('star', star); b.classList.toggle('none', i.score == null); b.classList.toggle('avg', own == null && i.score != null);
   b.title = own == null && i.score != null ? 'Average of its seasons. Click to give the show its own score' : 'Click to change the score (0 to 20): type it, or turn the mouse wheel over the box';
   b.setAttribute('aria-label', `Score of ${nameOf(i)}: ${i.score == null ? 'none' : text}. Change it`);
   b.addEventListener('click', (e) => { e.stopPropagation(); editScore(i, b, star); });
   return b;
 }
 function editScore(i, b, star) {
-  const own = ownScore(i), box = el('input', 'ln-score-in'), row = b.closest('tr'); let over = false;
+  const own = ownScore(i), box = el('input', star ? 'ln-score-in star' : 'ln-score-in'), row = b.closest('tr'); let over = false;
   Object.assign(box, { type: 'text', inputMode: 'decimal', autocomplete: 'off', value: own ?? '', placeholder: i.score == null ? '–' : String(+i.score.toFixed(2)) });
   box.setAttribute('aria-label', `Score of ${nameOf(i)}, 0 to 20`);
   wheelScore(box, i.score ?? 12);
@@ -322,8 +348,6 @@ function putScore(i, v) {
 function paintScore(i) {
   const n = $('list-grid').querySelector(`[data-key="${CSS.escape(i.key)}"]`); if (!n) return;
   const b = n.querySelector('.ln-score-btn'); b?.replaceWith(scoreButton(i, b.classList.contains('star')));
-  const art = n.querySelector('.card2-art'); art?.querySelector('.ln-score')?.remove();
-  if (art && i.score != null) art.append(el('span', 'ln-score', score(i.score)));
 }
 
 /* ── Undo: a single change waits a few seconds here before it is sent ──

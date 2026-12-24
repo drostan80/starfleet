@@ -160,6 +160,10 @@ def apply(conn, p: dict) -> list[str]:
             )
         elif row is not None:  # a leftover level becomes the part, in place
             part_id = row["id"]
+            mine = conn.execute("SELECT part_number FROM season WHERE id = ? AND parent_id = ? AND"
+                                " kind = 'part'", (part_id, parent["id"])).fetchone()
+            if mine is not None and mine[0] is not None:
+                number = mine[0]  # already a part of this season: it only gets its episodes
             conn.execute(
                 "UPDATE season SET kind = 'part', parent_id = ?, season_number = ?,"
                 " part_number = ?, decimal_season_number = ?, updated_at = ? WHERE id = ?",

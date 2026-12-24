@@ -215,6 +215,29 @@ def _parent_from_parts(conn, parent, changed_by: str, fx: Effects) -> None:
     _set(conn, parent, new, changed_by, False, fx)
 
 
+def skip_new_level(conn, season_id: str) -> Effects:
+    """A season recorded because it follows something you stopped: skipped (R2.16), by LCARS."""
+    fx = Effects()
+    _set(conn, _season(conn, season_id), "skipped", AUTO, False, fx)
+    fx.merge(recompute_show(conn, _season(conn, season_id)["show_id"], AUTO))
+    return fx
+
+
+def follow_part_again(conn, part_id: str, changed_by: str) -> Effects:
+    """You add a part you want to a season you skipped or dropped (R3.4): the season is followed
+    again, or the part would be on no list. Its other parts keep their own status."""
+    fx = Effects()
+    part = _season(conn, part_id)
+    if part is None or part["kind"] != "part" or part["status"] in STOP_FOLLOWING:
+        return fx
+    parent = _season(conn, part["parent_id"])
+    if parent["status"] in STOP_FOLLOWING:
+        _set(conn, parent, part["status"], changed_by, True, fx)
+        _clear_skip_picked(conn, part["show_id"])
+        fx.merge(recompute_show(conn, part["show_id"], changed_by))
+    return fx
+
+
 def episode_count_confirmed(conn, level, count: int) -> bool:
     """R2.15a: is the level's episode count known to be complete? An AniList (or MAL)
     total that equals the episodes LCARS holds (its release status is beside the point);

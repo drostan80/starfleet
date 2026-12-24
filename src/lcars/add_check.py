@@ -115,10 +115,20 @@ def titles_match(a: list[str], b: list[str]) -> bool:
     """R3.7's name check: one title of each side matches (exact after
     normalising, else fuzzy above `fuzzy.MATCH_THRESHOLD`), or one contains
     the other (a sequel's "Mushoku Tensei III" contains "Mushoku Tensei")."""
-    if fuzzy.best_match(a, b) is not None:
-        return True
+    from lcars import placement
+
+    # `fuzzy` keeps a-z and 0-9 only: every Japanese title became "" and all of them "matched"
+    # each other. Those are compared whole, in their own script.
     na = [fuzzy.normalize_title(t) for t in a if t]
     nb = [fuzzy.normalize_title(t) for t in b if t]
+    latin_a = [t for t, n in zip([t for t in a if t], na, strict=True) if n]
+    latin_b = [t for t, n in zip([t for t in b if t], nb, strict=True) if n]
+    if fuzzy.best_match(latin_a, latin_b) is not None:
+        return True
+    ka = [k for t in a if t and not t.isascii() and (k := placement.full_key(t))]
+    kb = [k for t in b if t and not t.isascii() and (k := placement.full_key(t))]
+    if any(x in y or y in x for x in ka for y in kb if min(len(x), len(y)) >= 3 or x == y):
+        return True
     return any(x and y and (x in y or y in x) for x in na for y in nb)
 
 
@@ -505,8 +515,9 @@ def create_individual_season(conn, c: Candidate, status: str | None = None) -> s
     """R3.2, R3.6, R3.6c/d, R4.7: a season with no TVDB show yet — its own
     AniList/MAL ids, mirrored like any season (R3.6b), planned unless your
     list says otherwise; it joins a show once TVDB has it (proposed to you)."""
-    from lcars import ids, season_ranges, util
+    from lcars import ids, placement, season_ranges, util
 
+    placement.forget_skip(conn, c.anilist_id, c.mal_id)
     season_id = ids.generate_id(conn, "z")
     now = util.now_utc_iso()
     title = c.titles[0] if c.titles else None
@@ -664,8 +675,15 @@ def apply_decision(conn, d: Decision, c: Candidate) -> str | None:
                 "DELETE FROM season_external_id WHERE season_id = ?"
                 " AND service IN ('anilist', 'mal')", (parent["id"],),
             )
-            _insert_level(conn, parent["show_id"], parent["season_number"], 1, "part",
-                          parent["id"], first, parent["status"])
+            part_1 = _insert_level(conn, parent["show_id"], parent["season_number"], 1, "part",
+                                   parent["id"], first, parent["status"])
+            conn.execute(  # the entry moved, so what you did on it moves with it
+                "UPDATE season SET list_sync = ?, status_set_manually = ?, score = ?,"
+                " started_at = ?, completed_at = ?, episode_total = ? WHERE id = ?",
+                (parent["list_sync"], parent["status_set_manually"], parent["score"],
+                 parent["started_at"], parent["completed_at"], parent["episode_total"], part_1))
+            conn.execute("UPDATE list_row_lock SET season_id = ? WHERE season_id = ?",
+                         (part_1, parent["id"]))
             parts = 1
         season_id = _insert_level(conn, parent["show_id"], parent["season_number"], parts + 1,
                                   "part", parent["id"], c, _status_after(parent["status"]))

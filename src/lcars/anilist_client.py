@@ -171,7 +171,9 @@ query ($season: MediaSeason, $seasonYear: Int, $page: Int) {
       genres
       format episodes duration status
       startDate { year month day }
+      synonyms
       studios(isMain: true) { nodes { name } }
+      relations { edges { relationType node { id type } } }
     }
   }
 }
@@ -303,6 +305,27 @@ def fetch_media_facts(anilist_id: int, client: httpx.Client | None = None) -> di
     raises AniListError when AniList can't be reached."""
     data = _graphql_request(_FACTS_QUERY, {"mediaId": anilist_id}, token=None, client=client)
     return data["Media"]
+
+
+_LINKS_QUERY = """
+query ($ids: [Int]) {
+  Page(perPage: 50) {
+    media(id_in: $ids, type: ANIME) {
+      id idMal format episodes status synonyms
+      title { romaji english native }
+      startDate { year month day }
+      relations { edges { relationType node { id type } } }
+    }
+  }
+}
+"""
+
+
+def fetch_media_links(anilist_ids: list[int], client: httpx.Client | None = None) -> list[dict]:
+    """Up to 50 entries with what places them (placement.py): dates, episode count, titles and
+    the relations that say what they follow."""
+    data = _graphql_request(_LINKS_QUERY, {"ids": anilist_ids}, token=None, client=client)
+    return (data.get("Page") or {}).get("media") or []
 
 
 def fetch_seasonal_page(
