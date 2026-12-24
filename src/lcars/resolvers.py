@@ -23,6 +23,7 @@ import json
 import logging
 import re
 import urllib.parse
+import uuid
 
 from ariadne import EnumType, MutationType, ObjectType, QueryType, SubscriptionType
 from graphql import GraphQLError
@@ -54,6 +55,7 @@ from lcars import (
     level_reconcile,
     list_baseline,
     list_page,
+    list_queue,
     list_sync,
     local_audit,
     mal_client,
@@ -67,6 +69,7 @@ from lcars import (
     reviews,
     score_ask,
     score_sync,
+    search,
     season_mapping,
     season_ranges,
     service_health,
@@ -87,6 +90,7 @@ from lcars import (
 )
 
 log = logging.getLogger(__name__)
+_STARTED = uuid.uuid4().hex[:8]  # changeStamp counts from the start of this process
 
 query = QueryType()
 mutation = MutationType()
@@ -303,6 +307,8 @@ def _push_season_score(conn, season: dict, fallback_show_score) -> None:
     effective_score = season["score"] if season["score"] is not None else fallback_show_score
     if effective_score is None:
         return
+    if list_queue.defer(conn, season["id"], "anilist", "score"):
+        return
     try:
         list_baseline.anilist_save(
             conn, cfg.anilist_access_token, season["anilist_id"], score=effective_score * 5
@@ -337,6 +343,8 @@ def _push_season_status(conn, season: dict, status: str) -> None:
     anilist_status = _STATUS_TO_ANILIST.get(status)
     if anilist_status is None:
         return  # 'skipped' — no AniList equivalent
+    if list_queue.defer(conn, season["id"], "anilist", "status"):
+        return
     try:
         list_baseline.anilist_save(
             conn, cfg.anilist_access_token, season["anilist_id"], status=anilist_status
@@ -373,6 +381,8 @@ def _push_mal_season_status(conn, season: dict, status: str) -> None:
     mal_status = _STATUS_TO_MAL.get(status)
     if mal_status is None:
         return  # 'skipped' — no MAL equivalent
+    if list_queue.defer(conn, season["id"], "mal", "status"):
+        return
     fields = {"status": mal_status}
     if status == "completed":
         # MAL doesn't fill progress on completion the way AniList does
@@ -404,6 +414,8 @@ def _push_season_started_at(conn, season_id: str, anilist_id: int | None, starte
         return
     cfg = config.get_current()
     if not cfg.anilist_access_token:
+        return
+    if list_queue.defer(conn, season_id, "anilist", "started_at", started_at):
         return
     try:
         list_baseline.anilist_save(
@@ -477,6 +489,8 @@ def _push_season_completed_at(
         return
     cfg = config.get_current()
     if not cfg.anilist_access_token:
+        return
+    if list_queue.defer(conn, season_id, "anilist", "completed_at", completed_at):
         return
     try:
         list_baseline.anilist_save(
@@ -562,6 +576,8 @@ def _push_season_rewatch(conn, season: dict, repeat_count: int) -> None:
         return
     cfg = config.get_current()
     if not cfg.anilist_access_token:
+        return
+    if list_queue.defer(conn, season["id"], "anilist", "repeat", repeat_count):
         return
     try:
         list_baseline.anilist_save(
@@ -686,6 +702,8 @@ def _push_mal_season_score(conn, season: dict, fallback_show_score) -> None:
         return
     effective_score = season["score"] if season["score"] is not None else fallback_show_score
     if effective_score is None:
+        return
+    if list_queue.defer(conn, season["id"], "mal", "score"):
         return
     try:
         list_baseline.mal_save(
@@ -1290,39 +1308,23 @@ def resolve_next_up_entry_episode(obj, info):
 
 @query.field("search")
 def resolve_search(_, info, query, **page_args):
-    """§6.5, A.12 — across all three stored title variants (not just
-    whichever is primaryTitle) and synopsis. SQL `LIKE` substring
-    matching, case-insensitive by SQLite's own default for ASCII —
-    not fuzzy/similarity scoring: §6.5 explicitly frames this as
-    *replacing* "per-client fuzzy matching" with a real search query,
-    a different concern from §5.4's fuzzy service-presence matcher
-    (fuzzy.py, A.7) or aninote's own vault matcher, both of which
-    exist specifically to tolerate a mismatched/uncertain title
-    string, not to search a query the user typed on purpose. (SCOPE.md
-    itself named `difflib` as aniq's own approach here — checked the
-    real code, `list_screen.py` actually uses `textual.fuzzy.Matcher`,
-    not difflib at all; a factual correction, not a design question —
-    noted in SCOPE.md.) Personal-tracker scale (dozens to a few
-    hundred rows) doesn't call for SQLite FTS5's indexing/ranking
-    machinery — a plain `LIKE` scan across an already-small table is
-    both simpler and fast enough.
-    """
-    conn = db.get_connection()
-    like = f"%{query}%"
-    # `synonyms` added 2026-08-26 — a not-yet-aired sequel is often indexed on
-    # AniList only under a romaji/arc-name title held here as a synonym, so a
-    # user searching that name (or a show's fan/other-language name) finds it.
-    where = (
-        "(title_romaji LIKE ? OR title_english LIKE ? OR title_native LIKE ?"
-        " OR synopsis LIKE ?"
-        " OR EXISTS (SELECT 1 FROM show_synonym WHERE show_synonym.show_id = show.id"
-        " AND show_synonym.synonym LIKE ?))"
-    )
-    return pagination.paginate(conn, "show", where, (like, like, like, like, like), **page_args)
+    """§6.5 — titles and other names first, then the synopsis (search.py)."""
+    return pagination.paginate_list(search.shows(db.get_connection(), query), **page_args)
+
+
+@query.field("changeStamp")
+def resolve_change_stamp(_, info):
+    """Moves whenever something was written: a page asks this before reading everything again."""
+    return f"{_STARTED}-{db.get_connection().total_changes}"
+
+
+@query.field("listQueue")
+def resolve_list_queue(_, info):
+    return list_queue.waiting(db.get_connection())
 
 
 @query.field("searchArrCandidates")
-def resolve_search_arr_candidates(_, info, media_shape, title, original_title=None):
+async def resolve_search_arr_candidates(_, info, media_shape, title, original_title=None):
     """2026-08-18 — Data's own `A` disambiguation picker. Explicit
     dict-shaping below, not a bare passthrough of Sonarr's/Radarr's own
     raw response: those come back genuinely camelCase already
@@ -1334,7 +1336,9 @@ def resolve_search_arr_candidates(_, info, media_shape, title, original_title=No
     gap that's easy to miss without a real end-to-end test."""
     conn = db.get_connection()
     try:
-        results = shows.search_arr_candidates(conn, media_shape, title, original_title)
+        results = await shows.search_arr_candidates_waiting(
+            conn, media_shape, title, original_title)
+        conn.commit()  # when Sonarr or Radarr last answered
     except shows.ShowInputError as e:
         raise GraphQLError(str(e)) from e
     return [
@@ -2365,6 +2369,7 @@ def resolve_add_show(_, info, input):
         "SELECT id FROM season WHERE show_id = ?", (show_id,)
     ).fetchall():
         list_sync.push(conn, season_id)  # phase 7: each season its own entry (R1.23)
+    conn.commit()
     return show
 
 
@@ -2388,6 +2393,7 @@ def resolve_add_show_with_arr(_, info, input):
         "SELECT id FROM season WHERE show_id = ?", (show_id,)
     ).fetchall():
         list_sync.push(conn, season_id)  # phase 7: each season its own entry (R1.23)
+    conn.commit()
     return {
         "show": show,
         # snake_case keys — convert_names_case=True (server.py) maps these to
@@ -3089,7 +3095,8 @@ def resolve_reconcile_watch_progress(_, info):
     §5.7, already documented as covering process names like
     "sonarr_sync"/"anilist_sync", not just client identities)."""
     conn = db.get_connection()
-    return watch_reconcile.reconcile_watch_progress(conn)
+    with list_queue.direct():
+        return watch_reconcile.reconcile_watch_progress(conn)
 
 
 @mutation.field("pollAnilistActivity")
@@ -3102,7 +3109,8 @@ def resolve_poll_anilist_activity(_, info):
     "anilist_reconcile" changed_by, unaffected by this mutation's own
     caller."""
     conn = db.get_connection()
-    return watch_reconcile.poll_anilist_activity(conn)
+    with list_queue.direct():
+        return watch_reconcile.poll_anilist_activity(conn)
 
 
 @mutation.field("pollMalList")
@@ -3114,7 +3122,8 @@ def resolve_poll_mal_list(_, info):
     same "bulk sweep, not a targeted human decision" reasoning; the
     reconcile stamps its own fixed 'mal_reconcile' changed_by."""
     conn = db.get_connection()
-    return mal_reconcile.reconcile_mal_progress(conn)
+    with list_queue.direct():
+        return mal_reconcile.reconcile_mal_progress(conn)
 
 
 @mutation.field("pollMemoryAlpha")
@@ -3354,10 +3363,7 @@ def resolve_recent_grabs(_, info, service: str, page: int = 1, page_size: int = 
 
 @query.field("browseSeasonalAnime")
 async def resolve_browse_seasonal_anime(_, info, season, year, page=1):
-    result = browse.fetch_seasonal_browse(db.get_connection(), season, year, page)
-    await browse.skip_what_follows_stopped(db.get_connection(), result)
-    await browse.add_tvdb_links(result["items"])
-    return result
+    return await browse.seasonal_browse(db.get_connection(), season, year, page)
 
 
 @query.field("browseTmdb")
@@ -4088,9 +4094,9 @@ def resolve_add_watch_event(
         _recompute_show_status(
             conn, show_id, "auto_complete", at=watched_at, watched_season=season
         )  # phase 4, R2.13b
-    conn.commit()
     _push_show_episode_progress(conn, show_id, season)  # write-mirror gap #2, todo.md
     _push_mal_show_episode_progress(conn, show_id, season)  # MAL mirror
+    conn.commit()
     if season is None and episode is None:
         _complete_watched_film(conn, show_id, platform)
     row = conn.execute("SELECT rowid, * FROM watch_event WHERE id = ?", (watch_id,)).fetchone()
@@ -4158,9 +4164,9 @@ def resolve_delete_watch_event(_, info, watch_event_id):
                 " WHERE show_id = ? AND season = ? AND episode = ? AND state = 'watched'",
                 (util.now_utc_iso(), show_id, season, episode),
             )
-    conn.commit()
     _push_show_episode_progress(conn, show_id, season)  # write-mirror gap #3, todo.md
     _push_mal_show_episode_progress(conn, show_id, season)  # MAL mirror
+    conn.commit()
     return True
 
 
@@ -4214,9 +4220,9 @@ def resolve_mark_season_watched(_, info, show_id, season, watched_at=None):
         _recompute_show_status(
             conn, show_id, "auto_complete", at=watched_at, watched_season=season
         )  # phase 4, R2.13b
-    conn.commit()
     _push_show_episode_progress(conn, show_id, season)  # write-mirror gap #2, todo.md
     _push_mal_show_episode_progress(conn, show_id, season)  # MAL mirror
+    conn.commit()
     return [
         dict(conn.execute("SELECT rowid, * FROM watch_event WHERE id = ?", (wid,)).fetchone())
         for wid in created_ids
@@ -4225,7 +4231,7 @@ def resolve_mark_season_watched(_, info, show_id, season, watched_at=None):
 
 @mutation.field("markEpisodeRangeWatched")
 def resolve_mark_episode_range_watched(
-    _, info, show_id, season, from_episode, to_episode, watched_at=None
+    _, info, show_id, season, from_episode, to_episode, watched_at=None, only_unwatched=False
 ):
     conn = db.get_connection()
     now = util.now_utc_iso()
@@ -4233,8 +4239,8 @@ def resolve_mark_episode_range_watched(
     episodes = conn.execute(
         "SELECT episode FROM episode"
         " WHERE show_id = ? AND season = ? AND episode BETWEEN ? AND ?"
-        " ORDER BY episode",
-        (show_id, season, from_episode, to_episode),
+        " AND (? = 0 OR state != 'watched') ORDER BY episode",
+        (show_id, season, from_episode, to_episode, only_unwatched),
     ).fetchall()
     created_ids = []
     for row in episodes:
@@ -4254,9 +4260,9 @@ def resolve_mark_episode_range_watched(
     _recompute_show_status(
         conn, show_id, "auto_complete", at=watched_at, watched_season=season
     )  # phase 4, R2.13b
-    conn.commit()
     _push_show_episode_progress(conn, show_id, season)  # write-mirror gap #2, todo.md
     _push_mal_show_episode_progress(conn, show_id, season)  # MAL mirror
+    conn.commit()
     return [
         dict(conn.execute("SELECT rowid, * FROM watch_event WHERE id = ?", (wid,)).fetchone())
         for wid in created_ids

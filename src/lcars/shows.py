@@ -25,6 +25,8 @@ primarily on TMDB... but [episodic shows] carry ... TMDB ids too where
 they exist."
 """
 
+import asyncio
+
 from lcars import (
     config,
     events,
@@ -1122,30 +1124,31 @@ def _lookup_arr(conn, media_shape: str, term: str) -> list[dict]:
     a genuine service failure (unreachable, bad api key) — a real,
     caller-visible problem, distinct from "searched fine, found
     nothing" (an empty list, not an error)."""
+    try:
+        service, results = _ask_arr(media_shape, term)
+    except (sonarr_client.SonarrError, radarr_client.RadarrError) as e:
+        raise _arr_failed(conn, media_shape, term, e) from e
+    if service:
+        service_health.record_success(conn, service)
+    return results
+
+
+def _ask_arr(media_shape: str, term: str) -> tuple[str | None, list[dict]]:
+    """The question itself, without the database: (service asked, what it found)."""
     cfg = config.get_current()
-    if media_shape == "episodic":
-        if not (cfg.sonarr_url and cfg.sonarr_api_key):
-            return []
-        try:
-            with sonarr_client.SonarrClient(cfg.sonarr_url, cfg.sonarr_api_key) as client:
-                results = client.lookup_series(term)
-            service_health.record_success(conn, "sonarr")
-        except sonarr_client.SonarrError as e:
-            service_health.record_failure(conn, "sonarr", str(e))
-            raise ShowInputError(f"couldn't search Sonarr for {term!r}: {e}") from e
-        return results
-    if media_shape == "movie":
-        if not (cfg.radarr_url and cfg.radarr_api_key):
-            return []
-        try:
-            with radarr_client.RadarrClient(cfg.radarr_url, cfg.radarr_api_key) as client:
-                results = client.lookup_movie(term)
-            service_health.record_success(conn, "radarr")
-        except radarr_client.RadarrError as e:
-            service_health.record_failure(conn, "radarr", str(e))
-            raise ShowInputError(f"couldn't search Radarr for {term!r}: {e}") from e
-        return results
-    return []
+    if media_shape == "episodic" and cfg.sonarr_url and cfg.sonarr_api_key:
+        with sonarr_client.SonarrClient(cfg.sonarr_url, cfg.sonarr_api_key) as client:
+            return "sonarr", client.lookup_series(term)
+    if media_shape == "movie" and cfg.radarr_url and cfg.radarr_api_key:
+        with radarr_client.RadarrClient(cfg.radarr_url, cfg.radarr_api_key) as client:
+            return "radarr", client.lookup_movie(term)
+    return None, []
+
+
+def _arr_failed(conn, media_shape: str, term: str, e: Exception) -> ShowInputError:
+    service = "sonarr" if media_shape == "episodic" else "radarr"
+    service_health.record_failure(conn, service, str(e))
+    return ShowInputError(f"couldn't search {service.capitalize()} for {term!r}: {e}")
 
 
 def _resolve_arr_candidate(conn, input: dict) -> tuple[dict | None, dict]:
@@ -1226,13 +1229,38 @@ def search_arr_candidates(
     configured — see `_lookup_arr`'s own docstring. RULEBOOK R3.7b: the
     original (Japanese) title is searched too when given (Bless was only
     found as ブレス); results merged without duplicates."""
-    results = _lookup_arr(conn, media_shape, title)
-    if original_title and original_title != title:
-        key = "tvdbId" if media_shape == "episodic" else "tmdbId"
+    return _merge_arr(media_shape, [
+        _lookup_arr(conn, media_shape, t) for t in _arr_terms(title, original_title)])
+
+
+def _arr_terms(title: str, original_title: str | None) -> list[str]:
+    return list(dict.fromkeys(t for t in (title, original_title) if t))
+
+
+def _merge_arr(media_shape: str, found: list[list[dict]]) -> list[dict]:
+    key = "tvdbId" if media_shape == "episodic" else "tmdbId"
+    results = list(found[0]) if found else []
+    for more in found[1:]:
         seen = {r.get(key) for r in results}
-        results += [r for r in _lookup_arr(conn, media_shape, original_title)
-                    if r.get(key) not in seen]
+        results += [r for r in more if r.get(key) not in seen]
     return results
+
+
+async def search_arr_candidates_waiting(
+    conn, media_shape: str, title: str, original_title: str | None = None
+) -> list[dict]:
+    """The same, with Sonarr/Radarr asked in a thread: a search takes up to 10 s, and nobody else
+    was answered meanwhile. The database part stays here."""
+    found = []
+    for term in _arr_terms(title, original_title):
+        try:
+            service, results = await asyncio.to_thread(_ask_arr, media_shape, term)
+        except (sonarr_client.SonarrError, radarr_client.RadarrError) as e:
+            raise _arr_failed(conn, media_shape, term, e) from e
+        if service:
+            service_health.record_success(conn, service)
+        found.append(results)
+    return _merge_arr(media_shape, found)
 
 
 def _ensure_in_arr(conn, input: dict, candidate: dict) -> dict:

@@ -44,7 +44,7 @@ Scale guard:
 
 import sqlite3
 
-from lcars import anilist_client, config, mal_client, pending_review
+from lcars import anilist_client, config, list_queue, mal_client, pending_review
 
 
 def check_anilist_score_drift(conn: sqlite3.Connection) -> dict[str, int]:
@@ -108,6 +108,8 @@ def check_anilist_score_drift(conn: sqlite3.Connection) -> dict[str, int]:
         # worth-flagging new information — that case still gets compared.
         if r["season_score"] is None and r["show_score"] is not None:
             continue
+        if list_queue.is_waiting(conn, r["id"], "anilist", "score"):
+            continue  # not sent yet: the list still has the old one
 
         checked += 1
         effective_lcars = (
@@ -208,6 +210,8 @@ def check_mal_score_drift(conn: sqlite3.Connection) -> dict[str, int]:
         # real MAL score there is worth flagging, not suppressing.
         if r["season_score"] is None and r["show_score"] is not None:
             continue
+        if list_queue.is_waiting(conn, r["id"], "mal", "score"):
+            continue  # not sent yet: the list still has the old one
 
         checked += 1
         effective_lcars = (

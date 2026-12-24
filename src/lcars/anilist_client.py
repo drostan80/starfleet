@@ -17,6 +17,7 @@ Data's `httpx.AsyncClient`.
 """
 
 import contextlib
+import threading
 import time
 
 import httpx
@@ -63,16 +64,20 @@ PIN_REDIRECT_URI = "https://anilist.co/api/v2/oauth/pin"
 # is for — not addressed here.
 _ANILIST_SECONDS_PER_CALL = 2.1
 _last_anilist_call_at: float | None = None
+_turn = threading.Lock()  # some calls run in a thread (list_queue.py, browse.py)
 
 
 def _throttle_anilist_call() -> None:
+    """Takes the next free turn, then waits for it."""
     global _last_anilist_call_at
-    now = time.monotonic()
-    if _last_anilist_call_at is not None:
-        wait = _ANILIST_SECONDS_PER_CALL - (now - _last_anilist_call_at)
-        if wait > 0:
-            time.sleep(wait)
-    _last_anilist_call_at = time.monotonic()
+    with _turn:
+        now = time.monotonic()
+        at = now
+        if _last_anilist_call_at is not None:
+            at = max(now, _last_anilist_call_at + _ANILIST_SECONDS_PER_CALL)
+        _last_anilist_call_at = at
+    if at > now:
+        time.sleep(at - now)
 
 
 # 2026-09-22 — art-fetch staged auto-fetch (NEXT_UP.md "Art-fetch negative
@@ -201,6 +206,10 @@ class AniListError(Exception):
     pass
 
 
+# never reached it, or cut off half-way: both are tried again later
+LOST = (httpx.NetworkError, httpx.RemoteProtocolError)
+
+
 class AniListAuthError(AniListError):
     """Specifically a 401 — the token is missing/invalid/expired, as
     opposed to a rate limit, network blip, or GraphQL validation error
@@ -236,7 +245,7 @@ def _graphql_request(
                 json={"query": query, "variables": variables},
                 headers=headers,
             )
-        except httpx.ConnectError as e:
+        except LOST as e:
             raise AniListError("Could not connect to AniList") from e
         except httpx.TimeoutException as e:
             raise AniListError("Timed out talking to AniList") from e
@@ -706,7 +715,7 @@ def exchange_code(
                 },
                 headers={"Accept": "application/json"},
             )
-        except httpx.ConnectError as e:
+        except LOST as e:
             raise AniListError("Could not connect to AniList") from e
         except httpx.TimeoutException as e:
             raise AniListError("Timed out talking to AniList") from e

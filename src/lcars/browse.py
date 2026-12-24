@@ -15,6 +15,7 @@ in anilist_client.py: one shared connection, sync execution model.
 """
 
 import asyncio
+import contextlib
 import difflib
 import logging
 import re
@@ -722,6 +723,34 @@ def _flatten_mal_media(
 # ── Main entry point ─────────────────────────────────────────────────
 
 
+async def seasonal_browse(conn, season: str, year: int, page: int = 1) -> dict:
+    """The Add page's season: AniList (or MAL) is asked in a thread, the database here, so the
+    site goes on answering while a page loads."""
+    if season not in _SEASONS_ORDER:
+        raise ValueError(f"Invalid season: {season}")
+    mal_page = await asyncio.to_thread(_ask_season, season, year, page)
+    result = (_seasonal_from_mal_page(conn, mal_page, page) if mal_page is not None
+              else fetch_seasonal_browse(conn, season, year, page))
+    await skip_what_follows_stopped(conn, result)
+    await add_tvdb_links(result["items"])
+    return result
+
+
+def _ask_season(season: str, year: int, page: int) -> dict | None:
+    """Gets AniList's page into the cache (None), or MAL's page when AniList does not answer."""
+    with contextlib.suppress(Exception):
+        fribb.load_dataset()  # downloaded or read from the disk here, not while others wait
+    if _get_cached(season, year, page) is not None:
+        return None
+    try:
+        _set_cached(season, year, page, anilist_client.fetch_seasonal_page(season, year, page))
+        return None
+    except anilist_client.AniListError:
+        log.warning("AniList seasonal fetch failed for %s %d page %d, trying MAL",
+                    season, year, page)
+        return _ask_mal_season(season, year, page)
+
+
 def fetch_seasonal_browse(
     conn: sqlite3.Connection, season: str, year: int, page: int = 1
 ) -> dict:
@@ -837,15 +866,17 @@ def _fetch_seasonal_from_mal(
     the full result dict including ``source``, so an AniList-sourced cache
     entry naturally replaces a MAL one on the next successful AniList call).
     """
-    conf = cfg.get_current()
-    mal_client_id = conf.mal_client_id
+    return _seasonal_from_mal_page(conn, _ask_mal_season(season, year, page), page)
+
+
+def _ask_mal_season(season: str, year: int, page: int) -> dict:
+    mal_client_id = cfg.get_current().mal_client_id
     if not mal_client_id:
         raise mal_client.MALError("MAL client_id not configured")
+    return mal_client.fetch_seasonal_anime(year, season, mal_client_id, page=page)
 
-    mal_page = mal_client.fetch_seasonal_anime(
-        year, season, mal_client_id, page=page
-    )
 
+def _seasonal_from_mal_page(conn: sqlite3.Connection, mal_page: dict, page: int) -> dict:
     entries = mal_page.get("data") or []
     nodes = [e["node"] for e in entries if e.get("node")]
 

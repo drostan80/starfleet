@@ -44,6 +44,19 @@ scalar ListPage
 scalar StatsPage
 scalar ToScore
 
+"One season whose changes AniList or MAL do not have yet."
+type ListQueueEntry {
+  seasonId: ID!
+  showId: ID
+  title: String!
+  seasonNumber: Int
+  services: [String!]!
+  what: [String!]!
+  since: DateTime!
+  tries: Int!
+  error: String
+}
+
 # ---------------------------------------------------------------------------
 # Shared Relay plumbing (§ paging convention decided above)
 # ---------------------------------------------------------------------------
@@ -1718,6 +1731,10 @@ type Query {
   showsByStatus(statuses: [ShowStatus!]!, first: Int, after: String, last: Int, before: String): ShowConnection!
   "Every tracked show with its followed seasons, counts, dates and links, for the List page. Skipped shows and seasons are left out (R2.10)."
   listPage: ListPage!
+  "Changes whenever LCARS wrote something: ask it before reading a whole page again."
+  changeStamp: String!
+  "Changes saved here and still to be sent to AniList or MAL (list_queue.py), oldest first."
+  listQueue: [ListQueueEntry!]!
   "The Statistics page: a row per show of the library, and the watch history per day (stats.py)."
   statsPage: StatsPage!
   "What LCARS would ask before this status change (the 'confirmed: true' warnings), null when nothing. Changes nothing."
@@ -1746,7 +1763,7 @@ type Query {
   "§8 — the pending-review list. Defaults to unresolved only; includeResolved surfaces the permanent record too (§5.6: never purged)."
   pendingReviews(includeResolved: Boolean = false, first: Int, after: String, last: Int, before: String): PendingReviewConnection!
 
-  "§8/§6.5 — full-text search across all title variants and synopses (not just the primary title)."
+  "§8/§6.5 — search over every title and other name (accents and punctuation do not matter), best match first; then synopses."
   search(query: String!, first: Int, after: String, last: Int, before: String): ShowConnection!
 
   """
@@ -2272,7 +2289,7 @@ type Mutation {
   deleteWatchEvent(watchEventId: ID!): Boolean!
   "Bulk mutation (§5.3) — one watch_event row per episode in the season, single call. Only marks episodes that have actually aired (2026-08-16) — an episode with no known air date, or a future one, is silently skipped, never marked watched. addWatchEvent/markEpisodeRangeWatched keep no such guard (explicit, single/range episode choices, unlike this bulk one)."
   markSeasonWatched(showId: ID!, season: Int!, watchedAt: DateTime): [WatchEvent!]!
-  markEpisodeRangeWatched(showId: ID!, season: Int!, fromEpisode: Int!, toEpisode: Int!, watchedAt: DateTime): [WatchEvent!]!
+  markEpisodeRangeWatched(showId: ID!, season: Int!, fromEpisode: Int!, toEpisode: Int!, watchedAt: DateTime, onlyUnwatched: Boolean = false): [WatchEvent!]!
 
   # -- 5.2 episode field overrides -----------------------------------------
   "Sets air_date_source = MANUAL — airdate_priority.py's chain means this wins over every automatic source (manual > syoboi > animeschedule > anilist > sonarr > anidb > tvmaze)."

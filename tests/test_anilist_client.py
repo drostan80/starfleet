@@ -500,15 +500,16 @@ def test_delete_media_list_entry_raises_ani_list_auth_error_on_401():
 
 def test_throttle_sleeps_the_remaining_gap_when_called_too_soon(monkeypatch):
     monkeypatch.setattr(anilist_client, "_last_anilist_call_at", 99.0)
-    times = iter([100.0, 100.0])  # elapsed-check read, then the recorded call time
-    monkeypatch.setattr(anilist_client.time, "monotonic", lambda: next(times))
+    monkeypatch.setattr(anilist_client.time, "monotonic", lambda: 100.0)
     slept = []
     monkeypatch.setattr(anilist_client.time, "sleep", lambda s: slept.append(s))
 
     anilist_client._throttle_anilist_call()
 
     assert slept == [pytest.approx(anilist_client._ANILIST_SECONDS_PER_CALL - 1.0)]
-    assert anilist_client._last_anilist_call_at == 100.0
+    # its turn, known before the wait: a call in another thread takes the one after it
+    assert anilist_client._last_anilist_call_at == pytest.approx(
+        99.0 + anilist_client._ANILIST_SECONDS_PER_CALL)
 
 
 def test_throttle_does_not_sleep_once_enough_time_has_already_passed(monkeypatch):

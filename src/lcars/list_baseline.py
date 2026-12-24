@@ -92,8 +92,14 @@ def anilist_save(conn, token: str, anilist_id: int, **fields) -> dict:
     A status the service moved by itself (PLANNING -> CURRENT -> COMPLETED when
     progress reaches the end) is part of the read-back, not an outside change."""
     saved = anilist_client.save_media_list_entry(token, anilist_id, **fields) or {}
+    note_anilist(conn, anilist_id, fields, saved)
+    return saved
+
+
+def note_anilist(conn, anilist_id: int, fields: dict, saved: dict) -> None:
+    """What was written and what AniList answered (list_queue.py sends in a thread)."""
     if external_writes.capturing():
-        return saved  # recorded for review, not sent: nothing is agreed yet (9.0)
+        return  # recorded for review, not sent: nothing is agreed yet (9.0)
     kw = {"written_at": util.now_utc_iso(),
           "remote_updated_at": anilist_client._unix_to_iso(saved.get("updatedAt"))}
     if saved.get("status") in ANILIST_TO_STATUS:
@@ -104,15 +110,19 @@ def anilist_save(conn, token: str, anilist_id: int, **fields) -> dict:
         kw["progress"] = saved.get("progress", fields["progress"])
         kw["lcars_progress"] = fields["progress"]
     record(conn, "anilist", anilist_id, **kw)
-    return saved
 
 
 def mal_save(conn, token: str, mal_id: int, **fields) -> dict:
     """`mal_client.update_my_list_status` + the same write memory (MAL returns its
     `my_list_status`: read-back status, progress and its own `updated_at`)."""
     saved = mal_client.update_my_list_status(token, mal_id, **fields) or {}
+    note_mal(conn, mal_id, fields, saved)
+    return saved
+
+
+def note_mal(conn, mal_id: int, fields: dict, saved: dict) -> None:
     if external_writes.capturing():
-        return saved  # recorded for review, not sent: nothing is agreed yet (9.0)
+        return  # recorded for review, not sent: nothing is agreed yet (9.0)
     kw = {"written_at": util.now_utc_iso(),
           "remote_updated_at": mal_client._iso_utc(saved.get("updated_at"))}
     if saved.get("status") in MAL_TO_STATUS:
@@ -123,4 +133,3 @@ def mal_save(conn, token: str, mal_id: int, **fields) -> dict:
         kw["progress"] = saved.get("num_episodes_watched", fields["num_watched_episodes"])
         kw["lcars_progress"] = fields["num_watched_episodes"]
     record(conn, "mal", mal_id, **kw)
-    return saved

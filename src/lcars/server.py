@@ -28,7 +28,8 @@ from pathlib import Path
 
 from ariadne import make_executable_schema
 from ariadne.asgi import GraphQL
-from ariadne.asgi.handlers import GraphQLTransportWSHandler
+from ariadne.asgi.handlers import GraphQLHTTPHandler, GraphQLTransportWSHandler
+from ariadne.types import Extension
 from starlette.datastructures import Headers
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse
@@ -37,7 +38,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocketClose
 
-from lcars import auth, availability, config, db, pieces
+from lcars import auth, availability, config, db, list_queue, pieces
 from lcars.resolvers import BINDABLES
 
 logger = logging.getLogger("lcars.server")
@@ -55,12 +56,24 @@ def _context_value(request: Request, _data: dict) -> dict:
     # §5.7 addendum — required by every history/pending_review-writing
     # mutation (resolvers.require_client), not validated here: an absent
     # header is a per-mutation concern, not a whole-request auth gate.
-    return {"client": request.headers.get("x-lcars-client")}
+    return {"client": request.headers.get("x-lcars-client"), "query": _data.get("query") or ""}
+
+
+class UndoFailedMutation(Extension):
+    """A change that failed is not kept (2026-12-24): GraphQL answers an error as a normal
+    response, so what the resolver had written before it failed used to be committed with it."""
+
+    def has_errors(self, errors, context) -> None:
+        conn = db._connection
+        if conn is None or not conn.in_transaction:
+            return
+        if re.search(r"^\s*mutation\b", (context or {}).get("query") or "", re.MULTILINE):
+            conn.rollback()
 
 
 # These step aside while they run (pieces.py) and report their own slow pieces.
 _IN_PIECES = {"reconcileArrState", "pollMemoryAlpha", "pollScoreSync", "syncJellyfinWatched",
-              "fillShowFacts", "pollUntrackedShows"}
+              "fillShowFacts", "pollUntrackedShows", "browseSeasonalAnime", "searchArrCandidates"}
 
 
 class TransactionBoundaryMiddleware:
@@ -232,6 +245,7 @@ def build_app(
     sonarr_webhook_secret: str | None = None,
     radarr_webhook_secret: str | None = None,
     web_root: Path | None = None,
+    lifespan=None,
 ) -> ASGIApp:
     schema = build_schema()
     # websocket_handler: explicit, not the default. Ariadne's own default
@@ -243,7 +257,8 @@ def build_app(
     # — no subscription fields existed before that to make this decision
     # visible at all.
     graphql_app = GraphQL(
-        schema, context_value=_context_value, websocket_handler=GraphQLTransportWSHandler()
+        schema, context_value=_context_value, websocket_handler=GraphQLTransportWSHandler(),
+        http_handler=GraphQLHTTPHandler(extensions=[UndoFailedMutation]),
     )
     protected_graphql = BearerTokenMiddleware(graphql_app, bearer_token)
     routes = [
@@ -284,7 +299,7 @@ def build_app(
             logger.warning("web_root %s does not exist — web client not served", web_root)
 
     routes.append(Mount("/", app=protected_graphql))  # catch-all, must come last
-    return TransactionBoundaryMiddleware(Router(routes))
+    return TransactionBoundaryMiddleware(Router(routes, lifespan=lifespan))
 
 
 def create_app() -> ASGIApp:
@@ -298,4 +313,5 @@ def create_app() -> ASGIApp:
         cfg.sonarr_webhook_secret,
         cfg.radarr_webhook_secret,
         cfg.web_root,
+        lifespan=lambda _app: list_queue.running(db.get_connection()),
     )

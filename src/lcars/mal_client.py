@@ -70,6 +70,10 @@ class MALError(Exception):
     pass
 
 
+# never reached it, or cut off half-way: both are tried again later
+LOST = (httpx.NetworkError, httpx.RemoteProtocolError)
+
+
 class MALAuthError(MALError):
     """A 401 from the my_list_status push (access token invalid/expired
     beyond what the periodic refresh job should ever let happen), or a
@@ -102,7 +106,7 @@ def _token_request(data: dict, client: httpx.Client | None) -> dict:
     try:
         try:
             response = client.post(TOKEN_URL, data=data, headers={"Accept": "application/json"})
-        except httpx.ConnectError as e:
+        except LOST as e:
             raise MALError("Could not connect to MyAnimeList") from e
         except httpx.TimeoutException as e:
             raise MALError("Timed out talking to MyAnimeList") from e
@@ -224,7 +228,7 @@ def fetch_anime_details(
                 f"{API_BASE_URL}/anime/{mal_id}?fields={_ANIME_DETAIL_FIELDS}",
                 headers={"X-MAL-CLIENT-ID": client_id},
             )
-        except httpx.ConnectError as e:
+        except LOST as e:
             raise MALError("Could not connect to MyAnimeList") from e
         except httpx.TimeoutException as e:
             raise MALError("Timed out talking to MyAnimeList") from e
@@ -286,7 +290,7 @@ def fetch_seasonal_anime(
     try:
         try:
             response = client.get(url, headers={"X-MAL-CLIENT-ID": client_id})
-        except httpx.ConnectError as e:
+        except LOST as e:
             raise MALError("Could not connect to MyAnimeList") from e
         except httpx.TimeoutException as e:
             raise MALError("Timed out talking to MyAnimeList") from e
@@ -333,7 +337,7 @@ def search_anime(
     try:
         try:
             response = client.get(url, headers={"X-MAL-CLIENT-ID": client_id})
-        except httpx.ConnectError as e:
+        except LOST as e:
             raise MALError("Could not connect to MyAnimeList") from e
         except httpx.TimeoutException as e:
             raise MALError("Timed out talking to MyAnimeList") from e
@@ -399,7 +403,7 @@ def update_my_list_status(
                 data=data,
                 headers={"Authorization": f"Bearer {token}"},
             )
-        except httpx.ConnectError as e:
+        except LOST as e:
             raise MALError("Could not connect to MyAnimeList") from e
         except httpx.TimeoutException as e:
             raise MALError("Timed out talking to MyAnimeList") from e
@@ -444,7 +448,7 @@ def delete_my_list_status(token: str, mal_id: int, client: httpx.Client | None =
                 f"{API_BASE_URL}/anime/{mal_id}/my_list_status",
                 headers={"Authorization": f"Bearer {token}"},
             )
-        except httpx.ConnectError as e:
+        except LOST as e:
             raise MALError("Could not connect to MyAnimeList") from e
         except httpx.TimeoutException as e:
             raise MALError("Timed out talking to MyAnimeList") from e
@@ -493,7 +497,7 @@ def fetch_my_list(token: str, client: httpx.Client | None = None) -> list[dict]:
         while url:
             try:
                 response = client.get(url, headers={"Authorization": f"Bearer {token}"})
-            except httpx.ConnectError as e:
+            except LOST as e:
                 raise MALError("Could not connect to MyAnimeList") from e
             except httpx.TimeoutException as e:
                 raise MALError("Timed out talking to MyAnimeList") from e

@@ -167,11 +167,21 @@ def _read_back(conn, cfg, season, service: str, ext: int, count, check_status: b
     baseline holds the read-back, so the reconcile leaves it — but one review says so."""
     if external_writes.capturing():
         return
+    if check_status and (wanted := moved_status(conn, season, service, ext)):
+        _save(conn, cfg, service, ext, {"status": wanted})
+    review_differences(conn, season, service, ext, count, check_status)
+
+
+def moved_status(conn, season, service: str, ext: int) -> str | None:
+    """LCARS's status in the service's words, when the service holds another one."""
+    wanted = _fields(service, season, None, True).get("status")
+    held = (list_baseline.get(conn, service, ext) or {}).get("status")
+    return wanted if wanted and held not in (None, season["status"]) else None
+
+
+def review_differences(conn, season, service: str, ext: int, count, check_status: bool) -> None:
     base = list_baseline.get(conn, service, ext) or {}
     wanted = _fields(service, season, None, True).get("status") if check_status else None
-    if wanted and base.get("status") not in (None, season["status"]):
-        _save(conn, cfg, service, ext, {"status": wanted})
-        base = list_baseline.get(conn, service, ext) or {}
     differs = []
     if wanted and base.get("status") not in (None, season["status"]):
         differs.append(f"status {base.get('status')} (LCARS {season['status']})")
@@ -213,6 +223,9 @@ def push(conn, season_id: str, *, status: bool = True, progress: bool = True,
                     conn, service, ext):
                 list_hub.defer(conn, season_id, service, ext)
                 continue
+            if _queued(conn, cfg, season_id, service,
+                       ["status"] * status + ["progress"] * progress):
+                continue
             fields = _fields(service, season, count, status)
             if fields:
                 _save(conn, cfg, service, ext, fields)
@@ -223,6 +236,15 @@ def push(conn, season_id: str, *, status: bool = True, progress: bool = True,
             pending_review.open_or_extend(
                 conn, "season", season_id, f"{service}_push", service, None, str(e)
             )
+
+
+def _queued(conn, cfg, season_id: str, service: str, what: list[str]) -> bool:
+    """True when the running server took this change to send it in the background."""
+    from lcars import list_queue
+
+    if not (cfg.anilist_access_token if service == "anilist" else cfg.mal_access_token):
+        return False
+    return all([list_queue.defer(conn, season_id, service, w) for w in what]) and bool(what)
 
 
 def push_progress_for_show(conn, show_id: str) -> None:
@@ -251,6 +273,7 @@ def delete_if_auto_skipped(conn, season_id: str, old_status: str | None) -> None
         return
     cfg = config.get_current()
     ids = list_ids(conn, season_id)
+    ids = {s: ext for s, ext in ids.items() if not _queued(conn, cfg, season_id, s, ["delete"])}
     try:
         if ids.get("anilist") and cfg.anilist_access_token:
             entry_id = anilist_client.fetch_my_list_entry_id(cfg.anilist_access_token,
