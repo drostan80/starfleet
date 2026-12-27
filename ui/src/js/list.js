@@ -2,14 +2,13 @@
  * counted here. Views of your own are kept on the server (filter presets); the last filters, per browser. */
 import { ask } from './dialog.js?v=1';
 import { bootstrapConfig, getConfig, applyAppName } from './config.js?v=7';
-import { initSearch } from './search.js?v=17';
+import { initSearch } from './search.js?v=18';
 import { gql, setStatus, setSeasonStatus, setScore, setSeasonScore, fetchBacklog, fetchRecentGrabs } from './api.js?v=41';
-import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=86';
+import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=87';
 import { parseScore, wheelScore } from './score-input.js?v=1';
 import { attachInfo } from './cards-v2.js?v=18';
 import { buildStatusBtn, refreshStatusBtn, withConfirmation, STATUS_LABELS, STATUS_COLOR } from './status-picker.js?v=3';
-import { loadIndividualSeasons } from './individual-seasons.js?v=11';
-import { drawAddedRecently } from './added-recent.js?v=9';
+import { loadIndividualSeasons } from './individual-seasons.js?v=12';
 import { startDownload } from './downloads.js?v=5';
 import { _downloadSvg } from './icons.js?v=18';
 
@@ -61,8 +60,6 @@ function take(data) {
 const grabOf = (i) => grabs.get(i.show.id);
 /** What Sonarr and Radarr grabbed lately. Asked after the page is up: they can be slow, or off. */
 const GRABS_EVERY = 10 * 60_000; let grabsAt = 0;
-let anyGrab = false;
-const paintRecent = () => { $('added-recent').hidden = !anyGrab || f.special !== 'backlog' || !!q; };
 const grabsShown = () => f.special === 'grabs' || f.sort === 'grab-desc';
 async function loadGrabs() {
   // LCARS asks both services live and answers nobody else meanwhile: not on every refresh
@@ -70,7 +67,6 @@ async function loadGrabs() {
   grabsAt = Date.now();
   const got = await Promise.allSettled(['sonarr', 'radarr'].map((s) => fetchRecentGrabs(s, 1, 100)));
   const next = new Map(), found = got.flatMap((r) => r.value ?? []);
-  anyGrab = drawAddedRecently($('ar-strip'), found, (id) => small(shows.find((s) => s.id === id)?.poster), cfg); paintRecent();
   for (const g of found) if (g.showId && g.date > (next.get(g.showId)?.date ?? '')) next.set(g.showId, g);
   const changed = !grabsLoaded || JSON.stringify([...next]) !== JSON.stringify([...grabs]);
   grabs = next; grabsLoaded = true;
@@ -418,7 +414,7 @@ function render({ keep = false } = {}) {
   else if (view === 'table') { const t = buildTable(); grid.append(t, sentinel); into = t.tBodies[0]; }
   else { into = el('div', 'card-row'); grid.append(into, sentinel); }
   do draw(); while (drawn < had && drawn < list.length);
-  paintBar(); paintPresets(); paintBulk(); paintRecent();
+  paintBar(); paintPresets(); paintBulk();
   if (keep) scrollTo(0, y); else if (y > 0) scrollTo(0, 0);
 }
 function set(change) { Object.assign(f, change); remember(); render(); }

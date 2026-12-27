@@ -150,6 +150,7 @@ query ($mediaId: Int) {
   Media(id: $mediaId) {
     episodes
     airingSchedule {
+      pageInfo { hasNextPage }
       nodes { episode airingAt }
     }
   }
@@ -425,14 +426,23 @@ def fetch_airing_schedule(anilist_id: int, client: httpx.Client | None = None) -
     those, so per-episode matching is only valid when LCARS's own
     episode count for that season doesn't exceed this number —
     metadata.py's own `_reconcile_air_dates` is what actually acts on
-    this, not this function."""
+    this, not this function.
+
+    `complete`: AniList sends the first 25 entries of a schedule (One Piece: 1123 to 1147), so an
+    episode missing from `nodes` has left the schedule only when AniList says there is no further
+    page. False when it doesn't say."""
     data = _graphql_request(
         _AIRING_SCHEDULE_QUERY, {"mediaId": anilist_id}, token=None, client=client
     )
     media = data["Media"]
     if media is None:
         return None
-    return {"episodes": media.get("episodes"), "nodes": media["airingSchedule"]["nodes"]}
+    schedule = media["airingSchedule"]
+    return {
+        "episodes": media.get("episodes"),
+        "nodes": schedule["nodes"],
+        "complete": (schedule.get("pageInfo") or {}).get("hasNextPage") is False,
+    }
 
 
 _MY_LIST_STATUS_QUERY = """

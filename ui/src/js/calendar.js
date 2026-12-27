@@ -11,7 +11,7 @@
 
 import './score-ask.js?v=5';
 import { getConfig, requireConfig, bootstrapConfig, rewriteHost, applyAppName } from './config.js?v=7';
-import { takeWatchBack } from './unwatch.js?v=3';
+import { takeWatchBack } from './unwatch.js?v=4';
 import { gql, fetchEpisodesInRange, addWatchEvent, setStatus, getShowArtAssets } from './api.js?v=41';
 import { openArtPicker } from './art-picker.js?v=18';
 import {
@@ -261,6 +261,14 @@ let state = {
   layout: 'rows',   // 'rows' | 'planner'
   anchor: new Date(), // local-time reference day (time portion ignored)
 };
+
+/** The view last picked (Today, 1D, 3D, Week, Month) is the one the calendar opens on (per device). */
+const MODE_KEY = 'starfleet_calendar_mode';
+try {
+  const saved = localStorage.getItem(MODE_KEY);
+  if (['today', '1d', '3d', 'week', 'month'].includes(saved)) state.mode = saved;
+} catch {}
+if (state.mode === 'week') state.anchor = isoWeekMon(new Date());
 
 const LAYOUT_KEY = 'starfleet_calendar_layout';
 
@@ -1371,6 +1379,7 @@ function navigatePeriod(delta) {
 
 function setMode(mode) {
   state.mode = mode;
+  try { localStorage.setItem(MODE_KEY, mode); } catch {}
   if (mode === 'today') state.anchor = new Date();
   if (mode === 'week') state.anchor = isoWeekMon(new Date());
   if (mode === 'month') { state.anchor = new Date(); _centerMonthOnToday = true; }
@@ -1388,7 +1397,7 @@ function setMode(mode) {
 
 const KEYBIND_HELP = [
   ['←  h',    'Previous day'],
-  ['→  l',    'Next day'],
+  ['→',       'Next day'],
   ['⇧←  H',  'Previous period'],
   ['⇧→  L',  'Next period'],
   ['0',       'Jump to today'],
@@ -1399,6 +1408,9 @@ const KEYBIND_HELP = [
   ['p',       'Toggle planner view'],
   ['b',       'Posters / banners (3-day and week planner)'],
   ['r',       'Refresh now'],
+  ['l',       'List'],
+  ['+',       'Add'],
+  ['d',       'Discover'],
   ['?',       'Show this help'],
 ].map(([k, d]) => `<b>${k}</b> — ${d}`).join('  ·  ');
 
@@ -1428,9 +1440,6 @@ function initKeyboardNav() {
 
       case 'ArrowRight':
         if (state.mode !== 'today') { e.preventDefault(); (e.shiftKey ? navigatePeriod : navigateDay)(+1); }
-        break;
-      case 'l':
-        if (state.mode !== 'today') { e.preventDefault(); navigateDay(+1); }
         break;
 
       case 'H':
@@ -1582,7 +1591,7 @@ export async function init() {
     });
   }
 
-  // The default month view opens scrolled to today, like picking it from the bar
+  // The month view opens scrolled to today, like picking it from the bar
   if (state.mode === 'month') _centerMonthOnToday = true;
 
   // Set initial active mode button

@@ -1951,9 +1951,6 @@ body {
 .on-device .mt-play:hover {
   color: var(--st-completed);
 }
-/* the List page's "Added recently" strip */
-.on-device .ar-play,
-.on-device .ar-play:hover { color: var(--st-completed); }
 /* the mpv logo is a picture: a blue ring around it instead */
 .on-device .svc.svc-player,
 .on-device .sp-mpv-icon.available,

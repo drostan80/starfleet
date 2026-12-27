@@ -18,7 +18,7 @@ import {
   searchArrCandidates, addShowWithArr, addShow, skipShow,
   setStatus, setSeasonStatus, setSeasonMapping, placeSeason, fetchShow, fetchAllShows, resolveReviewChoice,
 } from './api.js?v=41';
-import { showBanner } from './calendar.js?v=86';
+import { showBanner } from './calendar.js?v=87';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_6, STATUS_LABELS as PICKER_LABELS, STATUS_ICON_CLASS, withConfirmation,
@@ -821,6 +821,17 @@ function updateLoadingState() {
 
 // ── Controls UI ─────────────────────────────────────────
 
+/** Discover or Everything; remembered. Before initBrowse it only says what to open on. */
+export function setView(v) {
+  if (v === view) return;
+  view = v;
+  try { localStorage.setItem(VIEW_KEY, v); } catch { /* this visit only */ }
+  if (!controlsEl) return;
+  activeFilters.clear();
+  renderControls();
+  loadFresh();
+}
+
 function renderControls() {
   controlsEl.innerHTML = '';
   resultsEl.classList.toggle('discover', view === 'discover');
@@ -836,14 +847,7 @@ function renderControls() {
     b.setAttribute('aria-pressed', v === view);
     b.textContent = label;
     b.title = v === 'discover' ? 'Only what you have not decided on yet' : 'Every title, with its status';
-    b.addEventListener('click', () => {
-      if (v === view) return;
-      view = v;
-      try { localStorage.setItem(VIEW_KEY, v); } catch { /* this visit only */ }
-      activeFilters.clear();
-      renderControls();
-      loadFresh();
-    });
+    b.addEventListener('click', () => setView(v));
     views.appendChild(b);
   }
   controlsEl.appendChild(views);

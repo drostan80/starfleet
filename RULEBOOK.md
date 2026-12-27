@@ -54,6 +54,10 @@ rule applies to TV series, ask — do not assume.
   clear it** (a missed week moves the dates); only an episode the chosen source has **no
   date for** takes the earliest candidate, until the source has one. A `manual` date
   outranks all of it.
+  **A date its source has withdrawn goes** `[decided 2026-12-27]`: when AniList answers in full
+  and no longer lists an episode, its schedule for that episode is removed, and a date taken from
+  it gives way to the earliest other candidate, or to no date. An episode already watched or
+  downloaded keeps its date; a failed or partial answer removes nothing.
   **Only seasons that are airing or planned** `[decided 2026-10-07]`: a season is **airing** (an
   episode dated in the future or aired in the last 14 days, or with no date), **planned** (its
   status is planned: a future season is planned, whatever date a source wrongly gave it) or
@@ -1027,3 +1031,4 @@ Asked 2026-09-27. Answers move into the rules above and are logged in §10.
 - 2026-12-18 — R1.11c (a split season's episodes are all held by its parts; the nightly repair of part spans); §7: every release adds a `CHANGELOG.md` entry, shown on the Settings page with the live version.
 - 2026-12-24 — R2.16 (what continues a stopped show or full season is recorded as skipped on the Add page, and asked in Reviews if you add it), R3.4a (an added entry finds its show and season; asked with one click).
 - 2026-12-24 — R2.6 (taking a watch back in a completed season asks before it goes back to watching).
+- 2026-12-27 — R1.0b (a date its source has withdrawn is removed).

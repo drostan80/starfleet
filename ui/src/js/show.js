@@ -27,7 +27,7 @@ import {
 import {
   fmtEpBadge, availState, showBanner, hideBanner, launchMpv, episodeCtx,
   onStatusChange, airChangeBadge, isDateOnly,
-} from './calendar.js?v=86';
+} from './calendar.js?v=87';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   buildStatusBtn, refreshStatusBtn,
@@ -39,7 +39,7 @@ import { startDownload } from './downloads.js?v=5';
 import { openRemoval } from './remove.js?v=6';
 import { ask, askFields, askFor } from './dialog.js?v=1';
 import { plainText } from './plain-text.js?v=1';
-import { takeWatchBack } from './unwatch.js?v=3';
+import { takeWatchBack } from './unwatch.js?v=4';
 import { openArtPicker } from './art-picker.js?v=18';
 
 /* ── Constants ───────────────────────────────────────────── */

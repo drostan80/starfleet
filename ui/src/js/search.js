@@ -7,6 +7,7 @@
  */
 
 import { gql } from './api.js?v=41';
+import './shortcuts.js?v=1'; // l, + and d, on every page
 import './sync-state.js?v=2'; // every page with a search has the bar it shows in
 
 /* ── State ────────────────────────────────────────────────── */

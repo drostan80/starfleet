@@ -130,6 +130,49 @@ def record_candidate(
     )
 
 
+def withdraw_candidates(conn, show_id: str, source: str, episode_ids: set[str]) -> int:
+    """`source` answered in full and no longer lists these episodes (user 12-27: AniList moved
+    Romelia's second cour to April, and its old weekly dates stayed on the calendar): its
+    candidate goes, and a stored date taken from it is emptied. Returns the dates emptied.
+
+    Kept: a `manual` date or another source's; the date of an episode watched or downloaded (it did
+    air); anything in a season that has aired fully or aired over 45 days ago (history); the date
+    of a season that isn't followed (R2.10)."""
+    if not episode_ids:
+        return 0
+    finished = finished_seasons(conn, show_id)
+    history = util.utc_iso_offset(-HISTORY_DAYS)
+    now = util.now_utc_iso()
+    emptied = 0
+    for row in conn.execute(
+        "SELECT id, season, episode, air_date_utc, air_date_source, air_aired_at, state,"
+        " available_locally FROM episode WHERE show_id = ? AND kind = 'regular'", (show_id,),
+    ).fetchall():
+        if row["id"] not in episode_ids or row["season"] in finished:
+            continue
+        aired = row["air_aired_at"] or row["air_date_utc"]
+        if aired is not None and aired < history:
+            continue
+        conn.execute(
+            "DELETE FROM episode_air_candidate WHERE episode_id = ? AND source = ?",
+            (row["id"], source),
+        )
+        if (row["air_date_source"] != source or row["air_date_utc"] is None
+                or row["state"] != "unwatched" or row["available_locally"]
+                or not status_rules.episode_followed(conn, row["id"])):
+            continue
+        conn.execute(
+            "UPDATE episode SET air_date_utc = NULL, air_date_source = NULL, air_precision = NULL,"
+            " air_local_date = NULL, air_aired_at = NULL, updated_at = ? WHERE id = ?",
+            (now, row["id"]),
+        )
+        # air_date_change can't hold this (its new date is NOT NULL): the log is the trace
+        log.info("air dates: %s S%sE%s: %s no longer lists it, %s removed", show_id,
+                 row["season"], row["episode"], source, row["air_date_utc"])
+        emptied += 1
+    return emptied
+
+
 # Candidate sources derived from tables LCARS already stores: rebuilt for a show each time.
 # (AniList and animeschedule.net are live reads, recorded where they are read, and kept.)
 _DERIVED_SOURCES = ("sonarr", "tvmaze", "anidb", "syoboi")

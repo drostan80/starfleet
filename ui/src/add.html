@@ -955,16 +955,16 @@
 <script type="module">
 import { gql, searchArrCandidates, addShowWithArr, addShow, setStatus, softDeleteShow, fetchShow, setSeasonMapping, reconcileSeasonMapping, setSeasonStatus, batchCheckTracked } from './js/api.js?v=41';
 import { bootstrapConfig, applyAppName } from './js/config.js?v=7';
-import { showBanner, hideBanner } from './js/calendar.js?v=86';
-import { initSearch } from './js/search.js?v=17';
+import { showBanner, hideBanner } from './js/calendar.js?v=87';
+import { initSearch } from './js/search.js?v=18';
 import { withConfirmation } from './js/status-picker.js?v=3';
 import {
-  initBrowse, teardownBrowse, setBrowseType,
+  initBrowse, teardownBrowse, setBrowseType, setView,
   parseSequelError, parseIndividualSeason, confirmSequelAttach, attachSequel,
   parseTvdbCheck, confirmTvdbCheck,
   parseLaterSeasonError, confirmAddSeason1,
   pickCorrectParent, attachSequelToChosenParent, settlePlace,
-} from './js/browse.js?v=49';
+} from './js/browse.js?v=50';
 
 applyAppName();
 await bootstrapConfig();
@@ -2084,9 +2084,31 @@ searchInput.addEventListener('input', () => {
   }
 });
 
+// Escape leaves the search field, so the page's keys (shortcuts.js) work again
+searchInput.addEventListener('keydown', (e) => { if (e.key === 'Escape') searchInput.blur(); });
+
+/** The + and d keys: the search field ready to type in, or the Discover view. */
+function showAddView(what) {
+  if (what === 'discover') {
+    searchNo += 1; // a search still on its way no longer matters
+    searchInput.value = '';
+    showBrowseResults();
+    setView('discover');
+    searchInput.blur();
+    window.scrollTo(0, 0);
+  } else {
+    searchInput.focus();
+    searchInput.select();
+  }
+}
+window.addEventListener('starfleet:add-view', (e) => showAddView(e.detail));
+
 /* ── Init: start in browse mode, focus search ─────────── */
+const openOn = location.hash.slice(1);
+if (openOn) history.replaceState(null, '', location.pathname + location.search); // asked once, not on every reload
+if (openOn === 'discover') setView('discover');
 initBrowse(browseResultsEl, browseControlsEl, currentBrowseType);
-requestAnimationFrame(() => searchInput.focus());
+if (openOn !== 'discover') requestAnimationFrame(() => searchInput.focus());
 
 </script>
 </body>

@@ -716,6 +716,12 @@ def _reconcile_air_dates(conn, show: dict) -> None:
     ).fetchall()
     now = util.now_utc_iso()
     finished = air_sources.finished_seasons(conn, show["id"])
+    # What the entries say together, judged after the loop (a season and its parts may each hold
+    # an entry): episodes a whole schedule covers, episodes some entry lists, and episodes of an
+    # entry whose answer can't be judged.
+    covered: set[str] = set()
+    listed: set[str] = set()
+    unjudged: set[str] = set()
     for season in seasons:
         if season["season_number"] in finished:
             continue  # a season that has aired fully: no API call, its dates never change (10-07)
@@ -727,6 +733,7 @@ def _reconcile_air_dates(conn, show: dict) -> None:
             # R1.22: an AniList entry belongs to one level (an entry over several seasons,
             # R1.22b, numbers its episodes across them, not per season): its schedule is not
             # written onto this level's episodes, which would number it from 1 again
+            unjudged |= set(_anilist_episode_ids(conn, show["id"], season).values())
             continue
         # §6.7, B.6 — hooked at the actual call, same reasoning
         # _fetch_anilist gives (not _guarded, which wraps this whole
@@ -744,8 +751,19 @@ def _reconcile_air_dates(conn, show: dict) -> None:
             raise
         service_health.record_success(conn, "anilist")
         conn.commit()
-        if not result or not result["nodes"]:
+        # AniList's episode N -> the LCARS episode: for a TVDB season its own episode N; for a
+        # part (one cour of a TVDB season, its own AniList entry) the N-th episode of the part.
+        by_number = _anilist_episode_ids(conn, show["id"], season)
+        level_ids = set(by_number.values())
+        if not result:
+            unjudged |= level_ids  # AniList knows no such entry: it says nothing about them
             continue
+        if result.get("complete"):
+            covered |= level_ids
+        else:
+            unjudged |= level_ids
+        if not result["nodes"]:
+            continue  # announced, no episode dated (yet, or any more)
 
         first_node = min((n["airingAt"] for n in result["nodes"]), default=None)
         if first_node is not None and air_sources.starts_before_previous_season_ended(
@@ -753,12 +771,11 @@ def _reconcile_air_dates(conn, show: dict) -> None:
         ):
             # R1.6: this entry's schedule begins before the season before it ended — it is
             # that season's (or another entry's) schedule, not this one's: no dates, no candidate
+            unjudged |= level_ids
             continue
 
+        listed |= {by_number[n["episode"]] for n in result["nodes"] if n["episode"] in by_number}
         anilist_episode_count = result["episodes"]
-        # AniList's episode N -> the LCARS episode: for a TVDB season its own episode N; for a
-        # part (one cour of a TVDB season, its own AniList entry) the N-th episode of the part.
-        by_number = _anilist_episode_ids(conn, show["id"], season)
         lcars_episode_count = _real_episode_count(conn, by_number)
         if anilist_episode_count is not None and lcars_episode_count > anilist_episode_count:
             # R1.11w: a count difference is information (`lcars rulecheck` lists it), not a review —
@@ -805,6 +822,7 @@ def _reconcile_air_dates(conn, show: dict) -> None:
         # the date — is what's wrong. Flag the season, write nothing.
         drift_days = _anilist_schedule_drift_days(conn, by_number, result["nodes"])
         if drift_days is not None and drift_days > _ANILIST_SCHEDULE_MAX_DRIFT_DAYS:
+            unjudged |= level_ids
             reason = (
                 f"season {season['season_number']}: AniList media {season['anilist_id']}'s "
                 f"airing schedule is ~{int(drift_days)} days from Sonarr's own dates for "
@@ -890,6 +908,10 @@ def _reconcile_air_dates(conn, show: dict) -> None:
                 " updated_at = ? WHERE id = ?",
                 (new_air_date, now, episode_row["id"]),
             )
+
+    # Reached only when every entry answered (an error leaves this function above). The schedules
+    # step that follows fills an emptied date from another source, if one has it.
+    air_sources.withdraw_candidates(conn, show["id"], "anilist", covered - listed - unjudged)
 
 
 _ANILIST_SCHEDULE_MAX_DRIFT_DAYS = 60

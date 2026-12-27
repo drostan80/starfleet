@@ -3,6 +3,14 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.58 — 2026-12-27
+- When AniList withdraws an episode's date (a second half moved to another season), the old date leaves the calendar: the
+  episode takes another source's date, or shows none until there is one.
+- The calendar opens on the view you last chose (Today, 1D, 3D, Week or Month), on each device.
+- New keys on every page: l opens the list, + the Add page, d the Discover view. On the calendar, l no longer means next day:
+  use the right arrow.
+- The Backlog no longer has the "Added recently" row: Recent grabs has its own view in the list.
+
 ## v0.4.57 — 2026-12-24
 - When you finish a season or a film, the card always appears, also when it already has a score: change it or leave it. It says
   around which day the files are deleted, and you can keep the show, or stop keeping it, right there.

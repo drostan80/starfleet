@@ -113,8 +113,16 @@ def test_fetch_airing_schedule_returns_episode_count_and_nodes():
         )
     )
     result = anilist_client.fetch_airing_schedule(123, client=fake)
-    assert result == {"episodes": 12, "nodes": nodes}
+    assert result == {"episodes": 12, "nodes": nodes, "complete": False}  # AniList didn't say
     assert fake.last_variables == {"mediaId": 123}
+
+
+@pytest.mark.parametrize("more", [True, False])
+def test_fetch_airing_schedule_says_whether_it_got_the_whole_schedule(more):
+    schedule = {"pageInfo": {"hasNextPage": more}, "nodes": []}
+    fake = _FakeClient(response=_FakeResponse(
+        payload={"data": {"Media": {"episodes": None, "airingSchedule": schedule}}}))
+    assert anilist_client.fetch_airing_schedule(21, client=fake)["complete"] is (not more)
 
 
 def test_fetch_airing_schedule_returns_none_for_an_unknown_id():
