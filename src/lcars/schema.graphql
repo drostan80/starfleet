@@ -1734,8 +1734,24 @@ type ShowDataRefresh {
 # Query
 # ---------------------------------------------------------------------------
 
+"A TVDB season's episodes as Sonarr has them, for the \"Download season\" button."
+type SeasonDownload {
+  "False: Sonarr does not have the show (the numbers are then null)."
+  inSonarr: Boolean!
+  "The button just added the show to Sonarr."
+  added: Boolean!
+  "Aired episodes without a file."
+  missing: Int
+  "Episodes with a file."
+  here: Int
+  "Episodes that have not aired, or have no date."
+  coming: Int
+}
+
 type Query {
   show(id: ID!): Show
+  "What downloadSeason would find in Sonarr. Asks Sonarr; changes nothing."
+  seasonDownload(seasonId: ID!): SeasonDownload!
   "Every known schedule per season of the show, from every source, to choose between (setSeasonAirSchedule)."
   airSchedules(showId: ID!): [SeasonAirSchedules!]!
   shows(first: Int, after: String, last: Int, before: String): ShowConnection!
@@ -2227,6 +2243,10 @@ type Mutation {
   Setting COMPLETED on a season that's still airing (has unaired or undated episodes)
   requires confirmed: true — same guard as setStatus on the show level."""
   setSeasonStatus(seasonId: ID!, status: ShowStatus, confirmed: Boolean = false): Season!
+  """The "Download season" button (R2.12a): Sonarr monitors the whole TVDB season and searches its aired
+  episodes without a file. A season that is paused, dropped or skipped becomes PLANNED first.
+  A show Sonarr lacks is added only with addToSonarr: true."""
+  downloadSeason(seasonId: ID!, addToSonarr: Boolean = false): SeasonDownload!
   "Pins displayTitle to any string (a synonym, a romaji/native title, or a hand-typed one), overriding the write-once primaryTitle default. title: null (or all-whitespace) clears it. Local-only, no AniList/MAL push."
   setDisplayTitle(showId: ID!, title: String): Show!
   """
@@ -2626,6 +2646,8 @@ type Mutation {
   fetchShowArtForSeasons(showId: ID!, seasonIds: [ID!]!): Show!
   "Staged auto-fetch, stage 2: the non-per-season half of the cascade (TVDB/TVmaze/TMDB/MAL, plus the AniList show-level fallback when no season has its own link). Background-only, same manual-priority skip as fetchShowArtForSeasons."
   fetchShowArtShowLevel(showId: ID!): Show!
+  "Spotlight (calendar): stores the show's wide background art from TheTVDB, TMDB and fanart.tv when it has none yet. Selects nothing and leaves posters and banners alone."
+  fetchShowBackgrounds(showId: ID!): Show!
   "Ops's scheduled art fetch of one show from dueForArtRefresh (stamps it, so it leaves the queue)."
   refreshShowArt(showId: ID!): Show!
   "Add a manually-pasted art URL as a new candidate for a (show, season, kind, episodeKind) slot and select it immediately — doesn't have to come from any known source. episodeKind defaults to REGULAR (the normal season/show art); pass SPECIAL/OVA/BONUS_MOVIE to set the shared cover for that episode category instead (df50e70a1faa). Clears the REGULAR slot's negative-cache marker when episodeKind is REGULAR."

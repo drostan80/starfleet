@@ -310,7 +310,7 @@ export function buildCardV2(ep, cfg, { plain = false } = {}) {
 
 /* ── The banner row (1D planner) ────────────────────── */
 
-function setBannerImage(box, url, cfg, show) {
+export function setBannerImage(box, url, cfg, show) {
   box.querySelector('img.bn-img')?.remove();
   const img = document.createElement('img');
   img.className = 'bn-img';
@@ -332,7 +332,7 @@ export function patchBannerRows(showId, url) {
 }
 
 /** A banner shows the season's own art when it has some, else the show's. */
-function bannerFor(ep) {
+export function bannerFor(ep) {
   return ep.seasonEntity?.bannerUrl || ep.show.bannerUrl || H.backdropCache.get(ep.show.id) || null;
 }
 

@@ -102,7 +102,7 @@ const EPISODES_IN_RANGE_QUERY = `
         seasonEntity { id malId status posterUrl bannerUrl }
         watchEvents(last: 1) { edges { node { id } } }
         show {
-          id displayTitle status score mediaShape trackingSpace tracked
+          id displayTitle titleEnglish status score mediaShape trackingSpace tracked
           totalEpisodes posterUrl bannerUrl watchedEpisodeCount availableEpisodeCount
           durationMinutes
           specialPosterUrl ovaPosterUrl bonusMoviePosterUrl
@@ -226,6 +226,17 @@ export async function setSeasonScore(seasonId, score) {
   `, { seasonId, score });
   return data.setSeasonScore;
 }
+
+const SEASON_DOWNLOAD = 'inSonarr added missing here coming';
+
+/** What Sonarr has of a TVDB season. Changes nothing. */
+export const seasonDownload = async (seasonId) => (await gql(
+  `query SeasonDownload($id: ID!) { seasonDownload(seasonId: $id) { ${SEASON_DOWNLOAD} } }`, { id: seasonId })).seasonDownload;
+
+/** Asks Sonarr for the whole season (`add`: the show too, when Sonarr lacks it). */
+export const downloadSeason = async (seasonId, add) => (await gql(
+  `mutation DownloadSeason($id: ID!, $add: Boolean) { downloadSeason(seasonId: $id, addToSonarr: $add) { ${SEASON_DOWNLOAD} } }`,
+  { id: seasonId, add })).downloadSeason;
 
 export async function setSeasonStatus(seasonId, status, confirmed = false) {
   const vars = { seasonId, status };

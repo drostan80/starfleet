@@ -1,0 +1,78 @@
+/* The calendar's Spotlight view (js/spotlight.js). Colours, fonts and corners come from the design. */
+
+.spotlight-on :is(.date-nav, .ctrl-sep, #planner-btn, #planner-art, .today-btn) { display: none; }
+html body.spotlight-on #calendar { padding: 0; gap: 0; overflow: hidden; } /* over each design's own spacing */
+
+.spotlight { --spot-r: min(var(--r, 8px), 10px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+  height: calc(100vh - var(--nav-h)); height: calc(100dvh - var(--nav-h)); color: var(--text); font-family: var(--font-ui); }
+.spotlight button, .spotlight select { font-family: inherit; }
+.spotlight :is(button, a, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.spot-none { padding: 40px 24px; color: var(--muted); font-size: 15px; }
+
+/* ── the episode ── */
+.spot-pane { min-width: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
+.spot-art { position: relative; display: flex; align-items: flex-end; min-height: clamp(300px, 52vh, 620px); background: var(--surface-2); }
+.spot-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
+/* the words stay readable on any picture */
+.spot-art::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(to top, rgba(0,0,0,.88), rgba(0,0,0,.62) 30%, rgba(0,0,0,0) 72%); }
+.spot-head { position: relative; z-index: 1; width: 100%; padding: 28px 32px 20px; color: #fff; text-shadow: 0 1px 10px rgba(0,0,0,.6); }
+.spot-date { font-size: 16px; font-weight: 600; }
+.spot-head h1 { margin: 6px 0 8px; font: 700 clamp(28px, 3.4vw, 48px)/1.08 var(--font-head); text-wrap: balance; overflow-wrap: anywhere; }
+.spot-head .spot-line { color: #e4e4e8; }
+.spot-line { font-size: 15px; line-height: 1.45; color: var(--muted); }
+.spot-text { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 24px 40px; padding: 20px 32px 24px; }
+.spot-text section > p:not(.spot-line) { max-width: 68ch; font-size: 16px; line-height: 1.55; white-space: pre-line; }
+.spot-show h2 { margin-bottom: 4px; font: 700 24px/1.15 var(--font-head); }
+.spot-show > p:not(.spot-line) { margin-top: 10px; }
+.spot-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+p + .spot-actions { margin-top: 18px; }
+.spot-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border: 1px solid var(--border);
+  border-radius: var(--rb, 8px); background: var(--surface-2); color: var(--text); font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.spot-btn:hover { background: var(--surface-3); }
+.spot-btn.main { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.spot-btn.main:hover { background: var(--accent-h); }
+.spot-btn.loading { opacity: .5; }
+
+/* ── the season's other episodes ── */
+.spot-others { padding: 0 32px 28px; }
+.spot-others-head { display: flex; align-items: center; gap: 14px; min-height: 44px; margin-bottom: 6px; }
+.spot-others h2 { font: 600 17px/1.2 var(--font-ui); }
+.spot-others select { min-height: 40px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--rb, 8px);
+  background-color: var(--bg); color: var(--text); font-size: 15px; }
+.spot-others option { background: #17181d; color: #f3f3f6; }
+.spot-band { display: flex; gap: 10px; padding: 3px 3px 12px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
+.spot-ep { flex: 0 0 150px; display: flex; flex-direction: column; gap: 6px; min-height: 88px; padding: 11px 12px; border: 1px solid var(--border);
+  border-radius: var(--spot-r); background: var(--surface); color: var(--text); text-align: left; cursor: pointer; }
+.spot-ep:hover { background: var(--surface-3); }
+.spot-ep[aria-current] { outline: 2px solid var(--accent); background: var(--surface-3); }
+.spot-ep-top { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--muted); }
+.spot-ep-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15px; font-weight: 600; line-height: 1.25; }
+
+/* ── every episode, in order ── */
+.spot-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--border); }
+.spot-side-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px 10px; }
+.spot-side-head h2 { font: 700 22px/1.1 var(--font-head); }
+.spot-list { flex: 1; min-height: 0; padding: 4px 20px 90px; overflow-y: auto; overflow-anchor: none; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
+.spot-earlier { width: 100%; min-height: 44px; margin-bottom: 14px; border: 1px dashed var(--border); border-radius: var(--rb, 8px); background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
+.spot-earlier[hidden] { display: none; }
+.spot-row { display: block; width: 100%; margin-bottom: 18px; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.spot-when { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; font-size: 14px; color: var(--muted); }
+.spot-row .spot-banner { display: block; width: 100%; min-height: 0; aspect-ratio: 1000 / 185; border: 0; border-radius: var(--spot-r); background: var(--surface-3); overflow: hidden; }
+.spot-banner .bn-img { position: static; width: 100%; height: 100%; object-fit: cover; }
+.spot-title { display: block; margin-top: 6px; font-size: 16px; font-weight: 600; line-height: 1.25; }
+.spot-row.seen .spot-banner { opacity: .5; }
+.spot-row:hover .spot-banner { outline: 2px solid var(--muted); outline-offset: 2px; }
+.spot-row[aria-current] .spot-banner { outline: 2px solid var(--accent); outline-offset: 2px; opacity: 1; }
+.spot-row[aria-current] .spot-when { color: var(--text); }
+
+/* phone and narrow windows: the episode first, the list under it in a box of its own */
+@media (max-width: 900px) {
+  .spotlight { display: block; height: auto; }
+  html body.spotlight-on #calendar { overflow: visible; }
+  .spot-pane { overflow: visible; }
+  .spot-art { min-height: 260px; }
+  .spot-head, .spot-text, .spot-others { padding-inline: 16px; }
+  .spot-side { height: 80vh; height: 80dvh; border-left: 0; border-top: 1px solid var(--border); }
+  .spot-side-head, .spot-list { padding-inline: 16px; }
+}

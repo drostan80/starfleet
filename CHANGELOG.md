@@ -3,6 +3,15 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.59 — 2026-12-27
+- New calendar view: Spotlight (or the s key). One episode in full, over its show's background art, and beside it every episode
+  in order as banners: scroll down for what comes, up for the past, Now to come back. Its details show the season's other
+  episodes, with Play, Mark watched and Open the show.
+- New on the show page: "Download season" on each season that is not complete on the server. Sonarr fetches the episodes that
+  already aired too, not only the coming ones. A show Sonarr does not have is added first, after you say yes; a paused, dropped
+  or skipped season becomes planned.
+- Watching the first episode of a planned season no longer stops Sonarr fetching the episodes that aired before it.
+
 ## v0.4.58 — 2026-12-27
 - When AniList withdraws an episode's date (a second half moved to another season), the old date leaves the calendar: the
   episode takes another source's date, or shows none until there is one.

@@ -15,7 +15,7 @@
 import { bootstrapConfig, requireConfig, rewriteHost, applyAppName } from './config.js?v=7';
 import {
   fetchShow, addWatchEvent, markEpisodeRange, setScore, setSeasonScore,
-  setSeasonStatus, setSeasonMapping, reconcileSeasonMapping,
+  setSeasonStatus, setSeasonMapping, reconcileSeasonMapping, seasonDownload, downloadSeason,
   fetchEpisodeSynopses,
   fetchShowArtForSeasons, fetchShowArtShowLevel, fetchShowArt,
   refreshShowData, makeSeasonPart, fetchAirSchedules, setSeasonAirSchedule, clearSeasonAirSchedule,
@@ -23,24 +23,24 @@ import {
   linkShowExternalId, unlinkShowExternalId, refreshShowMetadata,
   setEpisodeNumber, splitSeason, setDisplayTitle, searchAniList,
   amendShowArrLink, linkAniDb,
-} from './api.js?v=41';
+} from './api.js?v=42';
 import {
   fmtEpBadge, availState, showBanner, hideBanner, launchMpv, episodeCtx,
   onStatusChange, airChangeBadge, isDateOnly,
-} from './calendar.js?v=87';
+} from './calendar.js?v=88';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_6, STATUS_LABELS, withConfirmation, STATUS_ICON_CLASS,
 } from './status-picker.js?v=3';
-import { renderKeepBadge } from './keep.js?v=13';
+import { renderKeepBadge, remindKeep } from './keep.js?v=14';
 import { SVC_ICONS, _mpvSvg, _jellyfinSvg, _downloadSvg } from './icons.js?v=18';
 import { startDownload } from './downloads.js?v=5';
-import { openRemoval } from './remove.js?v=6';
+import { openRemoval } from './remove.js?v=7';
 import { ask, askFields, askFor } from './dialog.js?v=1';
 import { plainText } from './plain-text.js?v=1';
-import { takeWatchBack } from './unwatch.js?v=4';
-import { openArtPicker } from './art-picker.js?v=18';
+import { takeWatchBack } from './unwatch.js?v=5';
+import { openArtPicker } from './art-picker.js?v=19';
 
 /* ── Constants ───────────────────────────────────────────── */
 
@@ -2778,6 +2778,11 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
     hdr.appendChild(markAllBtn);
   }
 
+  if (isTvdbSeason && seasonData && idSuffix === '' && show.mediaShape !== 'MOVIE') {
+    const button = downloadSeasonButton(label, seasonData, allEpisodes.length ? allEpisodes : episodes, show);
+    if (button) hdr.appendChild(button);
+  }
+
   hdr.appendChild(el('span', 'sp-season-toggle', '▾'));
   if (tools) hdr.append(tools);
 
@@ -3077,6 +3082,53 @@ function seasonTools(meta) {
 }
 
 const hasAired = (ep, show) => epAvailState(ep, show.mediaShape, show.durationMinutes) !== 'future';
+
+const many = (n, what = 'episode') => `${n} ${what}${n === 1 ? '' : 's'}`;
+
+/** "Download season" (RULEBOOK R2.12a): Sonarr fetches the season's aired episodes too, not only the
+ *  coming ones. Not there when every episode is on the server already. */
+function downloadSeasonButton(label, seasonData, episodes, show) {
+  if (episodes.length && episodes.every(ep => ep.availableLocally)) return null;
+  const btn = el('button', 'sp-mark-season-btn sp-download-season-btn', 'Download season');
+  btn.type = 'button';
+  btn.title = 'Ask Sonarr for this whole season, the episodes that already aired included';
+  btn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    btn.disabled = true;
+    try {
+      showBanner('Asking Sonarr…', 'loading');
+      const has = await seasonDownload(seasonData.id);
+      hideBanner();
+      if (has.inSonarr && !has.missing && !has.coming && has.here) {
+        showBanner(`Sonarr has every episode of ${label} already`, 'info'); setTimeout(hideBanner, 3500);
+        return;
+      }
+      const lines = [];
+      if (!has.inSonarr) lines.push(`${show.displayTitle} is not in Sonarr: it is added first. Then every aired episode of ${label} is searched and downloaded, and the coming ones as they air.`);
+      else {
+        if (has.missing) lines.push(`${many(has.missing, 'aired episode')} of ${label} without a file: Sonarr searches and downloads ${has.missing === 1 ? 'it' : 'them'} now.`);
+        if (has.coming) lines.push(`${many(has.coming)} still to come: downloaded as ${has.coming === 1 ? 'it airs' : 'they air'}.`);
+        if (has.here) lines.push(`${many(has.here)} already here.`);
+        if (!lines.length) lines.push(`Sonarr lists no episode of ${label} yet.`);
+      }
+      const seen = episodes.filter(ep => isSeen(ep) && !ep.availableLocally).length;
+      if (seen) lines.push(`You have watched ${seen} of the episodes that are not here: ${seen === 1 ? 'it is' : 'they are'} downloaded again too.`);
+      if (['PAUSED', 'DROPPED', 'SKIPPED'].includes(seasonData.status)) lines.push(`${label} is ${STATUS_LABELS[seasonData.status].toLowerCase()}: it becomes planned.`);
+      if (!await ask(lines.join('\n'), { title: `Download ${label}?`, yes: has.inSonarr ? 'Download' : 'Add to Sonarr and download' })) return;
+      showBanner(has.inSonarr ? 'Asking Sonarr to download…' : 'Adding the show to Sonarr: this can take a minute…', 'loading');
+      const done = await downloadSeason(seasonData.id, !has.inSonarr);
+      showBanner(done.missing ? `Sonarr is searching ${many(done.missing)} of ${label}`
+        : `${label}: Sonarr downloads the episodes as they air`, 'ok');
+      setTimeout(() => { hideBanner(); remindKeep(show.id); }, 4000); // a finished show is cleaned up later
+      window.dispatchEvent(new CustomEvent('starfleet:refresh-after-watch'));
+    } catch (err) {
+      showBanner(`Not downloaded: ${err.message}`, 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  return btn;
+}
 
 /** "Mark a range" and "Watched it again" (RULEBOOK R4.6a: a rewatch stays in Starfleet, the lists keep "completed"). */
 function addWatchTools(meta, label, episodes, show, completed) {

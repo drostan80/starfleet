@@ -464,6 +464,10 @@ An episode can be unaired but watched (pre-air showing, leak…).
 - **R2.11 Sonarr tracked** — the show is in Sonarr.
 - **R2.12 monitored** — Sonarr monitors the show and downloads new episodes. As a
   rule, **future episodes only**.
+- **R2.12a** `[user 2026-12-27]` The one exception: **"Download season"** on a season's card. You ask
+  for that whole TVDB season: its aired episodes without a file are monitored and searched, the
+  coming ones monitored. Never by itself, never for specials or films. A paused, dropped or skipped
+  season becomes planned first.
 
 ### 2.4 Auto rules
 
@@ -789,6 +793,9 @@ An episode can be unaired but watched (pre-air showing, leak…).
     future episodes only;
   - **R5.6** season added or changed to planned/watching → Sonarr monitors future
     episodes; if the show is not in Sonarr yet it is added;
+  - **R5.6a** `[user 2026-12-27]` planned ↔ watching leaves the aired episodes as they are in Sonarr
+    (a download you asked for goes on). "Download season" adds a show Sonarr lacks only after you
+    said so: that is the manual add of R5.9;
   - **R5.7** show/season changed to completed → nothing in Sonarr;
   - **R5.8** show/season changed to paused/dropped/skipped → Sonarr (if the show
     exists there) set **unmonitored**; `[clarified 2026-09-27, Q-K]` per season:

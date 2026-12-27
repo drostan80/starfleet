@@ -2,13 +2,13 @@
  * counted here. Views of your own are kept on the server (filter presets); the last filters, per browser. */
 import { ask } from './dialog.js?v=1';
 import { bootstrapConfig, getConfig, applyAppName } from './config.js?v=7';
-import { initSearch } from './search.js?v=18';
-import { gql, setStatus, setSeasonStatus, setScore, setSeasonScore, fetchBacklog, fetchRecentGrabs } from './api.js?v=41';
-import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=87';
+import { initSearch } from './search.js?v=19';
+import { gql, setStatus, setSeasonStatus, setScore, setSeasonScore, fetchBacklog, fetchRecentGrabs } from './api.js?v=42';
+import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=88';
 import { parseScore, wheelScore } from './score-input.js?v=1';
-import { attachInfo } from './cards-v2.js?v=18';
+import { attachInfo } from './cards-v2.js?v=19';
 import { buildStatusBtn, refreshStatusBtn, withConfirmation, STATUS_LABELS, STATUS_COLOR } from './status-picker.js?v=3';
-import { loadIndividualSeasons } from './individual-seasons.js?v=12';
+import { loadIndividualSeasons } from './individual-seasons.js?v=13';
 import { startDownload } from './downloads.js?v=5';
 import { _downloadSvg } from './icons.js?v=18';
 

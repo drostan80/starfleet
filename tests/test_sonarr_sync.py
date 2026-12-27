@@ -147,3 +147,17 @@ def test_a_part_that_is_watching_monitors_its_season(conn, monkeypatch):
     _sub(conn, "z-part01", "part", "z-sona02", part=1, status="watching")
     sonarr_sync.apply(conn, [("z-part01", "planned", "watching")])
     assert fake.updates[-1][2] is True
+
+
+def test_planned_to_watching_leaves_a_download_you_asked_for(conn, monkeypatch):
+    """R5.6a: the first episode watched turns the season watching; the rest keeps downloading."""
+    fake = _fake(monkeypatch, _series())
+    sonarr_sync.apply(conn, [("z-sona02", "planned", "watching")])
+    assert fake.monitored == [([12, 13], True)]
+    sonarr_sync.apply(conn, [("z-sona02", "paused", "planned")])
+    assert fake.monitored[1:] == [([12, 13], True), ([11], False)]  # followed anew: R2.12
+    off = _series()
+    off["seasons"][2]["monitored"] = False  # switched on now: Sonarr takes every episode with it
+    fake = _fake(monkeypatch, off)
+    sonarr_sync.apply(conn, [("z-sona02", "planned", "watching")])
+    assert fake.monitored == [([12, 13], True), ([11], False)]

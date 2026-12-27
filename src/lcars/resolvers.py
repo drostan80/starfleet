@@ -46,6 +46,7 @@ from lcars import (
     episode_movie_link,
     events,
     export_import,
+    external_writes,
     film_dates,
     freeze,
     fribb,
@@ -72,6 +73,7 @@ from lcars import (
     score_ask,
     score_sync,
     search,
+    season_download,
     season_mapping,
     season_ranges,
     service_health,
@@ -3608,6 +3610,77 @@ def resolve_set_season_status(_, info, season_id, status=None, confirmed=False):
     return season_mapping.get_season(conn, season_id)
 
 
+def _downloadable(conn, season_id: str) -> tuple[dict, int]:
+    """(the TVDB season, the show's TVDB id), or why its download button cannot work."""
+    season = season_mapping.get_season(conn, season_id)
+    if season is None:
+        raise GraphQLError(f"no such season: {season_id}")
+    if season["kind"] != "tvdb_season" or not season["season_number"]:
+        raise GraphQLError("only a TVDB season can be downloaded as a whole")
+    cfg = config.get_current()
+    if not (cfg.sonarr_url and cfg.sonarr_api_key):
+        raise GraphQLError("Sonarr is not set up")
+    tvdb = conn.execute(
+        "SELECT external_id FROM show_external_id WHERE show_id = ? AND service = 'tvdb'"
+        " AND external_id != '-1'", (season["show_id"],)).fetchone()
+    if tvdb is None:
+        raise GraphQLError("this show has no TVDB id: link one first")
+    return season, int(tvdb["external_id"])
+
+
+async def _ask_sonarr(conn, work, *args, **kwargs):
+    """`work` in a thread; Sonarr's health is noted, and its failure told to you."""
+    try:
+        if external_writes.capturing():  # recorded in the database: not from a thread
+            result = work(config.get_current(), *args, **kwargs)
+        else:
+            result = await asyncio.to_thread(work, config.get_current(), *args, **kwargs)
+    except sonarr_client.SonarrError as e:
+        service_health.record_failure(conn, "sonarr", str(e))
+        conn.commit()
+        raise GraphQLError(str(e)) from None
+    except season_download.DownloadError as e:
+        raise GraphQLError(str(e)) from None
+    service_health.record_success(conn, "sonarr")
+    conn.commit()
+    return result
+
+
+@query.field("seasonDownload")
+async def resolve_season_download(_, info, season_id):
+    conn = db.get_connection()
+    season, tvdb_id = _downloadable(conn, season_id)
+    found = await _ask_sonarr(conn, season_download.look, tvdb_id, season["season_number"])
+    return {"in_sonarr": found is not None, "added": False, **(found or {})}
+
+
+@mutation.field("downloadSeason")
+async def resolve_download_season(_, info, season_id, add_to_sonarr=False):
+    """R2.12a. The status first: a season that starts being followed has its aired episodes
+    unmonitored (R2.12), and the download then monitors them."""
+    conn = db.get_connection()
+    season, tvdb_id = _downloadable(conn, season_id)
+    show_id, number = season["show_id"], season["season_number"]
+    if not add_to_sonarr and await _ask_sonarr(
+            conn, season_download.look, tvdb_id, number) is None:
+        raise GraphQLError("this show is not in Sonarr")
+    if season["status"] in sonarr_sync.STOP:
+        resolve_set_season_status(None, info, season_id, "planned", True)
+    show = conn.execute("SELECT tracking_space FROM show WHERE id = ?", (show_id,)).fetchone()
+    follow = {r["season_number"] for r in conn.execute(
+        "SELECT season_number FROM season WHERE show_id = ? AND kind = 'tvdb_season'"
+        " AND season_number > 0 AND status IN ('planned', 'watching')", (show_id,))}
+    done = await _ask_sonarr(
+        conn, season_download.run, tvdb_id, number, anime=show["tracking_space"] == "anime",
+        add=add_to_sonarr, follow=follow)
+    if done["added"]:
+        if done["slug"]:
+            shows.write_arr_external_id(conn, show_id, "episodic", done["slug"], replace=True)
+        arr_tags.sync_shows(conn, {show_id})  # `ongoing`, or the clean-up takes it for finished
+        conn.commit()
+    return {"in_sonarr": True, **done}
+
+
 @mutation.field("markSeasonRewatch")
 def resolve_mark_season_rewatch(_, info, season_id, repeat_count):
     """Write-mirror function set, todo.md (2026-08-16) — pure push, no
@@ -5336,6 +5409,16 @@ def resolve_fetch_show_art_show_level(_, info, show_id):
         raise GraphQLError(f"Show {show_id} not found")
     if not anilist_client.manual_request_pending():
         metadata.fetch_show_art_show_level(conn, show_id)
+    return _get_show(conn, show_id)
+
+
+@mutation.field("fetchShowBackgrounds")
+async def resolve_fetch_show_backgrounds(_, info, show_id):
+    from lcars import backgrounds
+
+    conn = db.get_connection()
+    _require_show(conn, show_id)
+    await backgrounds.fetch(conn, show_id)
     return _get_show(conn, show_id)
 
 

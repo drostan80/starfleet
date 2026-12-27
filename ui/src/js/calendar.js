@@ -1,7 +1,7 @@
 /**
  * Calendar page — view state, data fetching, and rendering.
  *
- * View modes: Today | 1D | 3D | Week | Month
+ * View modes: Today | 1D | 3D | Week | Month | Spotlight (spotlight.js)
  * - Today: forces anchor = current day; prev/next disabled
  * - 1D:    prev/next step by 1 day
  * - 3D:    prev/next step by 3 days
@@ -9,11 +9,11 @@
  * - Month: prev/next step by a month; the grid is whole Mon–Sun weeks around the month
  */
 
-import './score-ask.js?v=5';
+import './score-ask.js?v=6';
 import { getConfig, requireConfig, bootstrapConfig, rewriteHost, applyAppName } from './config.js?v=7';
-import { takeWatchBack } from './unwatch.js?v=4';
-import { gql, fetchEpisodesInRange, addWatchEvent, setStatus, getShowArtAssets } from './api.js?v=41';
-import { openArtPicker } from './art-picker.js?v=18';
+import { takeWatchBack } from './unwatch.js?v=5';
+import { gql, fetchEpisodesInRange, addWatchEvent, setStatus, getShowArtAssets } from './api.js?v=42';
+import { openArtPicker } from './art-picker.js?v=19';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_5 as STATUSES, STATUS_LABELS, STATUS_CLASS, STATUS_COLOR,
@@ -24,8 +24,9 @@ import { startDownload, isOnDevice, playOffline } from './downloads.js?v=5';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   registerHelpers, buildCardV2, buildBannerRow, buildBannerGroup, buildBannerTile, patchBannerRows,
-  markSeasonEnds, detailsOpen,
-} from './cards-v2.js?v=18';
+  markSeasonEnds, detailsOpen, setBannerImage, bannerFor,
+} from './cards-v2.js?v=19';
+import { createSpotlight } from './spotlight.js?v=1';
 
 /* ── Constants ────────────────────────────────────────────── */
 
@@ -257,16 +258,16 @@ async function _doTmdbBackdropFetch(show, apiKey) {
 /* ── View state ───────────────────────────────────────────── */
 
 let state = {
-  mode: 'month',    // 'today' | '1d' | '3d' | 'week' | 'month'
+  mode: 'month',    // 'today' | '1d' | '3d' | 'week' | 'month' | 'spotlight'
   layout: 'rows',   // 'rows' | 'planner'
   anchor: new Date(), // local-time reference day (time portion ignored)
 };
 
-/** The view last picked (Today, 1D, 3D, Week, Month) is the one the calendar opens on (per device). */
+/** The view last picked (Today, 1D, 3D, Week, Month, Spotlight) is the one the calendar opens on (per device). */
 const MODE_KEY = 'starfleet_calendar_mode';
 try {
   const saved = localStorage.getItem(MODE_KEY);
-  if (['today', '1d', '3d', 'week', 'month'].includes(saved)) state.mode = saved;
+  if (['today', '1d', '3d', 'week', 'month', 'spotlight'].includes(saved)) state.mode = saved;
 } catch {}
 if (state.mode === 'week') state.anchor = isoWeekMon(new Date());
 
@@ -909,6 +910,16 @@ function localDateStr(d) {
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
 
+/** The Show filter, the Watched and Specials toggles: is this episode shown? */
+function isShown(ep) {
+  if (!ep.show.tracked) return false;                      // skip merged-away duplicates
+  if (!activeStatuses.has(ep.seasonEntity?.status || ep.show.status)) return false;
+  if (!_showWatched && ep.state === 'WATCHED') return false;
+  // season 0 (specials/OVAs/bonus): hidden unless the toggle is on or the special's OWN level
+  // is explicitly WATCHING (the inherited show status does not count)
+  return ep.season !== 0 || _showSpecials || ep.seasonEntity?.status === 'WATCHING';
+}
+
 /**
  * Group episodes by local air date, applying tracked and status filters.
  * When `range` ({ startLocal, endLocal }) is given, every calendar day in
@@ -928,13 +939,7 @@ function groupByDay(episodes, range) {
   }
 
   for (const ep of episodes) {
-    if (!ep.show.tracked) continue;                      // skip merged-away duplicates
-    const epStatus = ep.seasonEntity?.status || ep.show.status;
-    if (!activeStatuses.has(epStatus)) continue;  // status filter
-    if (!_showWatched && ep.state === 'WATCHED') continue;
-    // season 0 (specials/OVAs/bonus): hidden unless the toggle is on or the special's OWN level
-    // is explicitly WATCHING (the inherited show status does not count)
-    if (ep.season === 0 && !_showSpecials && ep.seasonEntity?.status !== 'WATCHING') continue;
+    if (!isShown(ep)) continue;
 
     // a date-only episode sits on its own local day, whatever zone the viewer is in
     const localDate = isDateOnly(ep) ? new Date(`${ep.airLocalDate}T00:00:00`)
@@ -955,6 +960,7 @@ function groupByDay(episodes, range) {
 /** Render episodes into the calendar DOM (no network call). */
 function renderEpisodes(episodes, cfg) {
   if (!cfg) return;
+  if (state.mode === 'spotlight') { spotlight.drawList(); return; } // it holds its own episodes
   _lastEpisodes = episodes;
 
   const calendar = document.getElementById('calendar');
@@ -1312,7 +1318,9 @@ function fmtTimeOnly(isoUtc) {
 async function render(silent = false) {
   const cfg = requireConfig();
   if (!cfg) return false;
+  if (state.mode === 'spotlight') return spotlight.render(silent);
 
+  const mode = state.mode;
   const { start, end, startLocal, endLocal } = computeRange();
 
   const label = document.getElementById('date-range-label');
@@ -1333,6 +1341,7 @@ async function render(silent = false) {
     return false;
   }
 
+  if (mode !== state.mode) return false;  // another view was picked meanwhile
   hideBanner();
   if (silent && detailsOpen()) return false;
   // Nothing new: the page stays as it is (but not for ever: "aired" and "airing" follow the clock).
@@ -1358,6 +1367,7 @@ async function poll() {
 
 /** Navigate by one day (inner ‹/› buttons). */
 function navigateDay(delta) {
+  if (state.mode === 'spotlight') { spotlight.move(delta); return; }
   if (state.mode === 'today') return;
   if (state.mode === 'month') return navigatePeriod(delta);  // a month at a time
   state.anchor = addDays(dayOf(state.anchor), delta);
@@ -1366,6 +1376,7 @@ function navigateDay(delta) {
 
 /** Navigate by one full period (outer «/» buttons). */
 function navigatePeriod(delta) {
+  if (state.mode === 'spotlight') { spotlight.move(delta); return; }
   if (state.mode === 'today') return;
   if (state.mode === 'month') {
     state.anchor = new Date(state.anchor.getFullYear(), state.anchor.getMonth() + delta, 1);
@@ -1378,7 +1389,9 @@ function navigatePeriod(delta) {
 }
 
 function setMode(mode) {
+  if (mode === 'spotlight' && state.mode === mode) { spotlight.goNow(); return; }
   state.mode = mode;
+  syncSpotlight();
   try { localStorage.setItem(MODE_KEY, mode); } catch {}
   if (mode === 'today') state.anchor = new Date();
   if (mode === 'week') state.anchor = isoWeekMon(new Date());
@@ -1405,6 +1418,7 @@ const KEYBIND_HELP = [
   ['3',       '3-day view'],
   ['7',       'Week view'],
   ['m',       'Month view'],
+  ['s',       'Spotlight (there ← → is the previous / next episode, 0 is now)'],
   ['p',       'Toggle planner view'],
   ['b',       'Posters / banners (3-day and week planner)'],
   ['r',       'Refresh now'],
@@ -1450,18 +1464,26 @@ function initKeyboardNav() {
         if (state.mode !== 'today') { e.preventDefault(); navigatePeriod(+1); }
         break;
 
+      case 's':
+        e.preventDefault();
+        setMode('spotlight');
+        break;
+
       case 'p':
         e.preventDefault();
+        if (state.mode === 'spotlight') break;  // it has one layout
         toggleLayout();
         break;
 
       case 'b':
         e.preventDefault();
+        if (state.mode === 'spotlight') break;
         setPlannerArt(plannerArt[state.mode] === 'posters' ? 'banners' : 'posters');
         break;
 
       case '0':
         e.preventDefault();
+        if (state.mode === 'spotlight') { spotlight.goNow(); break; }
         state.anchor = new Date();
         render();
         break;
@@ -1547,6 +1569,19 @@ registerHelpers({
   downloadSvg: _downloadSvg, getShowArtAssets, openArtPicker, showBanner,
 });
 
+const spotlight = createSpotlight({
+  isShown, isDateOnly, hasAired, availState, airChangeBadge, fmtDayName, fmtShortDate, bannerFor, setBannerImage,
+  fetchTmdbBackdrop, launchMpv, episodeCtx, onWatchToggle, showBanner, hideBanner, STATUS_LABELS, cfg: getConfig,
+});
+
+/** Spotlight has no dates to page through and one layout: those controls are put away (spotlight.css). */
+function syncSpotlight() {
+  const on = state.mode === 'spotlight';
+  document.body.classList.toggle('spotlight-on', on);
+  if (on) document.getElementById('calendar')?.classList.remove('planner');
+  else spotlight.close();
+}
+
 /** Wire up controls and kick off first render. */
 export async function init() {
   applyAppName();
@@ -1580,11 +1615,13 @@ export async function init() {
     if (saved === 'planner') state.layout = 'planner';
   } catch {}
   syncLayoutBtn();
+  syncSpotlight();
 
   // Today button
   const todayBtn = document.getElementById('today-btn');
   if (todayBtn) {
     todayBtn.addEventListener('click', () => {
+      if (state.mode === 'spotlight') { spotlight.goNow(); return; }
       state.anchor = new Date();
       if (state.mode === 'month') _centerMonthOnToday = true;
       render();

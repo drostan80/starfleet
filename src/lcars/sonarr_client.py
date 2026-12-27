@@ -236,6 +236,15 @@ class SonarrClient:
             time.sleep(1.0)
         raise SonarrError("Sonarr's refresh did not finish in time")
 
+    def search_season(self, series_id: int, season_number: int) -> object:
+        """Searches a season's monitored episodes (a season pack can answer for all of them)."""
+        return self._post("command", json={
+            "name": "SeasonSearch", "seriesId": series_id, "seasonNumber": season_number})
+
+    def search_episodes(self, episode_ids: list[int]) -> object:
+        """Searches these episodes, one by one."""
+        return self._post("command", json={"name": "EpisodeSearch", "episodeIds": episode_ids})
+
     def update_series(self, series: dict) -> dict:
         """B.21 — PUT the full series object back; Sonarr's update
         endpoint wants the whole thing, not a partial patch. Caller

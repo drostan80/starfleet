@@ -2,7 +2,8 @@
 
 A season status change drives Sonarr's monitoring for that TVDB season:
 - planned / watching → the season's **future** episodes monitored (R2.12, R5.6),
-  aired ones not;
+  aired ones not; a season that was planned or watching already keeps its aired ones as
+  they are ("Download season" may be fetching them, R2.12a);
 - paused / dropped / skipped → that season **and every later one** unmonitored
   (R5.8); earlier seasons are untouched;
 - completed → nothing (R5.7).
@@ -86,6 +87,7 @@ def _apply_monitoring(conn, changes: list[tuple[str, str | None, str]]) -> None:
     if not (cfg.sonarr_url and cfg.sonarr_api_key):
         return
     by_show = monitoring_actions(conn, {season_id: new for season_id, _old, new in changes})
+    followed = {_tvdb_season(conn, season_id) for season_id, old, _new in changes if old in MONITOR}
     for show_id, actions in by_show.items():
         tvdb = conn.execute(
             "SELECT external_id FROM show_external_id WHERE show_id = ? AND service = 'tvdb'",
@@ -94,7 +96,7 @@ def _apply_monitoring(conn, changes: list[tuple[str, str | None, str]]) -> None:
         if tvdb is None:
             continue
         try:
-            _apply_show(cfg, int(tvdb[0]), actions)
+            _apply_show(cfg, int(tvdb[0]), actions, {n for s, n in followed if s == show_id})
             service_health.record_success(conn, "sonarr")
         except sonarr_client.SonarrError as e:
             service_health.record_failure(conn, "sonarr", str(e))
@@ -103,7 +105,7 @@ def _apply_monitoring(conn, changes: list[tuple[str, str | None, str]]) -> None:
             )
 
 
-def _apply_show(cfg, tvdb_id: int, actions: list[tuple[int, str]]) -> None:
+def _apply_show(cfg, tvdb_id: int, actions: list[tuple[int, str]], followed: set[int]) -> None:
     with sonarr_client.SonarrClient(cfg.sonarr_url, cfg.sonarr_api_key) as client:
         series = client.series_by_tvdb_id(tvdb_id)
         if series is None:
@@ -117,9 +119,12 @@ def _apply_show(cfg, tvdb_id: int, actions: list[tuple[int, str]]) -> None:
         # A season set planned/watching in the same change wins over the
         # "and every later one" of a stop (R5.3: earlier seasons skipped,
         # the latest planned, in one go).
+        kept = set()  # followed before, and monitored in Sonarr: its aired episodes stay as set
         for entry in series.get("seasons", []):
             n = entry.get("seasonNumber")
             if n in monitor:
+                if n in followed and entry.get("monitored"):
+                    kept.add(n)
                 entry["monitored"] = True
             elif stop_from is not None and n is not None and n >= stop_from:
                 entry["monitored"] = False
@@ -130,7 +135,8 @@ def _apply_show(cfg, tvdb_id: int, actions: list[tuple[int, str]]) -> None:
             now = util.now_utc_iso()
             eps = [e for e in client.episodes(series["id"]) if e.get("seasonNumber") in monitor]
             future = [e["id"] for e in eps if not e.get("airDateUtc") or e["airDateUtc"] > now]
-            aired = [e["id"] for e in eps if e.get("airDateUtc") and e["airDateUtc"] <= now]
+            aired = [e["id"] for e in eps if e.get("airDateUtc") and e["airDateUtc"] <= now
+                     and e["seasonNumber"] not in kept]
             if future:
                 client.monitor_episodes(future, True)
             if aired:
