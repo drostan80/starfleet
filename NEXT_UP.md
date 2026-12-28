@@ -6,11 +6,12 @@ Rules live in RULEBOOK.md (absolute); items marked "decision" below are open to 
 
 ## State
 
-- 🚀 **v0.4.60, being released 2026-12-28** (user 12-28: "then ship to prod whenever possible"; migration `e1f2a3b4c5d6`, table `sync_run`). See CHANGELOG.md.
-  - **Sync tab / Sync part** (`sync_status.py`, `sync.js`; `syncOverview`, `showSync`, `syncUpdate`). A completed season never lowers a list. 13 differences on the 12-28 copy, for the user to settle there.
+- **Prod (tiny): v0.4.60 LIVE** (deployed 2026-12-28 08:59 UTC; tag `v0.4.60` = `0d43fcf`; 2,258 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261228-pre-0.4.60`; compose backup `starfleet.yml.bak-0.4.59`; migration `e1f2a3b4c5d6`, table `sync_run`: to go back to 0.4.59, first `alembic downgrade d0e1f2a3b4c5` in the 0.4.60 container; 2,150 shows, 5,204 seasons, 37,288 watch events unchanged by the deploy). User 12-28: "then ship to prod whenever possible"; not looked at by the user on the test server. See CHANGELOG.md.
+  - **Sync tab / Sync part** (`sync_status.py`, `sync.js`; `syncOverview`, `showSync`, `syncUpdate`). A completed season never lowers a list. Live on prod 12-28: 20 differences (8 AniList, 12 MAL; Sonarr, Radarr, Jellyfin in step), for the user to settle there.
   - **Parts keep their episodes** (R1.11d; `part_spans.held` / `follow`). No part changes on the 12-28 data.
   - **`Episode.listEntry`**: the AniList/MAL entry of the episode's own part, special or season. 12-28 copy, Dec + Jan: 106 links opened another season's page, 34 have no known entry (no icon now).
   - **Browse by studio** (`browseStudio`, `searchStudios`; records nothing as skipped) and **TVDB search** (`TvdbClient.search_series`, beside Sonarr's in `searchArrCandidates`).
+  - 🧪 Not tried yet: a real Update on prod, Play in Spotlight, a real season download (all for the user). To check: the part spans after the first nightly renumbering (`season_span` of `kind='part'`, against the snapshot).
 - (previous) **v0.4.59** (deployed 2026-12-27; tag `v0.4.59` = `21cbbb1`; 2,224 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261227-pre-0.4.59`; compose backup `starfleet.yml.bak-0.4.58`; no migration; 2,149 shows, 5,208 seasons, 37,286 watch events unchanged by the deploy).
   - **Spotlight** calendar view (`spotlight.js`, `spotlight.css`, `backgrounds.py`, `fetchShowBackgrounds`). Known: a fetched background can later be chosen by the art refresh as the wide picture of a show with no banner (rule unchanged). Few synopses exist (episodes 1,000 of 46,055; tracked shows 579 of 1,824).
   - **"Download season"** (R2.12a, R5.6a; `season_download.py`, `seasonDownload`, `downloadSeason`). Checked against a throwaway real Sonarr 4.0.20 (adds, monitoring, search). Switching a season's flag on makes Sonarr monitor all its episodes, so aired ones of other followed seasons are taken off again.
