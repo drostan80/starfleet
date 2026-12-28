@@ -303,3 +303,120 @@ def test_sonarr_on_the_show_page(conn, sonarr):  # noqa: F811
 def test_a_count_never_exceeds_its_total():
     assert sync_status._says("completed", 70, 2) == "Completed · 2 of 2"
     assert sync_status._says("watching", 3, None) == "Watching · 3 watched"
+
+
+# ── the other way: Starfleet follows a list ──────────────────────────────
+
+
+def _follow(c, season="z-queue1", service="anilist", confirmed=True):
+    async def go():
+        async with list_queue.running(c):
+            return await sync_status.follow_list(c, season, service, "holodeck", confirmed)
+    return asyncio.run(go())
+
+
+def _state(c):
+    return ([r[0] for r in c.execute("SELECT state FROM episode ORDER BY absolute_number")],
+            [r[0] for r in c.execute("SELECT status FROM season ORDER BY season_number")])
+
+
+def test_following_a_list_asks_first_and_changes_nothing(conn, held, lists):  # noqa: F811
+    held.anilist[11] = ("PAUSED", 2, 3, "2026-02-01T00:00:00Z")
+    assert _rows(conn)["anilist"]["can_follow"]
+    before = list(conn.iterdump())
+    r = _follow(conn, confirmed=False)
+    assert not r["ok"] and not r["danger"]
+    assert r["question"].split("\n") == [
+        "Starfleet has: Watching · 0 of 3", "It becomes: Paused · 2 of 3",
+        "2 episodes are marked watched.", "MAL is updated to the same."]
+    assert list(conn.iterdump()) == before and lists.sent == []
+
+
+def test_following_a_list_forward(conn, held, lists):  # noqa: F811
+    held.anilist[11] = ("PAUSED", 2, 3, "2026-02-01T00:00:00Z")
+    assert "Paused · 2 of 3" in _follow(conn)["message"]
+    assert _state(conn) == (["watched", "watched", "unwatched"], ["paused"])
+    # seen by then at the latest; not "today"
+    assert {tuple(r) for r in conn.execute("SELECT watched_at, platform FROM watch_event")} == {
+        ("2026-02-01T00:00:00Z", "anilist_reconcile")}
+    assert ("mal", 22) in {(s, i) for s, i, _ in lists.sent}  # the other list follows
+    row = _rows(conn)["anilist"]
+    assert row["state"] == "same" and not row["can_follow"]
+    assert _follow(conn)["message"] == "Starfleet already has what AniList has."
+
+
+def test_following_a_list_back_is_told_as_a_loss(conn, held, lists):  # noqa: F811
+    _watch(conn, 1, 2, 3)
+    held.mal[22] = ("watching", 1, 3, NOW)
+    r = _follow(conn, service="mal", confirmed=False)
+    assert r["danger"] and "2 episodes are marked not watched" in r["question"]
+    assert _follow(conn, service="mal")["ok"]
+    assert _state(conn)[0] == ["watched", "unwatched", "unwatched"]
+
+
+def test_what_the_rules_undo_is_not_offered(conn, held):  # noqa: F811
+    _watch(conn, 1)
+    held.anilist[11] = ("PLANNING", 1, 3, NOW)  # watching here: R2.14 would bring it back
+    held.mal[22] = ("completed", 0, 3, NOW)
+    conn.execute("UPDATE season SET status = 'completed'")
+    held.anilist[11] = ("COMPLETED", 0, 3, NOW)
+    assert not _rows(conn, refresh=True)["anilist"]["can_follow"]  # finished on both
+    held.anilist[11] = ("PLANNING", 1, 3, NOW)
+    conn.execute("UPDATE season SET status = 'watching'")
+    conn.commit()
+    _rows(conn, refresh=True)
+    conn.execute("UPDATE episode SET air_date_utc = '2099-01-01T00:00:00Z' WHERE episode = 3")
+    rows = _rows(conn)
+    assert rows["anilist"]["state"] == "different" and not rows["anilist"]["can_follow"]
+    assert rows["mal"]["can_follow"]  # completed is every episode, whatever its count (R4.8a)
+    held.mal[22] = ("watching", 3, 3, NOW)
+    _follow(conn, service="mal") if _rows(conn, refresh=True)["mal"]["can_follow"] else None
+    assert _state(conn)[0] == ["watched", "watched", "unwatched"]  # not one that has not aired
+
+
+def test_an_entry_that_goes_on_over_the_next_seasons(conn, held, lists):  # noqa: F811
+    conn.execute("UPDATE season SET status = 'dropped', episode_total = 6")
+    conn.execute("UPDATE show SET status = 'dropped'")
+    _watch(conn, 1, 2, 3)
+    for n, eps in ((2, (4, 5)), (3, (6,))):
+        conn.execute("INSERT INTO season (id, show_id, season_number, source, status, created_at,"
+                     " updated_at) VALUES (?, 's-queue1', ?, 'unmatched', 'skipped', ?, ?)",
+                     (f"z-queue{n}", n, NOW, NOW))
+        for i, a in enumerate(eps, start=1):
+            conn.execute(
+                "INSERT INTO episode (id, show_id, season, episode, kind, absolute_number, state,"
+                " air_date_utc, created_at, updated_at) VALUES (?, 's-queue1', ?, ?, 'regular', ?,"
+                " 'unwatched', '2020-01-01T00:00:00Z', ?, ?)", (f"e-queue{a}", n, i, a, NOW, NOW))
+    conn.commit()
+    held.anilist[11] = ("DROPPED", 5, 6, NOW)
+    held.mal[22] = ("dropped", 5, 6, NOW)
+    r = _follow(conn, confirmed=False)
+    assert "seasons 2 and 3 are linked to it too, and dropped" in r["question"]
+    assert "It becomes: Dropped · 5 of 6" in r["question"]
+    assert "2 episodes are marked watched." in r["question"] and "MAL" not in r["question"]
+    assert _follow(conn)["ok"]
+    assert _state(conn) == (["watched"] * 5 + ["unwatched"], ["dropped"] * 3)
+    assert conn.execute("SELECT status FROM show").fetchone()[0] == "dropped"
+    rows = _rows(conn)
+    assert {r["state"] for r in rows.values()} == {"same"}
+    assert rows["anilist"]["level"] == "Seasons 1–3, one entry"
+    assert all("status" not in f for _s, _i, f in lists.sent)
+    # seasons that do not add up to the entry are not guessed at
+    conn.execute("UPDATE season SET anilist_id = NULL, mal_id = NULL WHERE season_number > 1")
+    conn.execute("DELETE FROM season_external_id")
+    conn.execute("UPDATE season SET episode_total = 7")
+    held.anilist[11] = ("DROPPED", 5, 7, NOW)
+    assert not _rows(conn, refresh=True)["anilist"]["can_follow"]
+
+
+def test_a_dropped_show_seen_to_the_end_stays_dropped(conn, held, lists):  # noqa: F811
+    conn.execute("UPDATE season SET status = 'dropped', episode_total = 3")
+    conn.execute("UPDATE show SET status = 'dropped'")
+    conn.commit()
+    held.anilist[11] = ("DROPPED", 3, 3, NOW)
+    held.mal[22] = ("dropped", 3, 3, NOW)
+    assert "the season becomes completed, on AniList too" in _follow(conn, confirmed=False)[
+        "question"]
+    assert _follow(conn)["ok"]
+    assert _state(conn) == (["watched"] * 3, ["completed"])
+    assert conn.execute("SELECT status FROM show").fetchone()[0] == "dropped"

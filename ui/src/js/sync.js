@@ -1,7 +1,8 @@
 /**
  * Is every service in step with Starfleet? The Sync tab of the Reviews page (`syncTab`) and the
  * Sync part of a show page (`syncPart`). Every line says what Starfleet has and what the service
- * has, with a button that writes Starfleet's to it and a link to change it there by hand.
+ * has, with a button that writes Starfleet's to it, one that takes over what it has (the lists), and
+ * a link to change it there by hand.
  * The words come from the server (sync_status.py).
  */
 import { gql } from './api.js?v=43';
@@ -9,7 +10,7 @@ import { rewriteHost } from './config.js?v=7';
 import { SVC_ICONS, _jellyfinSvg } from './icons.js?v=18';
 import { ask } from './dialog.js?v=1';
 
-const ROW = 'key service seasonId showId title level here there state note warning url readAt live canUpdate';
+const ROW = 'key service seasonId showId title level here there state note warning url readAt live canUpdate canFollow';
 const NAME = { anilist: 'AniList', mal: 'MAL', sonarr: 'Sonarr', radarr: 'Radarr', jellyfin: 'Jellyfin' };
 const STATE = { same: 'In step', different: 'Different', missing: 'Missing', waiting: 'Waiting', off: 'Not sent', unknown: 'Not known' };
 const AT_HOME = new Set(['sonarr', 'radarr', 'jellyfin']); // the host follows the one this page came from
@@ -64,6 +65,26 @@ function line(row, changed) {
       if (go.isConnected) { go.disabled = false; go.textContent = `Update ${name}`; }
     });
     act.append(go);
+  }
+  if (row.canFollow) {
+    const take = el('button', 'btn-secondary sy-go', 'Update Starfleet'); take.type = 'button';
+    take.title = `Take over what ${name} has`;
+    take.addEventListener('click', async () => {
+      const follow = async (c) => (await gql('mutation F($s: String!, $z: ID!, $c: Boolean) { syncFollow(service: $s, seasonId: $z, confirmed: $c) { ok message question danger } }', { s: row.service, z: row.seasonId, c })).syncFollow;
+      take.disabled = true;
+      try {
+        let r = await follow(false);
+        if (r.question) {
+          if (!await ask(r.question, { title: `Follow ${name}?`, yes: 'Update Starfleet', danger: !!r.danger })) return;
+          take.textContent = 'Updating…'; r = await follow(true);
+        }
+        say(`${[row.title, row.level].filter(Boolean).join(', ')}: ${r.message}`, r.ok);
+        await changed();
+      } catch (e) { say(e.message, false); } finally {
+        if (take.isConnected) { take.disabled = false; take.textContent = 'Update Starfleet'; }
+      }
+    });
+    act.append(take);
   }
   if (row.url) act.append(goTo(row.service, row.url, `Open ${name}`));
   n.append(who, has, el('span', 'sy-state', STATE[row.state] ?? row.state), act);

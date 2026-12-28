@@ -87,6 +87,8 @@ type SyncRow {
   readAt: DateTime
   live: Boolean!
   canUpdate: Boolean!
+  "syncFollow would change something here."
+  canFollow: Boolean!
 }
 
 type ListEntryIds {
@@ -107,6 +109,10 @@ type SyncOverview {
 type SyncUpdateResult {
   ok: Boolean!
   message: String!
+  "syncFollow without confirmed: what would change, one sentence a line. Nothing was changed."
+  question: String
+  "It removes watches."
+  danger: Boolean
 }
 
 "One season whose changes AniList or MAL do not have yet."
@@ -2341,6 +2347,8 @@ type Mutation {
   setTracked(showId: ID!, tracked: Boolean!): Show!
   "The Update button of the Sync parts: LCARS's own state written to one service. anilist / mal: one level (seasonId), its status and progress. sonarr: the monitoring of the show's seasons (showId), nothing is searched. jellyfin: the show's played marks (showId)."
   syncUpdate(service: String!, seasonId: ID, showId: ID): SyncUpdateResult!
+  "The other way: LCARS takes over what anilist / mal holds for this level, its status and progress, and passes it on to the other list. An entry longer than its season is linked to the seasons it goes on over. Without confirmed nothing changes and `question` says what would."
+  syncFollow(service: String!, seasonId: ID!, confirmed: Boolean = false): SyncUpdateResult!
   "Marks what LCARS holds as watched as played in Jellyfin for the configured user, and un-marks what LCARS un-watched (RULEBOOK decision, 2026-10-10). dryRun (default true) writes nothing; showId limits the pass to one show; limit caps the marks sent; importSince (ISO, UTC) overrides the jellyfin_import_since setting: Jellyfin plays at or after it become LCARS watches (also pushed to AniList/MAL like any watch), older ones are only counted."
   syncJellyfinWatched(dryRun: Boolean = true, showId: ID, limit: Int = 500, importSince: String): JellyfinSyncResult!
   "Adds or removes the `keep` tag on the show in Sonarr/Radarr (Maintainerr's cleanup skips a kept show). A dropped show is purged and purge wins over keep, so it cannot be kept until un-dropped. Fails with a message when the show is not in Sonarr/Radarr."

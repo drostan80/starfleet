@@ -3,6 +3,12 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.61 — 2026-12-28
+- Sync tab and the Sync part of show pages: "Update Starfleet" takes over the status and episode count AniList or MAL has, and
+  passes them on to the other list. It says what will change and asks first.
+- An AniList or MAL entry that covers several of a show's seasons (Hunter x Hunter: one entry, three seasons) is linked to all
+  of them when you follow it.
+
 ## v0.4.60 — 2026-12-28
 - Reviews has a Sync tab, and every show page a Sync part: the status and episode count AniList, MAL, Sonarr, Radarr and
   Jellyfin hold, next to Starfleet's, with a button to update the service and a link to open the entry there.

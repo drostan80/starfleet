@@ -6,6 +6,7 @@ Rules live in RULEBOOK.md (absolute); items marked "decision" below are open to 
 
 ## State
 
+- 🚀 **v0.4.61, being released 2026-12-28** (user: ".61 is fine push to prod"; no migration): **"Update Starfleet"** (`syncFollow`, `sync_status.follow_list`): LCARS takes over one list entry, after a question; an entry longer than its season is linked to the next seasons when they hold exactly the missing episodes and have no entry.
 - **Prod (tiny): v0.4.60 LIVE** (deployed 2026-12-28 08:59 UTC; tag `v0.4.60` = `0d43fcf`; 2,258 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261228-pre-0.4.60`; compose backup `starfleet.yml.bak-0.4.59`; migration `e1f2a3b4c5d6`, table `sync_run`: to go back to 0.4.59, first `alembic downgrade d0e1f2a3b4c5` in the 0.4.60 container; 2,150 shows, 5,204 seasons, 37,288 watch events unchanged by the deploy). User 12-28: "then ship to prod whenever possible"; not looked at by the user on the test server. See CHANGELOG.md.
   - **Sync tab / Sync part** (`sync_status.py`, `sync.js`; `syncOverview`, `showSync`, `syncUpdate`). A completed season never lowers a list. Live on prod 12-28: 20 differences (8 AniList, 12 MAL; Sonarr, Radarr, Jellyfin in step), for the user to settle there.
   - **Parts keep their episodes** (R1.11d; `part_spans.held` / `follow`). No part changes on the 12-28 data.

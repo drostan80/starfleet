@@ -1387,6 +1387,17 @@ async def resolve_sync_update(_, info, service, season_id=None, show_id=None):
     raise GraphQLError(f"nothing to update for {service}")
 
 
+@mutation.field("syncFollow")
+async def resolve_sync_follow(_, info, service, season_id, confirmed=False):
+    conn, client = db.get_connection(), require_client(info)
+    if service not in sync_status.LISTS:
+        raise GraphQLError(f"nothing to take over from {service}")
+    try:
+        return await sync_status.follow_list(conn, season_id, service, client, confirmed)
+    except sync_status.SyncError as e:
+        raise GraphQLError(str(e)) from None
+
+
 @query.field("searchArrCandidates")
 async def resolve_search_arr_candidates(_, info, media_shape, title, original_title=None):
     """2026-08-18 — Data's own `A` disambiguation picker. Explicit

@@ -26,6 +26,7 @@ from lcars import (
     anilist_client,
     config,
     external_writes,
+    ids,
     jellyfin_client,
     jellyfin_sync,
     list_baseline,
@@ -38,6 +39,7 @@ from lcars import (
     service_health,
     sonarr_client,
     sonarr_sync,
+    status_rules,
     util,
 )
 
@@ -198,7 +200,7 @@ def _list_row(conn, level, service: str, ext: int, title: str, film: bool, queue
         "level": "Film" if film else _level_name(level, group),
         "here": _says(level["status"] if status else None, count, level["episode_total"]),
         "there": None, "url": _url(service, ext), "read_at": at, "live": live,
-        "note": None, "warning": None, "can_update": False,
+        "note": None, "warning": None, "can_update": False, "can_follow": False,
     }
     if held is not None:
         row["there"] = _says(held["status"], None if film else held["progress"], total)
@@ -240,8 +242,55 @@ def _list_row(conn, level, service: str, ext: int, title: str, film: bool, queue
     if review:
         notes.append("There is a review about it.")
     row.update(state=state, note=" ".join(notes) or None,
-               can_update=state in ("different", "missing", "waiting") and _can_write(service))
+               can_update=state in ("different", "missing", "waiting") and _can_write(service),
+               can_follow=state == "different" and _following(conn, level, group, held) is not None)
     return row
+
+
+def _following(conn, level, group, held) -> dict | None:
+    """What LCARS would take over from this entry, or None when that changes nothing:
+    {status (None: stays), covers (the seasons the entry goes on over), target, eps, count}."""
+    if held["status"] == level["status"] == "completed":
+        return None  # finished on both: only their counting differs
+    eps = list_sync.level_episodes_ordered(conn, level)
+    count = max((i for i, e in enumerate(eps, start=1) if e["state"] == "watched"), default=0)
+    there, covers = held["progress"], []
+    status = held["status"] if len(group) == 1 else None
+    if status == "planned" and there:
+        status = "watching"  # R2.14: a planned season with an episode watched is watching
+    total = held.get("total") or level["episode_total"]
+    if eps and len(group) == 1 and total and total > len(eps):
+        covers = _goes_on_over(conn, level, total - len(eps))
+        for z in covers:
+            eps = eps + list_sync.level_episodes_ordered(conn, z)
+    if held["status"] == "completed":
+        there = len(eps)  # R4.8a, whatever count the entry was left at
+    target = count if there is None or not eps else min(there, len(eps))
+    if status == level["status"]:
+        status = None
+    if status is None and target == count and not covers:
+        return None
+    return {"status": status, "covers": covers, "target": target, "eps": eps, "count": count}
+
+
+def _goes_on_over(conn, level, missing: int) -> list:
+    """An entry longer than its season: the next seasons, when they have no entry of their own and
+    together hold exactly the episodes that are missing (Hunter x Hunter: 148 = 58 + 78 + 12)."""
+    if level["kind"] != "tvdb_season":
+        return []
+    out = []
+    for z in conn.execute(
+            "SELECT * FROM season WHERE show_id = ? AND kind = 'tvdb_season' AND season_number > ?"
+            " ORDER BY season_number", (level["show_id"], level["season_number"])):
+        parts = conn.execute("SELECT 1 FROM season WHERE parent_id = ? AND kind = 'part'",
+                             (z["id"],)).fetchone()
+        if parts or list_sync.list_ids(conn, z["id"]):
+            return []
+        out.append(z)
+        missing -= len(list_sync.level_episodes_ordered(conn, z))
+        if missing <= 0:
+            return out if missing == 0 else []
+    return []
 
 
 def _queue(conn) -> dict:
@@ -310,7 +359,8 @@ def _sonarr_row(show_id, title, number, season_id, **kw) -> dict:
     return {"key": f"sonarr:{show_id}:{number}", "service": "sonarr", "season_id": season_id,
             "show_id": show_id, "title": title, "level": f"Season {number}" if number else None,
             "here": None, "there": None, "url": None, "read_at": util.now_utc_iso(), "live": True,
-            "note": None, "warning": None, "can_update": False, "state": "same", **kw}
+            "note": None, "warning": None, "can_update": False, "can_follow": False,
+            "state": "same", **kw}
 
 
 def _episodes(n: int) -> str:
@@ -685,6 +735,146 @@ async def _answer(conn, season_id: str, service: str, before: str | None, since:
     if refused and (after is None or after == before or after < since):
         return _result(False, f"{name} refused it: {refused[0]}")
     return _result(True, f"{name} is up to date.")
+
+
+# ── the other way: what a list holds is taken over ───────────────────────
+
+
+async def follow_list(conn, season_id: str, service: str, client: str, confirmed: bool) -> dict:
+    """LCARS takes one entry's status and progress over. Unconfirmed, it is tried and rolled back,
+    and what would change is told (`question`)."""
+    await read_lists()  # what the list holds now, not what it held at the last sync
+    levels, name = _levels(conn, "z.id = ?", (season_id,)), NAMES[service]
+    level = levels[0] if levels else None
+    ext = list_sync.list_ids(conn, season_id).get(service) if level else None
+    if ext is None or not list_sync.is_group_representative(conn, level):
+        raise SyncError(f"this season has no {name} entry")
+    held = _held(conn, service, ext, list_baseline.get(conn, service, ext))[0]
+    if held is None:
+        raise SyncError(f"{name} does not have this")
+    plan = _following(conn, level, list_sync.group_levels(conn, level), held)
+    if plan is None:
+        return _result(True, f"Starfleet already has what {name} has.")
+    conn.execute("SAVEPOINT follow_list")
+    try:
+        fx, unwatched = _take(conn, level, plan, held, service, ext, client)
+        after = _levels(conn, "z.id = ?", (plan["covers"][-1]["id"] if plan["covers"]
+                                             else season_id,))[0]
+        rows = _rows_of(conn, after, {}, {})
+        now = _says(after["status"], list_sync.level_progress(conn, after) if plan["eps"] else None,
+                    len(plan["eps"]) or after["episode_total"])
+        if not confirmed:
+            return {**_result(False, ""), "danger": bool(unwatched),
+                    "question": _told(level, plan, held, fx, unwatched, rows, service, now)}
+    finally:
+        if not confirmed:
+            conn.execute("ROLLBACK TO follow_list")
+        conn.execute("RELEASE follow_list")
+    _spread(conn, level["show_id"], after["id"], fx, held["updated_at"])
+    conn.commit()
+    until = time.monotonic() + 8  # so the page read again next does not show it on its way
+    while time.monotonic() < until and conn.execute(
+            "SELECT 1 FROM list_queue WHERE last_error IS NULL AND season_id IN"
+            " (SELECT id FROM season WHERE id = ? OR show_id = ?)",
+            (after["id"], level["show_id"])).fetchone():
+        await asyncio.sleep(0.1)
+    return _result(True, f"Starfleet now has: {now}.")
+
+
+def _take(conn, level, plan: dict, held: dict, service: str, ext: int, client: str):
+    """The database part: (the engine's effects, how many watches were removed)."""
+    now, source, show_id = util.now_utc_iso(), f"{service}_reconcile", level["show_id"]
+    when = min(held["updated_at"] or now, now)  # they were seen by then at the latest
+    fx, done = status_rules.Effects(), held["status"] == "completed"
+    ids_of = list_sync.list_ids(conn, level["id"])
+    for z in plan["covers"]:
+        conn.execute(
+            "UPDATE season SET anilist_id = ?, mal_id = ?, source = 'manual', matched = 1,"
+            " manual_override = 1, episode_total = ?, updated_at = ? WHERE id = ?",
+            (ids_of.get("anilist"), ids_of.get("mal"), len(plan["eps"]), now, z["id"]))
+        for s, x in ids_of.items():
+            conn.execute("INSERT INTO season_external_id (season_id, service, external_id,"
+                         " created_at) VALUES (?, ?, ?, ?)", (z["id"], s, str(x), now))
+    dates = {r[0]: r[1] for r in conn.execute(
+        "SELECT id, COALESCE(air_aired_at, air_date_utc) FROM episode WHERE show_id = ?",
+        (show_id,))}
+    unwatched = 0
+    for i, e in enumerate(plan["eps"], start=1):
+        if i <= plan["target"] and e["state"] == "unwatched":
+            if not done and (dates[e["id"]] or "") > now:
+                continue  # not aired yet: a list may be ahead, LCARS is not (R4.8a)
+            conn.execute(
+                "INSERT INTO watch_event (id, show_id, season, episode, watched_at, platform,"
+                " created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (ids.generate_id(conn, "w"), show_id, e["season"], e["episode"], when, source, now))
+            conn.execute("UPDATE episode SET state = 'watched', updated_at = ? WHERE id = ?",
+                         (now, e["id"]))
+            fx.watched.append((e["season"], e["episode"]))
+        elif i > plan["target"] and e["state"] == "watched":
+            conn.execute("DELETE FROM watch_event WHERE show_id = ? AND season = ? AND episode = ?",
+                         (show_id, e["season"], e["episode"]))
+            conn.execute("UPDATE episode SET state = 'unwatched', updated_at = ? WHERE id = ?",
+                         (now, e["id"]))
+            unwatched += 1
+    before = conn.execute("SELECT status FROM show WHERE id = ?", (show_id,)).fetchone()
+    status = held["status"]
+    if plan["status"]:
+        fx.merge(status_rules.set_level_status(conn, level["id"], plan["status"], client,
+                                               confirmed=True))
+    for z in plan["covers"]:
+        if status and z["status"] != status:
+            fx.merge(status_rules.set_level_status(conn, z["id"], status, client, confirmed=True))
+    if show_id:
+        fx.merge(status_rules.after_episodes_changed(conn, show_id, client))
+        if status == before["status"] == "dropped" and conn.execute(
+                "SELECT status FROM show WHERE id = ?", (show_id,)).fetchone()[0] == "completed":
+            # its last season is seen to the end: completed, and the show stays dropped (R2.13c)
+            fx.merge(status_rules.set_show_status(conn, show_id, "dropped", client, confirmed=True))
+    return fx, unwatched
+
+
+def _told(level, plan, held, fx, unwatched: int, rows: list, service: str,
+          now: str) -> str:
+    name = NAMES[service]
+    had = _says(level["status"], plan["count"] if plan["eps"] else None,
+                len(plan["eps"]) or level["episode_total"])
+    out = [f"Starfleet has: {had}", f"It becomes: {now}"]
+    if plan["covers"]:
+        numbers = [z["season_number"] for z in plan["covers"]]
+        which = (f"season {numbers[0]} is" if len(numbers) == 1 else
+                 f"seasons {', '.join(map(str, numbers[:-1]))} and {numbers[-1]} are")
+        out.append(f"The {name} entry has {len(plan['eps'])} episodes, more than this season:"
+                   f" {which} linked to it too, and {held['status'] or 'followed'}.")
+    if fx.watched:
+        n = len(fx.watched)
+        out.append(f"{n} episode{'s are' if n > 1 else ' is'} marked watched.")
+    if unwatched:
+        out.append(f"{unwatched} episode{'s are' if unwatched > 1 else ' is'} marked not watched:"
+                   " when you watched them is forgotten.")
+    final = next((new for z, _old, new in reversed(fx.seasons) if z == level["id"]), None)
+    if final == "completed" and held["status"] != "completed":
+        out.append("Every episode is then watched, so the season becomes completed,"
+                   f" on {name} too.")
+    others = [NAMES[r["service"]] for r in rows
+              if r["service"] != service and r["state"] == "different"]
+    if others:
+        out.append(f"{' and '.join(others)} is updated to the same.")
+    return "\n".join(out)
+
+
+def _spread(conn, show_id: str | None, season_id: str, fx, at: str | None) -> None:
+    """What was taken over reaches the lists and Sonarr, like any change made here."""
+    from lcars import resolvers
+
+    resolvers._apply_status_effects(conn, show_id, fx, push=False, at=at)
+    for changed, old, new in fx.seasons:
+        if new == "skipped":
+            list_sync.delete_if_auto_skipped(conn, changed, old)
+        else:
+            list_sync.push(conn, changed, progress=False)
+    if show_id:
+        list_sync.push_progress_for_show(conn, show_id)
+    sonarr_sync.apply(conn, fx.seasons)
 
 
 async def update_sonarr(conn, show_id: str) -> dict:
