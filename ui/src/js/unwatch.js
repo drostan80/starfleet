@@ -2,7 +2,7 @@
  * Taking a watch back. When that leaves a completed season with an episode unwatched, it asks
  * whether the season goes back to watching (RULEBOOK R2.6: only you set that).
  */
-import { deleteWatchEvent, gql, setSeasonStatus } from './api.js?v=42';
+import { deleteWatchEvent, gql, setSeasonStatus } from './api.js?v=43';
 import { ask } from './dialog.js?v=1';
 import { withConfirmation } from './status-picker.js?v=3';
 
@@ -14,7 +14,7 @@ export async function takeWatchBack(watchEventId) {
   if (otherWatches) {
     setTimeout(async () => {
       window.dispatchEvent(new CustomEvent('starfleet:refresh-after-watch'));
-      (await import('./calendar.js?v=88')).showBanner(`Latest viewing removed. You watched it ${otherWatches === 1 ? 'once' : `${otherWatches} times`} before, so it stays watched.`, 'info');
+      (await import('./calendar.js?v=92')).showBanner(`Latest viewing removed. You watched it ${otherWatches === 1 ? 'once' : `${otherWatches} times`} before, so it stays watched.`, 'info');
     }, 0);
   } else if (completedSeason) setTimeout(() => backToWatching(completedSeason), 0);
   return done;
@@ -27,7 +27,7 @@ async function backToWatching(season) {
     await withConfirmation((confirmed) => setSeasonStatus(season.id, 'WATCHING', confirmed));
     window.dispatchEvent(new CustomEvent('starfleet:refresh-after-watch'));
   } catch (err) {
-    const { showBanner } = await import('./calendar.js?v=88');
+    const { showBanner } = await import('./calendar.js?v=92');
     showBanner(`Status error: ${err.message}`, 'error');
   }
 }

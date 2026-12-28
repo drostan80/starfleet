@@ -5,7 +5,7 @@
  * whichever api.js version a page has cached.
  */
 
-import { gql } from './api.js?v=42';
+import { gql } from './api.js?v=43';
 
 const KEEP_QUERY = `
   query ShowKeep($id: ID!) {

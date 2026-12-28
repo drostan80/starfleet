@@ -9,22 +9,34 @@ html body.spotlight-on #calendar { padding: 0; gap: 0; overflow: hidden; } /* ov
 .spotlight :is(button, a, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .spot-none { padding: 40px 24px; color: var(--muted); font-size: 15px; }
 
-/* ── the episode ── */
-.spot-pane { min-width: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
-.spot-art { position: relative; display: flex; align-items: flex-end; min-height: clamp(300px, 52vh, 620px); background: var(--surface-2); }
+/* ── the episode: the art fills the pane, everything else is written over it ── */
+.spot-pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--surface-2);
+  /* on a picture, whatever the design: light words, see-through boxes */
+  --text: #fff; --muted: #dcdce2; --border: rgba(255,255,255,.26); --surface: rgba(12,12,16,.5); --surface-2: rgba(12,12,16,.55);
+  --surface-3: rgba(70,70,82,.72); color: var(--text); }
+.spot-art, .spot-art::after { position: absolute; inset: 0; pointer-events: none; }
 .spot-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
-/* the words stay readable on any picture */
-.spot-art::after { content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(to top, rgba(0,0,0,.88), rgba(0,0,0,.62) 30%, rgba(0,0,0,0) 72%); }
-.spot-head { position: relative; z-index: 1; width: 100%; padding: 28px 32px 20px; color: #fff; text-shadow: 0 1px 10px rgba(0,0,0,.6); }
+.spot-art::after { content: ''; background: linear-gradient(to top, rgba(0,0,0,.9), rgba(0,0,0,.72) 45%, rgba(0,0,0,.3) 78%, rgba(0,0,0,.12)); }
+.spot-body { position: relative; display: flex; flex-direction: column; height: 100%; overflow-y: auto; text-shadow: 0 1px 8px rgba(0,0,0,.75);
+  scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.35) transparent; }
+.spot-body > * { flex: none; }
+.spot-tools { position: absolute; top: 14px; right: 20px; display: flex; gap: 6px; }
+.spot-tools .spot-btn { padding: 0 14px; }
+.spot-tools[hidden], .spot-tools [hidden], .spot-keep[hidden] { display: none; }
+.spot-pane .spot-btn:not(.main), .spot-ep { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.spot-head { margin-top: auto; padding: 76px 32px 4px; } /* at the bottom; the top is left to the art's buttons */
 .spot-date { font-size: 16px; font-weight: 600; }
 .spot-head h1 { margin: 6px 0 8px; font: 700 clamp(28px, 3.4vw, 48px)/1.08 var(--font-head); text-wrap: balance; overflow-wrap: anywhere; }
-.spot-head .spot-line { color: #e4e4e8; }
 .spot-line { font-size: 15px; line-height: 1.45; color: var(--muted); }
 .spot-text { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 24px 40px; padding: 20px 32px 24px; }
 .spot-text section > p:not(.spot-line) { max-width: 68ch; font-size: 16px; line-height: 1.55; white-space: pre-line; }
 .spot-show h2 { margin-bottom: 4px; font: 700 24px/1.15 var(--font-head); }
 .spot-show > p:not(.spot-line) { margin-top: 10px; }
+/* a long description leaves room for the picture */
+.spot-synopsis.short { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.spot-more { min-height: 40px; padding: 0 12px 0 0; border: 0; background: none; color: var(--text); font-size: 15px; font-weight: 600;
+  text-decoration: underline; text-underline-offset: 3px; text-shadow: inherit; cursor: pointer; }
+.spot-more[hidden] { display: none; }
 .spot-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 p + .spot-actions { margin-top: 18px; }
 .spot-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border: 1px solid var(--border);
@@ -33,6 +45,31 @@ p + .spot-actions { margin-top: 18px; }
 .spot-btn.main { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 .spot-btn.main:hover { background: var(--accent-h); }
 .spot-btn.loading { opacity: .5; }
+.spot-btn:disabled { opacity: .6; cursor: default; }
+.spot-keep[aria-pressed="true"] { border-color: var(--accent); }
+.spot-score-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; }
+.spot-score-form input { width: 74px; height: 44px; border: 1px solid var(--accent); border-radius: var(--rb, 8px); background: rgba(12,12,16,.8);
+  color: var(--text); font: 600 17px var(--font-ui); text-align: center; }
+
+/* the cards' links, in a row under the buttons, on any design's own bar */
+.spotlight .svc-strip.spot-links { flex-flow: row wrap; justify-content: flex-start; gap: 8px; width: auto; height: auto; margin-top: 14px; padding: 0; border: 0; background: none; }
+.spot-links:empty { display: none; }
+.spotlight .spot-links .svc { width: 40px; height: 40px; padding: 7px; border: 1px solid var(--border); border-radius: var(--rb, 8px);
+  background: var(--surface-2); color: var(--text); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.spotlight .spot-links .svc:hover { background: var(--surface-3); transform: none; }
+.spotlight .spot-links .svc :is(svg, img) { display: block; width: 100%; height: 100%; }
+.spotlight .spot-links .svc-dl.triggered, .spotlight .on-device.spot-links .svc-dl { color: var(--st-watching); }
+
+/* ── choosing the art ── */
+.rm-dialog.spot-chooser { width: min(1100px, calc(100vw - 28px)); }
+.spot-chooser-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.spot-chooser-head h2 { margin: 0; }
+.spot-chooser-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 12px; margin-top: 14px; }
+.spot-pic { display: grid; place-items: center; aspect-ratio: 16 / 9; padding: 0; overflow: hidden; border: 1px solid var(--border);
+  border-radius: min(var(--r, 8px), 10px); background: var(--surface-2); color: var(--text); font: 600 15px/1.3 var(--font-ui); cursor: pointer; }
+.spot-pic img { width: 100%; height: 100%; object-fit: cover; }
+.spot-pic:is(:hover, :focus-visible) { outline: 2px solid var(--muted); outline-offset: 2px; }
+.spot-pic[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 /* ── the season's other episodes ── */
 .spot-others { padding: 0 32px 28px; }
@@ -56,22 +93,31 @@ p + .spot-actions { margin-top: 18px; }
 .spot-list { flex: 1; min-height: 0; padding: 4px 20px 90px; overflow-y: auto; overflow-anchor: none; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
 .spot-earlier { width: 100%; min-height: 44px; margin-bottom: 14px; border: 1px dashed var(--border); border-radius: var(--rb, 8px); background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
 .spot-earlier[hidden] { display: none; }
-.spot-row { display: block; width: 100%; margin-bottom: 18px; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.spot-row { position: relative; margin-bottom: 18px; cursor: pointer; }
+.spot-pick { position: absolute; inset: 0; z-index: 1; width: 100%; padding: 0; border: 0; border-radius: var(--spot-r); background: none; cursor: pointer; }
+.spot-shot { position: relative; }
+.spotlight .spot-play { z-index: 2; width: 48px; height: 48px; font-size: 32px; line-height: 1; }
+.spot-when span > span { position: relative; z-index: 2; } /* the changed-date mark keeps its tooltip */
+.spot-jump { display: flex; gap: 8px; }
+.spot-jump .spot-btn { padding: 0 14px; }
 .spot-when { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; font-size: 14px; color: var(--muted); }
 .spot-row .spot-banner { display: block; width: 100%; min-height: 0; aspect-ratio: 1000 / 185; border: 0; border-radius: var(--spot-r); background: var(--surface-3); overflow: hidden; }
 .spot-banner .bn-img { position: static; width: 100%; height: 100%; object-fit: cover; }
 .spot-title { display: block; margin-top: 6px; font-size: 16px; font-weight: 600; line-height: 1.25; }
 .spot-row.seen .spot-banner { opacity: .5; }
 .spot-row:hover .spot-banner { outline: 2px solid var(--muted); outline-offset: 2px; }
-.spot-row[aria-current] .spot-banner { outline: 2px solid var(--accent); outline-offset: 2px; opacity: 1; }
-.spot-row[aria-current] .spot-when { color: var(--text); }
+.spot-row.on .spot-banner { outline: 2px solid var(--accent); outline-offset: 2px; opacity: 1; }
+.spot-row.on .spot-when { color: var(--text); }
 
 /* phone and narrow windows: the episode first, the list under it in a box of its own */
 @media (max-width: 900px) {
   .spotlight { display: block; height: auto; }
   html body.spotlight-on #calendar { overflow: visible; }
-  .spot-pane { overflow: visible; }
-  .spot-art { min-height: 260px; }
+  /* the page scrolls: the picture stays behind the words, one screen high */
+  .spot-pane { overflow: clip; }
+  .spot-art img { position: sticky; top: var(--nav-h); height: min(100%, calc(100vh - var(--nav-h))); display: block; }
+  .spot-body { height: auto; min-height: calc(80vh - var(--nav-h)); overflow: visible; }
+  .spot-tools { right: 16px; }
   .spot-head, .spot-text, .spot-others { padding-inline: 16px; }
   .spot-side { height: 80vh; height: 80dvh; border-left: 0; border-top: 1px solid var(--border); }
   .spot-side-head, .spot-list { padding-inline: 16px; }

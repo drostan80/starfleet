@@ -100,6 +100,7 @@ const EPISODES_IN_RANGE_QUERY = `
         filePathSonarr filePathRadarr jellyfinUrl
         state
         seasonEntity { id malId status posterUrl bannerUrl }
+        listEntry { anilistId malId }
         watchEvents(last: 1) { edges { node { id } } }
         show {
           id displayTitle titleEnglish status score mediaShape trackingSpace tracked
@@ -570,6 +571,7 @@ export async function fetchBacklog(first = 100) {
           filePathSonarr filePathRadarr jellyfinUrl
           state
           seasonEntity { id malId status posterUrl bannerUrl }
+          listEntry { anilistId malId }
           watchEvents(last: 1) { edges { node { id } } }
           show {
             id displayTitle status score mediaShape trackingSpace tracked
@@ -1226,11 +1228,7 @@ export async function fetchTvdbPreview(seasonId, tvdbId, seasonNumber) {
   { s: seasonId, t: tvdbId, n: seasonNumber })).tvdbPreview;
 }
 
-export async function browseSeasonalAnime(season, year, page = 1) {
-  const data = await gql(`
-    query BrowseSeasonal($season: AnimeSeason!, $year: Int!, $page: Int) {
-      browseSeasonalAnime(season: $season, year: $year, page: $page) {
-        items {
+const BROWSE_ITEM = `
           anilistId malId tvdbId imdbId tmdbId
           titleRomaji titleEnglish titleNative
           coverImageUrl description
@@ -1238,7 +1236,25 @@ export async function browseSeasonalAnime(season, year, page = 1) {
           studioNames startDate
           lcarsShowId lcarsStatus
           lcarsSeasonId lcarsSeasonStatus lcarsSeasonSource lcarsSeasonMatched
-          followsShowId followsTitle followsStatus followsStopped inReview
+          followsShowId followsTitle followsStatus followsStopped inReview`;
+
+/** Animation studios by name: [{ id, name }]. */
+export async function searchStudios(name) {
+  return (await gql('query S($n: String!) { searchStudios(name: $n) { id name } }', { n: name })).searchStudios;
+}
+
+/** What a studio made, newest first; the same items as browseSeasonalAnime. */
+export async function browseStudio(id, page = 1) {
+  return (await gql(`query B($id: Int!, $page: Int) { browseStudio(studioId: $id, page: $page) {
+    items { ${BROWSE_ITEM} } currentPage hasNextPage source } }`, { id, page })).browseStudio;
+}
+
+export async function browseSeasonalAnime(season, year, page = 1) {
+  const data = await gql(`
+    query BrowseSeasonal($season: AnimeSeason!, $year: Int!, $page: Int) {
+      browseSeasonalAnime(season: $season, year: $year, page: $page) {
+        items {
+          ${BROWSE_ITEM}
         }
         currentPage lastPage total hasNextPage source
       }

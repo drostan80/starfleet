@@ -6,7 +6,12 @@ Rules live in RULEBOOK.md (absolute); items marked "decision" below are open to 
 
 ## State
 
-- **Prod (tiny): v0.4.59 LIVE** (deployed 2026-12-27; tag `v0.4.59` = `21cbbb1`; 2,224 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261227-pre-0.4.59`; compose backup `starfleet.yml.bak-0.4.58`; no migration; 2,149 shows, 5,208 seasons, 37,286 watch events unchanged by the deploy).
+- 🚀 **v0.4.60, being released 2026-12-28** (user 12-28: "then ship to prod whenever possible"; migration `e1f2a3b4c5d6`, table `sync_run`). See CHANGELOG.md.
+  - **Sync tab / Sync part** (`sync_status.py`, `sync.js`; `syncOverview`, `showSync`, `syncUpdate`). A completed season never lowers a list. 13 differences on the 12-28 copy, for the user to settle there.
+  - **Parts keep their episodes** (R1.11d; `part_spans.held` / `follow`). No part changes on the 12-28 data.
+  - **`Episode.listEntry`**: the AniList/MAL entry of the episode's own part, special or season. 12-28 copy, Dec + Jan: 106 links opened another season's page, 34 have no known entry (no icon now).
+  - **Browse by studio** (`browseStudio`, `searchStudios`; records nothing as skipped) and **TVDB search** (`TvdbClient.search_series`, beside Sonarr's in `searchArrCandidates`).
+- (previous) **v0.4.59** (deployed 2026-12-27; tag `v0.4.59` = `21cbbb1`; 2,224 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261227-pre-0.4.59`; compose backup `starfleet.yml.bak-0.4.58`; no migration; 2,149 shows, 5,208 seasons, 37,286 watch events unchanged by the deploy).
   - **Spotlight** calendar view (`spotlight.js`, `spotlight.css`, `backgrounds.py`, `fetchShowBackgrounds`). Known: a fetched background can later be chosen by the art refresh as the wide picture of a show with no banner (rule unchanged). Few synopses exist (episodes 1,000 of 46,055; tracked shows 579 of 1,824).
   - **"Download season"** (R2.12a, R5.6a; `season_download.py`, `seasonDownload`, `downloadSeason`). Checked against a throwaway real Sonarr 4.0.20 (adds, monitoring, search). Switching a season's flag on makes Sonarr monitor all its episodes, so aired ones of other followed seasons are taken off again.
   - 🧪 Not tried yet: Play in Spotlight; a real download on prod (both for the user).
@@ -216,10 +221,9 @@ Priority order (user 2026-10-10):
 - **Manual date offset on a show** and a **personal / catch-up schedule** for re-watching (user 10-07: "neither for now"). The backend paced mode already exists (A.10: `enablePacedMode`, `pacedNextDate`, used only by Next Up, no UI, none enabled on prod) — it could be surfaced on the calendar.
 - Streaming-source air times (Bilibili, Crunchyroll, Aniplus, Ani-One, Prime, Muse, Hi-Dive…) as extra schedule sources — cost investigated 10-07, not built.
 - **Continue-watching strip** and **auto-play next** for binge watching (user 12-23: a strip is "not useful now, unless I am binge watching a show, in which case an auto play next would be better but not practical to build at this time, mark both as idea for future").
-- External-id season-level display (show season-specific AniList/MAL ids; today "AL" on S2 opens S1's page).
 - Memory Alpha browse prefill + add-confirmation popup.
 - Art-fetch leftovers: negative cache for unfindable art, staged/throttled auto-fetch, manual pulls take priority (memory `art-fetch-negative-cache-and-throttle-plan`).
-- IMDB datasets for ID bridging; browse by studio; direct TVDB search; livechart.me delay headlines; Grabs screen: title + episode only with an mpv launch key; Data recent-downloads page.
+- IMDB datasets for ID bridging; livechart.me delay headlines; Grabs screen: title + episode only with an mpv launch key; Data recent-downloads page.
 - Service icons white until a hard refresh — note only, nothing to do unless it returns (user 12-23).
 
 ## Standing rules (from the user)

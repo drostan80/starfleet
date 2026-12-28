@@ -141,3 +141,92 @@ def _apply_show(cfg, tvdb_id: int, actions: list[tuple[int, str]], followed: set
                 client.monitor_episodes(future, True)
             if aired:
                 client.monitor_episodes(aired, False)  # future episodes only (R2.12)
+
+
+# ── is Sonarr in step? (sync_status.py: the Sync parts of the Reviews and show pages) ──
+
+
+def wanted(conn, show_id: str) -> dict[int, bool]:
+    """{TVDB season: whether its coming episodes should be monitored} from the statuses; a
+    completed season says nothing (R5.7) and is left out."""
+    statuses = dict(conn.execute(
+        "SELECT id, status FROM season WHERE show_id = ? AND kind IN ('tvdb_season', 'part')"
+        " AND status IS NOT NULL", (show_id,)).fetchall())
+    out: dict[int, bool] = {}
+    for number, status in monitoring_actions(conn, statuses).get(show_id, []):
+        out[number] = out.get(number, False) or status in MONITOR
+    return out
+
+
+def _seasons(series: dict, episodes: list[dict]) -> dict[int, dict]:
+    now = util.now_utc_iso()
+    out = {s["seasonNumber"]: {"on": bool(s.get("monitored")), "episodes": 0, "files": 0,
+                               "coming": 0, "coming_monitored": 0, "fetching": 0}
+           for s in series.get("seasons", []) if s.get("seasonNumber") is not None}
+    for e in episodes:
+        s = out.get(e.get("seasonNumber"))
+        if s is None:
+            continue
+        s["episodes"] += 1
+        s["files"] += bool(e.get("hasFile"))
+        if not e.get("airDateUtc") or e["airDateUtc"] > now:
+            s["coming"] += 1
+            s["coming_monitored"] += bool(e.get("monitored"))
+        s["fetching"] += bool(e.get("monitored") and not e.get("hasFile"))
+    return out
+
+
+def out_of_step(season: dict, want: bool | None, series_on: bool) -> bool:
+    """Sonarr would miss a coming episode of a season you follow, or still fetch one of a season
+    you stopped. Aired episodes of a followed season are as you left them (R2.12a)."""
+    if want is None:
+        return False
+    if want:
+        return bool(season["coming"]) and not (
+            series_on and season["on"] and season["coming_monitored"] == season["coming"])
+    return series_on and season["fetching"] > 0
+
+
+def look(cfg, tvdb_id: int) -> dict | None:
+    """{slug, monitored, seasons: {number: counts}}, or None when Sonarr lacks the show."""
+    with sonarr_client.SonarrClient(cfg.sonarr_url, cfg.sonarr_api_key) as client:
+        series = client.series_by_tvdb_id(tvdb_id)
+        if series is None:
+            return None
+        return {"slug": series.get("titleSlug"), "monitored": bool(series.get("monitored")),
+                "seasons": _seasons(series, client.episodes(series["id"]))}
+
+
+def resync(cfg, tvdb_id: int, want: dict[int, bool]) -> list[int]:
+    """Sets the monitoring of the seasons that are out of step, and only theirs: a stopped season
+    does not take the later ones with it here, each has its own status. Nothing is searched.
+    Returns their numbers."""
+    with sonarr_client.SonarrClient(cfg.sonarr_url, cfg.sonarr_api_key) as client:
+        series = client.series_by_tvdb_id(tvdb_id)
+        if series is None:
+            raise sonarr_client.SonarrError("this show is not in Sonarr")
+        episodes = client.episodes(series["id"])
+        now, on = util.now_utc_iso(), bool(series.get("monitored"))
+        wrong = {n for n, s in _seasons(series, episodes).items()
+                 if out_of_step(s, want.get(n), on)}
+        if not wrong:
+            return []
+        for entry in series.get("seasons", []):
+            if entry.get("seasonNumber") in wrong:
+                entry["monitored"] = want[entry["seasonNumber"]]
+        if any(want[n] for n in wrong):
+            series["monitored"] = True
+        client.update_series(series)
+        # Sonarr applies a season's switch to all its episodes: each is set as it should be
+        start, stop = [], []
+        for e in episodes:
+            if e.get("seasonNumber") not in wrong:
+                continue
+            coming = not e.get("airDateUtc") or e["airDateUtc"] > now
+            follow = want[e["seasonNumber"]] and (coming or bool(e.get("monitored")))
+            (start if follow else stop).append(e["id"])
+        if start:
+            client.monitor_episodes(start, True)
+        if stop:
+            client.monitor_episodes(stop, False)
+        return sorted(wrong)

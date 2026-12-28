@@ -1,0 +1,49 @@
+/* The Sync tab of the Reviews page and the Sync part of a show page (js/sync.js). */
+.sy-panel { width: min(1080px, 100%); margin: 0 auto; padding: 20px 20px 60px; box-sizing: border-box; }
+.sy-top { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+.sy-top p { margin: 0; max-width: 68ch; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.sy-top button { flex: none; margin-left: auto; }
+.sy-empty { margin: 24px 0; color: var(--muted); font-size: 14px; }
+
+.sy-svcs { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.sy-svc { display: flex; flex-direction: column; gap: 5px; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.sy-svc.is-bad { border-color: var(--st-dropped); }
+.sy-svc .sy-who { margin: 0; }
+.sy-now { margin: 2px 0 0; font-size: 14px; color: var(--text); }
+.sy-svc small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.sy-svc .sy-open { margin-top: auto; padding-top: 6px; align-self: flex-start; }
+
+.sy-h { margin: 28px 0 10px; font: 700 15px var(--font-head); color: var(--text); }
+.sy-group { padding: 12px 0; border-top: 1px solid var(--border); }
+.sy-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 4px; font: 600 14.5px var(--font-ui); color: var(--text); }
+.sy-name a { color: inherit; text-decoration: none; } .sy-name a:hover { text-decoration: underline; }
+.sy-name small { color: var(--muted); font-weight: 400; font-size: 13px; }
+
+.sy-line { display: grid; grid-template-columns: 110px minmax(0, 1fr) 84px 248px; gap: 12px; align-items: center; padding: 7px 0; }
+.sy-who { display: flex; align-items: center; gap: 8px; font: 500 13.5px var(--font-ui); color: var(--text); }
+.sy-who b { font-weight: 600; }
+.sy-icon { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 4px; overflow: hidden; }
+.sy-icon :is(img, svg) { width: 100%; height: 100%; object-fit: contain; }
+.sy-has { display: grid; gap: 2px; min-width: 0; font-size: 13.5px; color: var(--text); }
+.sy-has small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.sy-state { font-size: 13px; color: var(--muted); }
+.is-same .sy-state { color: var(--st-watching); }
+:is(.is-different, .is-missing) .sy-state { color: var(--st-planning); }
+.is-waiting .sy-state { color: var(--st-paused); }
+.sy-act { display: flex; justify-content: flex-end; align-items: center; gap: 14px; }
+.sy-act .sy-go { white-space: nowrap; }
+.sy-open { color: var(--accent); font-size: 13px; text-decoration: none; white-space: nowrap; } .sy-open:hover { text-decoration: underline; }
+
+.sy-part { margin-top: 32px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.sy-part > summary { margin: 0; cursor: pointer; }
+.sy-part > summary small { margin-left: 10px; font: 400 13px var(--font-ui); text-transform: none; letter-spacing: 0; }
+.sy-part .sy-body { margin-top: 14px; }
+
+@media (max-width: 760px) {
+  .sy-panel { padding: 14px 12px 40px; }
+  .sy-svcs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sy-line { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 9px 0; }
+  .sy-line .sy-has { grid-column: 1 / -1; order: 3; }
+  .sy-line .sy-act { grid-column: 1 / -1; order: 4; justify-content: flex-start; min-height: 34px; }
+  .sy-part > summary small { display: block; margin: 4px 0 0; }
+}

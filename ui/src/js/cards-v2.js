@@ -82,10 +82,22 @@ function buildStatusTab(ep) {
 }
 
 /** The left link bar of a card, with the download button added at its foot. */
-function buildBar(ep, cfg, horizontal = false) {
+/**
+ * The show's links, but AniList and MAL open the entry this episode belongs to: the show's own are
+ * its first season's. No entry known for this season: no icon, rather than another season's page.
+ */
+function linksOf(ep) {
+  const links = ep.show.externalIds?.edges?.map((e) => e.node) || [];
+  if (ep.show.mediaShape === 'MOVIE' || !ep.seasonEntity) return links;
+  const { anilistId, malId } = ep.listEntry || {};
+  return [...links.filter((l) => l.service !== 'anilist' && l.service !== 'mal'),
+    ...(anilistId ? [{ service: 'anilist', url: `https://anilist.co/anime/${anilistId}` }] : []),
+    ...(malId ? [{ service: 'mal', url: `https://myanimelist.net/anime/${malId}` }] : [])];
+}
+
+export function buildBar(ep, cfg, horizontal = false) {
   const filePath = ep.show.mediaShape === 'MOVIE' ? ep.filePathRadarr : ep.filePathSonarr;
-  const externalIds = ep.show.externalIds?.edges?.map((e) => e.node) || [];
-  const strip = H.buildSvcStrip(externalIds, ep.seasonEntity?.malId ?? null, filePath,
+  const strip = H.buildSvcStrip(linksOf(ep), null, filePath,
     ep.availableLocally, cfg, H.episodeCtx(ep), ep.jellyfinUrl);
   if (horizontal) strip.classList.add('h');
   if (ep.availableLocally && filePath) {

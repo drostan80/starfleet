@@ -3,7 +3,7 @@
  * (LCARS saves at once and tells them in the background, list_queue.py). Nothing shows when
  * a change goes through within a few seconds, which is the normal case.
  */
-import { gql } from './api.js?v=42';
+import { gql } from './api.js?v=43';
 
 const WHAT = { status: 'status', progress: 'episodes watched', score: 'score', started_at: 'start date', completed_at: 'end date', delete: 'removal', repeat: 'rewatch' };
 const NAME = { anilist: 'AniList', mal: 'MAL' };
@@ -22,7 +22,8 @@ function details() {
     if (w.error) li.append(el('small', '', `Last try: ${w.error}`));
     ul.append(li);
   }
-  const close = el('button', 'btn-secondary', 'Close'), row = el('div', 'sf-dialog-row'); close.addEventListener('click', () => dlg.close()); row.append(close);
+  const close = el('button', 'btn-secondary', 'Close'), row = el('div', 'sf-dialog-row'); close.addEventListener('click', () => dlg.close());
+  const all = el('a', 'btn-secondary', 'See all of it'); all.href = 'reviews.html#sync'; all.addEventListener('click', () => dlg.close()); row.append(close, all);
   dlg.append(el('h2', '', 'Waiting to sync'), el('p', '', 'Saved in Starfleet. These are sent by themselves as soon as the site answers.'), ul, row);
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
   dlg.addEventListener('close', () => dlg.remove());

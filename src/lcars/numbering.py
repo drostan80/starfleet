@@ -53,7 +53,7 @@ import json
 import sqlite3
 from dataclasses import asdict, dataclass, field
 
-from lcars import anidb, fribb, pieces, util
+from lcars import anidb, fribb, part_spans, pieces, util
 from lcars import ids as ids_module
 
 FILM_MINUTES = 60
@@ -425,6 +425,7 @@ def apply_plan(conn: sqlite3.Connection, plan: Plan) -> dict:
     previous_source = conn.execute(
         "SELECT absolute_numbering_source FROM show WHERE id = ?", (plan.show_id,)
     ).fetchone()[0]
+    parts = part_spans.held(conn, plan.show_id)
     changed = 0
     for episode_id, number in plan.numbers.items():
         old = conn.execute(
@@ -463,6 +464,7 @@ def apply_plan(conn: sqlite3.Connection, plan: Plan) -> dict:
             "UPDATE season SET abs_start = ?, abs_end = ?, updated_at = ? WHERE id = ?",
             (min(a for a, _ in spans), max(b for _, b in spans), now, row[0]),
         )
+    part_spans.follow(conn, plan.show_id, parts)  # before AniDB's own word on a part, below
     _apply_level_spans(conn, plan, now)
     _nest_in_minis_groups(conn, plan.show_id, now)
     conn.execute(

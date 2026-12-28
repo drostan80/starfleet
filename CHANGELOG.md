@@ -3,6 +3,18 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.60 — 2026-12-28
+- Reviews has a Sync tab, and every show page a Sync part: the status and episode count AniList, MAL, Sonarr, Radarr and
+  Jellyfin hold, next to Starfleet's, with a button to update the service and a link to open the entry there.
+- AniList and MAL links on an episode open the page of its own season or part. They opened the first season's.
+- Add page: browse by studio. Click a studio's name on a card, or type one next to the season.
+- Searching for a series also asks TheTVDB directly: it finds more titles, also in Japanese, and answers when Sonarr is down.
+- Spotlight: the background art fills the screen and is a new pick each time; it opens on the next episode to watch; keep,
+  score and the show's links are in it.
+- Every message can be closed with its ×.
+- "Started, not finished" leaves out shows whose aired episodes you have all watched.
+- When films or specials move a show's episode numbers, a season's parts keep their own episodes.
+
 ## v0.4.59 — 2026-12-27
 - New calendar view: Spotlight (or the s key). One episode in full, over its show's background art, and beside it every episode
   in order as banners: scroll down for what comes, up for the past, Now to come back. Its details show the season's other

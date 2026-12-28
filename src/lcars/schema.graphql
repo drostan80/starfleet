@@ -56,6 +56,59 @@ type CompletedSeason {
   name: String!
 }
 
+"A service LCARS keeps in step (the Sync part of the Reviews page): when it was last compared, how that went, and what differs or waits."
+type SyncService {
+  service: String!
+  name: String!
+  connected: Boolean!
+  ok: Boolean!
+  ranAt: DateTime
+  lastOkAt: DateTime
+  detail: String
+  url: String
+  waiting: Int!
+  different: Int!
+}
+
+"One thing a service holds, next to LCARS's own: a level's entry on AniList or MAL, a season in Sonarr, a film in Radarr, a show's played marks in Jellyfin. here / there: in words. state: same, different, missing (not there), waiting (a change not sent yet), off (not mirrored), unknown (not read). live: read from the service itself just now, else what the last sync left. warning: what an update would lose, to ask first."
+type SyncRow {
+  key: ID!
+  service: String!
+  seasonId: ID
+  showId: ID
+  title: String
+  level: String
+  here: String
+  there: String
+  state: String!
+  note: String
+  warning: String
+  url: String
+  readAt: DateTime
+  live: Boolean!
+  canUpdate: Boolean!
+}
+
+type ListEntryIds {
+  anilistId: Int
+  malId: Int
+}
+
+type StudioMatch {
+  id: Int!
+  name: String!
+}
+
+type SyncOverview {
+  services: [SyncService!]!
+  rows: [SyncRow!]!
+}
+
+type SyncUpdateResult {
+  ok: Boolean!
+  message: String!
+}
+
 "One season whose changes AniList or MAL do not have yet."
 type ListQueueEntry {
   seasonId: ID!
@@ -353,6 +406,8 @@ type Episode {
   season: Int!
   "Nullable — not every episode has been linked to a season row yet (A.8/A.4's reconciliation populates it)."
   seasonEntity: Season
+  "The AniList / MAL entry this episode belongs to: its part's or special's own when there is one, else its season's."
+  listEntry: ListEntryIds
   episode: Int!
   "Where this episode is in Jellyfin (its own page, else its show's), once the Jellyfin sync has met it; null otherwise. The Jellyfin link next to the mpv one."
   jellyfinUrl: String
@@ -1765,6 +1820,10 @@ type Query {
   beforeUnwatch(watchEventId: ID!): BeforeUnwatch!
   "Changes saved here and still to be sent to AniList or MAL (list_queue.py), oldest first."
   listQueue: [ListQueueEntry!]!
+  "The services and everything that differs from LCARS or waits to be sent. refresh: read AniList, MAL and Sonarr now; otherwise what the last sync left."
+  syncOverview(refresh: Boolean = false): SyncOverview!
+  "What each service holds for one show, every level (sync_status.py). Reads Sonarr, Radarr and Jellyfin; the lists too when their last reading is over five minutes old, or refresh is set."
+  showSync(showId: ID!, refresh: Boolean = false): [SyncRow!]!
   "The Statistics page: a row per show of the library, and the watch history per day (stats.py)."
   statsPage: StatsPage!
   "What LCARS would ask before this status change (the 'confirmed: true' warnings), null when nothing. Changes nothing."
@@ -1873,6 +1932,12 @@ type Query {
 
   "Browse anime airing in a specific AniList season. Returns AniList metadata cross-referenced against LCARS's own tracked shows. Anime only; TV/film browse uses browseTmdb."
   browseSeasonalAnime(season: AnimeSeason!, year: Int!, page: Int): SeasonalBrowseResult!
+
+  "Animation studios on AniList whose name matches, for browseStudio."
+  searchStudios(name: String!): [StudioMatch!]!
+
+  "The anime a studio made (its main work), newest first, 25 a page, cross-referenced like browseSeasonalAnime. AniList only: raises when it does not answer."
+  browseStudio(studioId: Int!, page: Int): SeasonalBrowseResult!
 
   "Browse TV shows with episodes airing or movies releasing in a given month. mediaType: ALL (default), TV, or MOVIE."
   browseTmdb(year: Int!, month: Int!, mediaType: String, page: Int): TmdbBrowseResult!
@@ -2274,6 +2339,8 @@ type Mutation {
   """
   setStatus(showId: ID!, status: ShowStatus!, confirmed: Boolean = false): Show!
   setTracked(showId: ID!, tracked: Boolean!): Show!
+  "The Update button of the Sync parts: LCARS's own state written to one service. anilist / mal: one level (seasonId), its status and progress. sonarr: the monitoring of the show's seasons (showId), nothing is searched. jellyfin: the show's played marks (showId)."
+  syncUpdate(service: String!, seasonId: ID, showId: ID): SyncUpdateResult!
   "Marks what LCARS holds as watched as played in Jellyfin for the configured user, and un-marks what LCARS un-watched (RULEBOOK decision, 2026-10-10). dryRun (default true) writes nothing; showId limits the pass to one show; limit caps the marks sent; importSince (ISO, UTC) overrides the jellyfin_import_since setting: Jellyfin plays at or after it become LCARS watches (also pushed to AniList/MAL like any watch), older ones are only counted."
   syncJellyfinWatched(dryRun: Boolean = true, showId: ID, limit: Int = 500, importSince: String): JellyfinSyncResult!
   "Adds or removes the `keep` tag on the show in Sonarr/Radarr (Maintainerr's cleanup skips a kept show). A dropped show is purged and purge wins over keep, so it cannot be kept until un-dropped. Fails with a message when the show is not in Sonarr/Radarr."

@@ -22,7 +22,7 @@ import re
 import sqlite3
 import time
 
-from lcars import anilist_client, fribb, mal_client, sonarr_client
+from lcars import anilist_client, fribb, mal_client, sonarr_client, tvdb_client
 from lcars import config as cfg
 
 log = logging.getLogger(__name__)
@@ -492,6 +492,33 @@ async def add_tvdb_links(items: list[dict], wait: float = 2.0) -> None:
     await asyncio.wait({work}, timeout=wait)
 
 
+class _TitleSearch:
+    """Sonarr's lookup; once Sonarr has failed, TheTVDB's own search for the rest of the page."""
+
+    def __init__(self, conf):
+        self.conf, self.client, self.direct = conf, None, False
+
+    def lookup_series(self, title: str) -> list[dict]:
+        if not self.direct:
+            try:
+                self.client = self.client or sonarr_client.SonarrClient(
+                    self.conf.sonarr_url, self.conf.sonarr_api_key)
+                return self.client.lookup_series(title)
+            except Exception:
+                if not self.conf.tvdb_api_key:
+                    raise
+                log.debug("Sonarr lookup failed for %r, asking TVDB", title, exc_info=True)
+                self.close()
+                self.direct = True
+        self.client = self.client or tvdb_client.TvdbClient(self.conf.tvdb_api_key)
+        return self.client.search_series(title)
+
+    def close(self) -> None:
+        if self.client:
+            self.client.close()
+        self.client = None
+
+
 def _enrich_tvdb_via_sonarr(items: list[dict]) -> None:
     """Final enrichment pass: for browse items still missing tvdb_id,
     search Sonarr by title — the same lookup that runs when adding a
@@ -534,7 +561,7 @@ def _enrich_tvdb_via_sonarr(items: list[dict]) -> None:
 
             # Search Sonarr
             if client is None:
-                client = sonarr_client.SonarrClient(conf.sonarr_url, conf.sonarr_api_key)
+                client = _TitleSearch(conf)
             try:
                 results = client.lookup_series(clean)
             except Exception:
@@ -736,6 +763,30 @@ async def seasonal_browse(conn, season: str, year: int, page: int = 1) -> dict:
     return result
 
 
+_studio_cache: dict[tuple[int, int], tuple[float, dict]] = {}
+_STUDIO_TTL = 24 * 3600
+
+
+async def studio_browse(conn, studio_id: int, page: int = 1) -> dict:
+    """What a studio made, newest first, marked with what LCARS has (the Add page, 2026-12-28)."""
+
+    def ask() -> dict:
+        with contextlib.suppress(Exception):
+            fribb.load_dataset()
+        return anilist_client.fetch_studio_page(studio_id, page)
+
+    held = _studio_cache.get((studio_id, page))
+    if held and time.monotonic() - held[0] < _STUDIO_TTL:
+        found = held[1]
+    else:
+        found = await asyncio.to_thread(ask)
+        _studio_cache[studio_id, page] = (time.monotonic(), found)
+    result = _marked_page(conn, found, page)
+    result.pop("stopped_media")  # looking through a studio's old work records nothing as skipped
+    await add_tvdb_links(result["items"])
+    return result
+
+
 def _ask_season(season: str, year: int, page: int) -> dict | None:
     """Gets AniList's page into the cache (None), or MAL's page when AniList does not answer."""
     with contextlib.suppress(Exception):
@@ -786,7 +837,11 @@ def fetch_seasonal_browse(
             )
             return _fetch_seasonal_from_mal(conn, season, year, page)
         _set_cached(season, year, page, anilist_page)
+    return _marked_page(conn, anilist_page, page)
 
+
+def _marked_page(conn: sqlite3.Connection, anilist_page: dict, page: int) -> dict:
+    """A page of AniList media as a ``SeasonalBrowseResult``, with what LCARS has of each."""
     media_list = anilist_page.get("media") or []
     page_info = anilist_page.get("pageInfo") or {}
 

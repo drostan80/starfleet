@@ -83,6 +83,31 @@ def test_specials_and_skipped_seasons_do_not_count(conn):
     assert [z["n"] for z in s["seasons"]] == [1]
 
 
+def test_an_announced_season_leaves_nothing_to_watch_yet(conn):
+    """ "Started, not finished" lists what has something aired left (user, 2026-12-28)."""
+    _show(conn, status="planned")
+    for n in (1, 2, 3, 4):
+        _season(conn, f"z-00000{n}", n)
+    _episode(conn, 1, 1, state="watched")
+    _episode(conn, 2, 1, date=None)                        # announced, no date
+    _episode(conn, 2, 2, date="2999-01-01T00:00:00Z")      # announced, with one
+    s = _one(conn)
+    assert (s["watched"], s["total"], s["due"]) == (1, 3, 0)
+    _episode(conn, 3, 1)                                   # aired, not watched
+    _episode(conn, 4, 1, date=None, file=True)             # here before its date is known
+    s = _one(conn)
+    assert (s["due"], [z["due"] for z in s["seasons"]]) == (2, [0, 0, 1, 1])
+
+
+def test_a_date_only_episode_is_due_once_its_day_is_over(conn):
+    _show(conn)
+    _season(conn, "z-000001", 1)
+    _episode(conn, 1, 1, date=util.utc_iso_offset(0)[:10] + "T00:00:00Z")
+    conn.execute("UPDATE episode SET air_precision = 'date', air_local_date = '2026-01-01',"
+                 " air_aired_at = '2999-01-01T00:00:00Z'")
+    assert _one(conn)["due"] == 0
+
+
 def test_skipped_and_untracked_shows_are_left_out(conn):
     _show(conn, "s-000001", "skipped")
     _show(conn, "s-000002", tracked=0)

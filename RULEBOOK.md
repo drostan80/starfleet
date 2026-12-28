@@ -211,6 +211,12 @@ rule applies to TV series, ask — do not assume.
   grows over the uncovered episodes that follow it, up to its count. It never guesses without
   that count, never moves a part placed by hand, and never touches a season that holds its own
   list entry (R1.22). What is left is listed by `lcars rulecheck` (R1.11c) for a look.
+- **R1.11d A part keeps its episodes when the numbers move** `[decided 2026-12-28]`: a film or a
+  special that takes a number shifts those after it. The spans of every part, one placed by hand
+  included, are then cut again around the episodes the part held; the newcomer never joins it by
+  its number alone. A new episode of the season itself joins the part when it falls between two of
+  its episodes, or beside them while the part still has free numbers there. (Apothecary Diaries S3:
+  the film took 61 and part 2 went on holding 61-72 while its episodes had become 62-73.)
 - **R1.12** A season is a span **or a list of spans** of absolute episode numbers:
   abs x → abs y, or abs a → abs d **and** abs f → abs k, where whatever lies
   between d and f is whichever episodes are mapped there by air date and other
@@ -1039,3 +1045,4 @@ Asked 2026-09-27. Answers move into the rules above and are logged in §10.
 - 2026-12-24 — R2.16 (what continues a stopped show or full season is recorded as skipped on the Add page, and asked in Reviews if you add it), R3.4a (an added entry finds its show and season; asked with one click).
 - 2026-12-24 — R2.6 (taking a watch back in a completed season asks before it goes back to watching).
 - 2026-12-27 — R1.0b (a date its source has withdrawn is removed).
+- 2026-12-28 — R1.11d (a part keeps its episodes when the numbers move).

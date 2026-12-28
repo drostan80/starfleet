@@ -100,6 +100,27 @@ class TvdbClient:
 
     # -- public API ---------------------------------------------------------
 
+    def search_series(self, title: str, limit: int = 10) -> list[dict]:
+        """TheTVDB's own search, best match first, in the shape of Sonarr's lookup:
+        ``[{title, year, tvdbId, overview, alternateTitles: [{title}]}]``, English where it has
+        it. It knows other languages and new shows Sonarr's search may miss."""
+        data = self._get("/search", {"query": title, "type": "series", "limit": limit}) or {}
+        out = []
+        for r in data.get("data") or []:
+            if not str(r.get("tvdb_id") or "").isdigit():
+                continue
+            english = (r.get("translations") or {}).get("eng")
+            year = str(r.get("year") or "")
+            names = [r.get("name"), *(r.get("aliases") or [])]
+            out.append({
+                "title": english or r.get("name") or "?",
+                "year": int(year) if year.isdigit() else None,
+                "tvdbId": int(r["tvdb_id"]),
+                "overview": (r.get("overviews") or {}).get("eng") or r.get("overview"),
+                "alternateTitles": [{"title": n} for n in names if n],
+            })
+        return out
+
     def series_artworks(self, tvdb_id: int) -> list[dict]:
         """Fetch all artwork for a series, returning normalized dicts.
 

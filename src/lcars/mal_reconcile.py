@@ -52,12 +52,14 @@ def reconcile_mal_progress(conn) -> dict:
     cfg = config.get_current()
     if not cfg.mal_access_token:
         return result
+    from lcars import sync_status
 
     list_hub.reset_snapshots()
     try:
         my_list = mal_client.fetch_my_list(cfg.mal_access_token)
     except mal_client.MALError as e:
         service_health.record_failure(conn, "mal", str(e))
+        sync_status.note_run(conn, "mal", False, str(e))
         conn.commit()
         return result
     service_health.record_success(conn, "mal")
@@ -83,6 +85,7 @@ def reconcile_mal_progress(conn) -> dict:
     for season_id in changed_progress_season_ids:
         list_sync.push(conn, season_id, status=False, services=("anilist",), guard=True)
     list_hub.settle_locked(conn)
+    sync_status.note_run(conn, "mal", True)
     conn.commit()
 
     result["seasons_checked"] = stats["seasons_checked"]

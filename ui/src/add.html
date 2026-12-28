@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://s4.anilist.co">
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/main.css?v=42">
+  <link rel="stylesheet" href="css/main.css?v=43">
   <link rel="stylesheet" href="css/discover.css?v=3">
   <style>
     /* Force hidden attribute to work even on elements with explicit display */
@@ -618,6 +618,13 @@
     }
     .browse-nav-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
     .browse-nav-btn:disabled { opacity: 0.3; cursor: default; }
+    .browse-studio { position: relative; display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--text); }
+    .browse-studio input { width: 150px; cursor: text; }
+    .browse-studio-list { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 100%; max-height: 300px; overflow-y: auto; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / .45); }
+    .browse-studio-list button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 5px; background: none; color: var(--text); font: 13px var(--font-ui); text-align: left; white-space: nowrap; cursor: pointer; }
+    .browse-studio-list button:is(:hover, :focus-visible) { background: var(--surface-2); }
+    .browse-studio-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; cursor: pointer; }
+    .browse-studio-link:hover { color: var(--accent); }
     .browse-season-select {
       font-family: var(--font-ui);
       font-size: 13px;
@@ -671,7 +678,7 @@
     /* ── Browse cards ───────────────────────────────────────── */
     .browse-results {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
       gap: 12px;
       padding: 16px;
     }
@@ -883,7 +890,7 @@
     }
 
     @media (max-width: 600px) {
-      .browse-results { grid-template-columns: 1fr; }
+      .browse-results { grid-template-columns: minmax(0, 1fr); }
       .browse-cover { width: 90px; min-height: 130px; }
     }
 
@@ -950,21 +957,22 @@
 
 <!-- ── Banner ──────────────────────────────────────────── -->
 <div id="status-banner" class="status-banner hidden"></div>
+<script type="module" src="js/message-bar.js?v=1"></script>
 
 <!-- ── Scripts ─────────────────────────────────────────── -->
 <script type="module">
-import { gql, searchArrCandidates, addShowWithArr, addShow, setStatus, softDeleteShow, fetchShow, setSeasonMapping, reconcileSeasonMapping, setSeasonStatus, batchCheckTracked } from './js/api.js?v=42';
+import { gql, searchArrCandidates, addShowWithArr, addShow, setStatus, softDeleteShow, fetchShow, setSeasonMapping, reconcileSeasonMapping, setSeasonStatus, batchCheckTracked } from './js/api.js?v=43';
 import { bootstrapConfig, applyAppName } from './js/config.js?v=7';
-import { showBanner, hideBanner } from './js/calendar.js?v=88';
-import { initSearch } from './js/search.js?v=19';
+import { showBanner, hideBanner } from './js/calendar.js?v=92';
+import { initSearch } from './js/search.js?v=21';
 import { withConfirmation } from './js/status-picker.js?v=3';
 import {
-  initBrowse, teardownBrowse, setBrowseType, setView,
+  initBrowse, teardownBrowse, setBrowseType, setView, leaveStudio,
   parseSequelError, parseIndividualSeason, confirmSequelAttach, attachSequel,
   parseTvdbCheck, confirmTvdbCheck,
   parseLaterSeasonError, confirmAddSeason1,
   pickCorrectParent, attachSequelToChosenParent, settlePlace,
-} from './js/browse.js?v=51';
+} from './js/browse.js?v=56';
 
 applyAppName();
 await bootstrapConfig();
@@ -1403,7 +1411,8 @@ async function onChipClick(card, cand, status) {
     showBanner(`Added: ${show.displayTitle} [${STATUS_LABELS[status]}]`, 'ok');
 
   } catch (err) {
-    showBanner(`Add failed: ${err.message}`, 'error');
+    const away = /couldn't search (Sonarr|Radarr)/.exec(err.message)?.[1]; // found through TheTVDB while it is down
+    showBanner(away ? `${away} does not answer, so nothing was added. Try again when it is back.` : `Add failed: ${err.message}`, 'error');
   } finally {
     card.classList.remove('loading');
   }
@@ -2093,6 +2102,7 @@ function showAddView(what) {
     searchNo += 1; // a search still on its way no longer matters
     searchInput.value = '';
     showBrowseResults();
+    leaveStudio();
     setView('discover');
     searchInput.blur();
     window.scrollTo(0, 0);

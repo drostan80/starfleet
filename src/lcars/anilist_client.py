@@ -186,6 +186,36 @@ query ($season: MediaSeason, $seasonYear: Int, $page: Int) {
 """
 
 
+_STUDIO_SEARCH_QUERY = """
+query ($q: String) {
+  Page(page: 1, perPage: 20) { studios(search: $q) { id name isAnimationStudio } }
+}
+"""
+
+_STUDIO_QUERY = """
+query ($id: Int, $page: Int) {
+  Studio(id: $id) {
+    media(isMain: true, sort: START_DATE_DESC, page: $page, perPage: 25) {
+      pageInfo { total currentPage lastPage hasNextPage }
+      nodes {
+        id idMal
+        title { romaji english native }
+        coverImage { large }
+        description(asHtml: false)
+        genres
+        format episodes duration status
+        startDate { year month day }
+        synonyms
+        studios(isMain: true) { nodes { name } }
+        relations { edges { relationType node { id type } } }
+        type
+      }
+    }
+  }
+}
+"""
+
+
 _SEARCH_QUERY = """
 query ($q: String) {
   Page(page: 1, perPage: 10) {
@@ -355,6 +385,25 @@ def fetch_seasonal_page(
         client=client,
     )
     return data["Page"]
+
+
+def search_studios(name: str, client: httpx.Client | None = None) -> list[dict]:
+    """[{id, name}] of the animation studios matching `name`, an exact match first. Public."""
+    data = _graphql_request(_STUDIO_SEARCH_QUERY, {"q": name}, token=None, client=client)
+    found = [{"id": s["id"], "name": s["name"]} for s in data["Page"]["studios"]
+             if s.get("isAnimationStudio")]
+    return sorted(found, key=lambda s: s["name"].lower() != name.strip().lower())
+
+
+def fetch_studio_page(studio_id: int, page: int = 1, client: httpx.Client | None = None) -> dict:
+    """What a studio made as its main studio, newest first, in the shape of `fetch_seasonal_page`
+    (`{"pageInfo", "media"}`); music videos left out. Public."""
+    data = _graphql_request(_STUDIO_QUERY, {"id": studio_id, "page": page}, token=None,
+                            client=client)
+    media = (data.get("Studio") or {}).get("media") or {}
+    return {"pageInfo": media.get("pageInfo") or {},
+            "media": [m for m in media.get("nodes") or []
+                      if m.get("type") == "ANIME" and m.get("format") != "MUSIC"]}
 
 
 _MEDIA_STATUSES_QUERY = """

@@ -2,17 +2,26 @@
  * Spotlight — the calendar view with one episode in full and every episode in order beside it
  * (user, 2026-12-27).
  *
- * Left: the show's background art (one at random, never a banner or a poster), the episode, the show,
- * and a band with the season's other episodes. Right: every episode by date, as banners, with no last
- * day; the past loads as you scroll up. calendar.js owns the filters and the helpers (`H`).
+ * Left: the show's background art over the whole pane (one at random each time; never a
+ * banner or a poster) and on it the episode, the show, and a band with the season's other episodes.
+ * Right: every episode by date, as banners, with no last day; the past loads as you scroll up.
+ * It opens on the next one to watch. calendar.js owns the filters and the helpers (`H`).
+ *
+ * Choosing a picture here never touches the art LCARS has selected: there, a background and the
+ * show's banner are one choice, so it would replace the banner on every page.
  */
-import { gql, fetchEpisodesInRange } from './api.js?v=42';
+import { gql, fetchEpisodesInRange, setScore, setSeasonScore } from './api.js?v=43';
+import { buildBar } from './cards-v2.js?v=21';
+import { getKeep, setKeep } from './keep.js?v=15';
+import { parseScore, wheelScore } from './score-input.js?v=1';
 import { plainText } from './plain-text.js?v=1';
 
 const DAY = 86_400_000;
 const FAR = '2100-01-01T00:00:00Z';   // later than any known air date
 const FLOOR = Date.UTC(1950, 0, 1);   // earlier than any
-const FIRST_BACK = 30, BACK = 60;     // days of past: at first, and each time you scroll up
+const NEXT_DAYS = 60;                 // the next one to watch aired within this many days: older files
+                                      // are shows put aside, not what you follow now
+const FIRST_BACK = NEXT_DAYS, BACK = 60; // days of past: at first, and each time you scroll up
 const RECENT = 60;                    // a silent refresh reads again from this many days ago
 
 const el = (tag, cls, text) => {
@@ -30,11 +39,12 @@ const SHOW_QUERY = `
       watchedEpisodeCount totalEpisodes synopsis genresRaw
       studioCredits(first: 5) { edges { node { studio { name } } } }
       artAssets { id seasonId kind url language }
+      externalIds(first: 20) { edges { node { service externalId url } } }
       episodes(first: 200, after: $after) {
         edges { node {
           id season episode kind title synopsis isSeasonFinale state ${AIR}
-          availableViaSonarr availableViaRadarr availableLocally filePathSonarr filePathRadarr
-          seasonEntity { id parentId status score }
+          availableViaSonarr availableViaRadarr availableLocally filePathSonarr filePathRadarr jellyfinUrl
+          seasonEntity { id parentId malId status score } listEntry { anilistId malId }
           watchEvents(last: 1) { edges { node { id } } }
         } }
         pageInfo { hasNextPage endCursor }
@@ -66,6 +76,12 @@ const isMovie = (ep) => ep.show.mediaShape === 'MOVIE';
 const english = (show) => show.titleEnglish || show.displayTitle;
 const fileOf = (ep) => (ep.availableLocally && (isMovie(ep) ? ep.filePathRadarr : ep.filePathSonarr)) || null;
 
+const TMDB = 'image.tmdb.org/t/p/original/';
+/** The size the pane needs, on a sharp screen too. */
+const sized = (url, width) => (width > 1500 ? url : url.replace(TMDB, 'image.tmdb.org/t/p/w1280/'));
+const thumb = (url) => url.replace(TMDB, 'image.tmdb.org/t/p/w300/').replace('assets.fanart.tv/fanart/', 'assets.fanart.tv/preview/')
+  .replace(/(artworks\.thetvdb\.com\/.+)(\.\w+)$/, '$1_t$2');
+
 export function createSpotlight(H) {
   /** Where an episode stands in time (a date-only one: its local day). */
   const timeOf = (ep) => (H.isDateOnly(ep) ? new Date(`${ep.airLocalDate}T00:00:00`).getTime()
@@ -78,7 +94,8 @@ export function createSpotlight(H) {
     return `${day(t)}, ${new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
   };
 
-  let root, pane, list, earlier;       // the view's own elements
+  let root, pane, stage, tools, body;  // the view's own elements: the pane, its art, the art's buttons,
+  let list, earlier;                   // what is written over it; the list and its first button
   let loaded = new Map();              // episode id → episode, everything read so far
   let from = 0;                        // the past is read back to here (ms)
   let rows = [];                       // [{ key, eps }] as drawn
@@ -88,7 +105,11 @@ export function createSpotlight(H) {
   let bandSeason = null;               // the season the band shows (null: the episode's own)
   let drawn = null;                    // signature() of the pane as drawn
   let turn = 0;                        // a slow answer for a show you left is dropped
-  let readingBack = false;
+  let readingBack = null;              // the promise of the past being read
+  let unfolded = null;                 // the show whose long description is open
+  let loadingArt = null;               // the picture on its way
+  const lastArt = new Map();           // show id → the picture it had last time
+  const keeps = new Map();             // show id → kept or not (null: not in Sonarr/Radarr)
 
   /* ── The list ── */
 
@@ -120,24 +141,45 @@ export function createSpotlight(H) {
     return season + (eps.length > 1 ? `${e(a)} to ${e(z)}` : e(a)) + (z.isSeasonFinale ? ', finale' : '');
   }
 
+  const unwatched = (ep) => ep.state === 'UNWATCHED';
+  /** The episode a banner stands for: the first you can watch, else the first unseen, else the first. */
+  const mainOf = (row) => row.eps.find((ep) => unwatched(ep) && fileOf(ep)) || row.eps.find(unwatched) || row.eps[0];
+
   function buildRow(row) {
-    const ep = row.eps[0];
-    const b = el('button', 'spot-row');
-    b.type = 'button';
-    b.dataset.key = row.key;
-    const top = el('span', 'spot-when');
+    const ep = row.eps[0], main = mainOf(row);
+    const r = el('div', 'spot-row');
+    r.dataset.key = row.key;
+    const pick = el('button', 'spot-pick');   // covers the row, under the play triangle
+    pick.type = 'button';
+    pick.setAttribute('aria-label', `${english(ep.show)}, ${numberText(row.eps)}, ${when(ep)}`);
+    const top = el('div', 'spot-when');
     top.append(el('span', null, when(ep)), el('span', null, numberText(row.eps)));
     const change = H.airChangeBadge(ep);
     if (change) top.firstChild.append(' ', change);
+    const shot = el('div', 'spot-shot');
     // `bn-banner` + the show id: a wide picture found later on TMDB is put here (patchBannerRows)
-    const box = el('span', 'spot-banner bn-banner');
+    const box = el('div', 'spot-banner bn-banner');
     box.dataset.showId = ep.show.id;
     const url = H.bannerFor(ep);
     if (url) H.setBannerImage(box, url, H.cfg(), ep.show);
-    b.append(top, box, el('span', 'spot-title', english(ep.show)));
-    b.classList.toggle('seen', row.eps.every((x) => x.state === 'WATCHED'));
-    b.addEventListener('click', () => select(ep, true));
-    return b;
+    shot.append(box);
+    const ready = fileOf(main) ? main : row.eps.find(fileOf);
+    if (ready) {
+      r.dataset.episodeId = ready.id;         // stored on this device: blue (downloads.js, main.css)
+      const play = el('button', 'mt-play spot-play', '▶');
+      play.type = 'button';
+      play.title = row.eps.length > 1 ? `Play ${numberText([ready])}` : 'Play';
+      play.setAttribute('aria-label', `Play ${english(ep.show)}, ${numberText([ready])}`);
+      play.addEventListener('click', (e) => {
+        e.stopPropagation();
+        H.launchMpv(fileOf(ready), H.cfg(), H.episodeCtx(ready));
+      });
+      shot.append(play);
+    }
+    r.append(pick, top, shot, el('div', 'spot-title', english(ep.show)));
+    r.classList.toggle('seen', row.eps.every((x) => x.state === 'WATCHED'));
+    r.addEventListener('click', () => select(main, true));
+    return r;
   }
 
   // A show with no banner at all: its wide picture is asked for once its row comes into view.
@@ -157,7 +199,7 @@ export function createSpotlight(H) {
     const top = list.getBoundingClientRect().top;
     const held = [...list.querySelectorAll('.spot-row')].find((r) => r.getBoundingClientRect().bottom > top);
     const at = held && { key: held.dataset.key, y: held.getBoundingClientRect().top };
-    const focused = list.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+    const focused = list.contains(document.activeElement) ? document.activeElement.closest('.spot-row')?.dataset.key : null;
     arrange();
     seen.disconnect();
     list.replaceChildren(earlier, ...rows.map(buildRow));
@@ -168,7 +210,7 @@ export function createSpotlight(H) {
     mark();
     const same = at && rowEl(at.key);
     if (same) list.scrollTop += same.getBoundingClientRect().top - at.y;
-    if (focused) rowEl(focused)?.focus({ preventScroll: true });
+    if (focused) rowEl(focused)?.querySelector('.spot-pick').focus({ preventScroll: true });
   }
 
   const rowEl = (key) => list.querySelector(`.spot-row[data-key="${CSS.escape(key)}"]`);
@@ -177,8 +219,10 @@ export function createSpotlight(H) {
   function mark() {
     const key = sel && rowOf(sel.epId)?.key;
     list.querySelectorAll('.spot-row').forEach((r) => {
-      if (r.dataset.key === key) r.setAttribute('aria-current', 'true');
-      else r.removeAttribute('aria-current');
+      const on = r.dataset.key === key, pick = r.querySelector('.spot-pick');
+      r.classList.toggle('on', on);
+      if (on) pick.setAttribute('aria-current', 'true');
+      else pick.removeAttribute('aria-current');
     });
   }
 
@@ -190,16 +234,35 @@ export function createSpotlight(H) {
     list.scrollTop += a.top - box.top - 4;
   }
 
+  /** Puts a banner in the middle of the list; reads more of the past when there is none above it. */
+  async function centre(key) {
+    const offset = () => {
+      const r = rowEl(key)?.getBoundingClientRect(), box = list.getBoundingClientRect();
+      return r ? r.top + r.height / 2 - (box.top + box.height / 2) : 0;
+    };
+    if (list.scrollTop + offset() < 0) {
+      const here = root, mine = turn;
+      await readBack();
+      if (here !== root || mine !== turn) return; // you went elsewhere meanwhile
+    }
+    list.scrollTop += offset();
+  }
+
   /** The past, a stretch at a time. An empty stretch is followed by a longer one. */
-  async function readBack() {
-    if (readingBack || from <= FLOOR) return;
-    readingBack = true;
+  function readBack() {
+    if (!readingBack && from > FLOOR) readingBack = readStretch().finally(() => { readingBack = null; });
+    return readingBack;
+  }
+
+  async function readStretch() {
+    const here = root;
     earlier.disabled = true;
     try {
       const before = rows.length;
       for (let days = BACK, tries = 0; from > FLOOR && rows.length === before && tries < 4; tries++) {
         const start = Math.max(FLOOR, from - days * DAY);
         const got = await read(start, from);
+        if (here !== root) return;
         for (const ep of got) loaded.set(ep.id, ep);
         from = start;
         if (!got.length) days *= 6;
@@ -208,22 +271,31 @@ export function createSpotlight(H) {
     } catch (err) {
       H.showBanner(`Failed to load: ${err.message}`, 'error');
     } finally {
-      readingBack = false;
       earlier.disabled = false;
     }
   }
 
   /* ── The details ── */
 
-  /** One background at random: the season's own or the show's, without text when there is one. */
-  function pickArt(ep) {
+  /** The backgrounds that fit: the season's own and the show's; another season's when that is all. */
+  function backgrounds(ep) {
     const own = [ep.seasonEntity?.id, ep.seasonEntity?.parentId].filter(Boolean);
     const any = (detail?.show.artAssets || []).filter((a) => a.kind === 'BACKGROUND' && !art.bad.has(a.url));
     const fits = any.filter((a) => !a.seasonId || own.includes(a.seasonId));
-    const all = fits.length ? fits : any; // only another season has one: better than none
-    const plain = all.filter((a) => !a.language);
-    const pool = plain.length ? plain : all;
-    return pool.length ? pool[Math.floor(Math.random() * pool.length)].url : null;
+    return [...new Set((fits.length ? fits : any).sort((a, b) => !!a.language - !!b.language).map((a) => a.url))];
+  }
+  /** Those to go through: without text on them, when there are any. */
+  function rotation(ep) {
+    const text = new Set((detail?.show.artAssets || []).filter((a) => a.language).map((a) => a.url));
+    const all = backgrounds(ep), plain = all.filter((url) => !text.has(url));
+    return plain.length ? plain : all;
+  }
+
+  /** One at random: not the same as last time. */
+  function pickArt(ep) {
+    const all = rotation(ep), others = all.filter((url) => url !== lastArt.get(ep.show.id));
+    const pool = others.length ? others : all;
+    return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
   }
 
   /** An episode of the list or the band. `fresh`: picked in the list, so a new picture too. */
@@ -237,7 +309,8 @@ export function createSpotlight(H) {
     if (known && !art.url) art.url = pickArt(ep);
     mark();
     drawDetail();
-    if (fresh) pane.scrollTop = 0;
+    if (fresh) body.scrollTop = 0;
+    if (fresh || !known) readKeep(ep.show.id);
     if (known) { findArt(ep, mine); return; }
     try {
       const got = await fetchDetail(ep.show.id);
@@ -271,23 +344,90 @@ export function createSpotlight(H) {
     return detail?.episodes.find((e) => e.id === sel?.epId) || loaded.get(sel?.epId) || null;
   }
 
+  /** The picture behind everything. The one before stays until the new one is there. */
   function drawArt() {
-    const box = pane.querySelector('.spot-art');
-    if (!box) return;
-    box.querySelector('img')?.remove();
-    if (!art.url) return;
-    const img = el('img');
+    const url = art.url;
+    if (stage.dataset.of !== art.showId) { stage.replaceChildren(); stage.dataset.of = art.showId; }
+    drawTools();
+    if (!url) { stage.replaceChildren(); loadingArt = null; return; }
+    lastArt.set(art.showId, url);
+    if (stage.firstChild?.dataset.url === url) { loadingArt = null; return; }
+    if (loadingArt === url) return;
+    loadingArt = url;
+    const img = el('img'), into = stage;
     img.alt = '';
-    img.dataset.url = art.url;
-    img.src = art.url.replace('image.tmdb.org/t/p/original/', 'image.tmdb.org/t/p/w1280/');
+    img.dataset.url = url;
+    img.onload = () => {
+      if (loadingArt !== url || into !== stage) return;
+      loadingArt = null;
+      stage.replaceChildren(img);
+    };
     img.onerror = () => {
-      if (!img.isConnected) return;
-      art.bad.add(art.url);
+      if (loadingArt !== url || into !== stage) return;
+      loadingArt = null;
+      art.bad.add(url);
       const ep = current();
       art.url = ep && pickArt(ep);
       drawArt();
     };
-    box.prepend(img);
+    img.src = sized(url, pane.clientWidth * (window.devicePixelRatio || 1));
+  }
+
+  /** ‹ Art 3 of 18 › : the one before, all of them, the next. Nothing when there is only one. */
+  function drawTools() {
+    const ep = current();
+    const all = ep && detail ? rotation(ep) : [];
+    tools.hidden = !ep || !detail || backgrounds(ep).length < 2;
+    const at = all.indexOf(art.url);
+    tools.children[1].textContent = at < 0 ? 'Art' : `Art ${at + 1} of ${all.length}`;
+    tools.children[0].hidden = tools.children[2].hidden = all.length < 2;
+  }
+
+  function stepArt(step) {
+    const ep = current(), all = ep ? rotation(ep) : [];
+    if (all.length < 2) return;
+    const at = all.indexOf(art.url);
+    art.url = all[at < 0 ? 0 : (at + step + all.length) % all.length];
+    drawArt();
+  }
+
+  /** All the show's backgrounds, to pick one for now: the next time it is a random one again. */
+  function openArt() {
+    const ep = current();
+    if (!ep || !detail) return;
+    const box = el('dialog', 'rm-dialog spot-chooser');
+    const title = el('h2', null, `Art for ${english(ep.show)}`);
+    title.id = 'spot-chooser-title';
+    box.setAttribute('aria-labelledby', title.id);
+    const close = el('button', 'spot-btn', 'Close');
+    close.type = 'button';
+    close.addEventListener('click', () => box.close());
+    const head = el('div', 'spot-chooser-head');
+    head.append(title, close);
+    const grid = el('div', 'spot-chooser-grid');
+    backgrounds(ep).forEach((url, i) => {
+      const b = el('button', 'spot-pic'), img = el('img');
+      b.type = 'button';
+      b.setAttribute('aria-label', `Show picture ${i + 1}`);
+      b.setAttribute('aria-pressed', String(url === art.url));
+      b.addEventListener('click', () => {
+        art.url = url;
+        drawArt();
+        box.close();
+      });
+      img.alt = '';
+      img.loading = 'lazy';
+      img.onerror = () => { if (img.src !== url) img.src = url; else b.remove(); };
+      img.src = thumb(url);
+      b.append(img);
+      grid.append(b);
+    });
+    box.append(head, grid);
+    box.addEventListener('click', (e) => { if (e.target === box) box.close(); });
+    box.addEventListener('keydown', (e) => e.stopPropagation()); // the page's own keys rest meanwhile
+    box.addEventListener('close', () => { box.remove(); tools.children[1].focus(); });
+    document.body.append(box);
+    box.showModal();
   }
 
   const STATE = { ready: 'Ready to play', downloading: 'Downloading', airing: 'On air now', missing: 'Aired, no file yet', future: 'Not aired yet' };
@@ -308,30 +448,32 @@ export function createSpotlight(H) {
 
   function drawDetail() {
     const ep = current();
-    const band = pane.querySelector('.spot-band');
+    const band = body.querySelector('.spot-band');
     const left = band?.dataset.of === bandKey(ep) ? band.scrollLeft : null;
-    if (!ep) { pane.replaceChildren(el('p', 'spot-none', 'Pick an episode in the list.')); return; }
+    if (!ep) {
+      body.replaceChildren(el('p', 'spot-none', 'Pick an episode in the list.'));
+      stage.replaceChildren();
+      tools.hidden = true;
+      return;
+    }
 
     drawn = signature(detail);
-    const picture = pane.querySelector('.spot-art img');
-    const hero = el('div', 'spot-art');
     const head = el('div', 'spot-head');
     head.append(el('p', 'spot-date', when(ep)),
       el('h1', null, ep.title || (isMovie(ep) ? english(ep.show) : ep.episode >= 5000 ? english(ep.show) : `Episode ${ep.episode}`)),
       el('p', 'spot-line', episodeLine(ep)));
-    hero.append(head);
 
     const text = el('div', 'spot-text');
     const about = el('section');
     if (ep.synopsis) about.append(el('p', null, plainText(ep.synopsis)));
-    about.append(actions(ep));
+    about.append(actions(ep), links(ep));
     text.append(about, showInfo(ep));
-    pane.replaceChildren(hero, text);
-    if (picture && picture.dataset.url === art.url) hero.prepend(picture); // the same one: no flicker
-    else drawArt();
+    body.replaceChildren(head, text);
+    trimMore();
+    drawArt();
     const others = detail && buildBand(ep);
     if (others) {
-      pane.append(others);
+      body.append(others);
       const strip = others.querySelector('.spot-band');
       if (left !== null) strip.scrollLeft = left;
       else {
@@ -370,8 +512,118 @@ export function createSpotlight(H) {
     }
     const open = el('a', `spot-btn${file ? '' : ' main'}`, 'Open the show');
     open.href = `show.html?id=${encodeURIComponent(ep.show.id)}`;
-    box.append(open);
+    box.append(open, keepButton(ep.show.id));
+    if (detail) box.append(scoreButton(ep));
     return box;
+  }
+
+  /** The links of the calendar's cards (AniList, TVDB, Sonarr, Jellyfin…, and the download), without
+   *  their mpv one: Play is just above. */
+  function links(ep) {
+    const { strip } = buildBar(ep, H.cfg(), true);
+    strip.classList.add('spot-links');
+    strip.dataset.episodeId = ep.id;   // stored on this device: a green download (main.css)
+    strip.querySelector('.svc-player')?.remove();
+    strip.querySelectorAll('a').forEach((a) => { if (a.title) a.setAttribute('aria-label', a.title); });
+    return strip;
+  }
+
+  /* Keep: the switch of the show page (keep.js). Not shown for a show Sonarr/Radarr does not have. */
+
+  function keepButton(showId) {
+    const b = el('button', 'spot-btn spot-keep');
+    b.type = 'button';
+    b.dataset.of = showId;
+    b.addEventListener('click', async () => {
+      const kept = !keeps.get(showId);
+      b.disabled = true;
+      try {
+        await setKeep(showId, kept); // tells every switch on the page, this one too
+        H.showBanner(kept ? 'Kept: it will not be cleaned off the server.' : 'No longer kept.', 'info');
+        setTimeout(H.hideBanner, 2500);
+      } catch (err) {
+        H.showBanner(`Keep failed: ${err.message}`, 'error');
+      } finally {
+        b.disabled = false;
+      }
+    });
+    paintKeep(b);
+    return b;
+  }
+
+  function paintKeep(b = body?.querySelector('.spot-keep')) {
+    if (!b) return;
+    const kept = keeps.get(b.dataset.of);
+    b.hidden = kept == null;
+    b.textContent = kept ? '★ Kept' : '☆ Keep';
+    b.setAttribute('aria-pressed', String(!!kept));
+    b.title = kept ? 'Kept: it will not be cleaned off the server. Click to stop keeping it.'
+      : 'Not kept: its files are cleaned off the server after you finish it. Click to keep it.';
+  }
+
+  async function readKeep(showId) {
+    try { keeps.set(showId, await getKeep(showId)); } catch { return; } // the last known answer stays
+    paintKeep();
+  }
+  window.addEventListener('starfleet:kept', (e) => { keeps.set(e.detail.show, e.detail.keep); paintKeep(); });
+
+  /** What a score given here is for, as on the card of a finished title (score_ask.py): the season;
+   *  the show for a film, and for a show with one season that was scored as a show. */
+  function scoreOf(ep) {
+    const season = ep.seasonEntity, show = detail.show;
+    const many = new Set(detail.episodes.filter((e) => e.season > 0).map((e) => e.season)).size > 1;
+    const asShow = isMovie(ep) || !season || (!many && season.score == null && show.score != null);
+    const name = asShow ? (many ? 'Show score' : 'Score') : season.parentId ? 'Score for this part'
+      : ep.season === 0 ? 'Specials score' : many ? `Season ${ep.season} score` : 'Score';
+    return { name, value: asShow ? show.score : season.score, season: asShow ? null : season.id };
+  }
+
+  function scoreButton(ep) {
+    const { name, value, season } = scoreOf(ep), showId = ep.show.id;
+    const b = el('button', 'spot-btn spot-score', value == null ? 'Score' : String(value));
+    b.type = 'button';
+    b.title = value == null ? `${name}: none yet. Click to give one` : `${name}: ${value} out of 20. Click to change it`;
+    b.setAttribute('aria-label', b.title);
+    b.addEventListener('click', () => {
+      const form = el('form', 'spot-score-form'), box = el('input');
+      form.noValidate = true;
+      Object.assign(box, { type: 'text', inputMode: 'decimal', autocomplete: 'off', placeholder: '–', value: value ?? '' });
+      box.setAttribute('aria-label', `${name}, 0 to 20`);
+      wheelScore(box);
+      const save = el('button', 'spot-btn main', 'Save'), cancel = el('button', 'spot-btn', 'Cancel');
+      cancel.type = 'button';
+      const back = () => { form.replaceWith(b); b.focus(); };
+      cancel.addEventListener('click', back);
+      form.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); back(); } });
+      box.addEventListener('input', () => box.setCustomValidity(''));
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const v = parseScore(box);
+        if (v === null || v === value) { back(); return; }
+        if (Number.isNaN(v)) { box.setCustomValidity('Use a number from 0 to 20.'); box.reportValidity(); return; }
+        save.disabled = cancel.disabled = true;
+        try {
+          await (season ? setSeasonScore(season, v) : setScore(showId, v));
+        } catch (err) {
+          save.disabled = cancel.disabled = false;
+          H.showBanner(`Score not saved: ${err.message}`, 'error');
+          return;
+        }
+        H.showBanner(`${name} set to ${v}`, 'info');
+        setTimeout(H.hideBanner, 2000);
+        if (detail?.show.id !== showId) return;
+        if (!season) detail.show.score = v;
+        else for (const x of detail.episodes) if (x.seasonEntity?.id === season) x.seasonEntity.score = v;
+        form.remove();
+        drawDetail();
+        body.querySelector('.spot-score')?.focus({ preventScroll: true });
+      });
+      form.append(box, el('span', null, '/ 20'), save, cancel);
+      b.replaceWith(form);
+      box.focus();
+      box.select();
+    });
+    return b;
   }
 
   function showInfo(ep) {
@@ -393,8 +645,26 @@ export function createSpotlight(H) {
     const first = Math.min(...detail.episodes.filter((e) => e.season > 0 || isMovie(ep)).map((e) => timeOf(e) ?? Infinity));
     if (Number.isFinite(first)) two.push(`${first <= Date.now() ? 'started' : 'starts'} ${H.fmtShortDate(new Date(first))}`);
     box.append(el('p', 'spot-line', two.join(' · ')));
-    if (show.synopsis) box.append(el('p', null, plainText(show.synopsis)));
+    if (show.synopsis) {
+      const text = el('p', 'spot-synopsis', plainText(show.synopsis)), more = el('button', 'spot-more');
+      more.type = 'button';
+      const paint = () => {
+        const open = unfolded === show.id;
+        text.classList.toggle('short', !open);
+        more.textContent = open ? 'Less' : 'More';
+        more.setAttribute('aria-expanded', String(open));
+      };
+      more.addEventListener('click', () => { unfolded = unfolded === show.id ? null : show.id; paint(); });
+      paint();
+      box.append(text, more);
+    }
     return box;
+  }
+
+  /** "More" only under a text that is cut. */
+  function trimMore() {
+    const text = body.querySelector('.spot-synopsis.short');
+    if (text) text.nextSibling.hidden = text.scrollHeight <= text.clientHeight + 2;
   }
 
   const bandKey = (ep) => (ep ? `${ep.show.id}:${bandSeason ?? ep.season}` : '');
@@ -417,7 +687,7 @@ export function createSpotlight(H) {
       pick.addEventListener('change', () => {
         bandSeason = Number(pick.value);
         drawDetail();
-        pane.querySelector('#spot-season')?.focus();
+        body.querySelector('#spot-season')?.focus();
       });
       head.append(pick);
     }
@@ -435,7 +705,7 @@ export function createSpotlight(H) {
       b.classList.toggle('seen', e.state === 'WATCHED');
       b.addEventListener('click', () => {
         select(e);
-        pane.querySelector('.spot-ep[aria-current]')?.focus({ preventScroll: true });
+        body.querySelector('.spot-ep[aria-current]')?.focus({ preventScroll: true });
       });
       strip.append(b);
     }
@@ -449,13 +719,33 @@ export function createSpotlight(H) {
     if (root?.isConnected) return;
     root = el('div', 'spotlight');
     pane = el('main', 'spot-pane');
+    stage = el('div', 'spot-art');
+    body = el('div', 'spot-body');
+    tools = el('div', 'spot-tools');
+    tools.hidden = true;
+    for (const [text, name, act] of [['‹', 'Previous picture', () => stepArt(-1)],
+      ['Art', 'Choose the picture', openArt], ['›', 'Next picture', () => stepArt(1)]]) {
+      const b = el('button', 'spot-btn', text);
+      b.type = 'button';
+      b.title = name;
+      if (text !== 'Art') b.setAttribute('aria-label', name);
+      b.addEventListener('click', act);
+      tools.append(b);
+    }
+    pane.append(stage, body, tools);
+    loadingArt = null;
     const side = el('aside', 'spot-side');
     side.setAttribute('aria-label', 'Episodes in order');
     const head = el('div', 'spot-side-head');
     const now = el('button', 'spot-btn', 'Now');
     now.type = 'button';
     now.addEventListener('click', goNow);
-    head.append(el('h2', null, 'In order'), now);
+    const next = el('button', 'spot-btn', 'Next to watch');
+    next.type = 'button';
+    next.addEventListener('click', goNext);
+    const jump = el('div', 'spot-jump');
+    jump.append(next, now);
+    head.append(el('h2', null, 'In order'), jump);
     list = el('div', 'spot-list');
     earlier = el('button', 'spot-earlier');
     earlier.type = 'button';
@@ -464,6 +754,18 @@ export function createSpotlight(H) {
     side.append(head, list);
     root.append(pane, side);
     container.replaceChildren(root);
+  }
+
+  /** The next one to watch: the earliest unseen episode with a file, of what you are watching (the last
+   *  NEXT_DAYS days). In the middle of the list. None: the next to air. */
+  function goNext() {
+    const since = near(NEXT_DAYS);
+    const fits = (ep) => unwatched(ep) && fileOf(ep) && timeOf(ep) >= since && (ep.season !== 0 || isMovie(ep))
+      && (ep.seasonEntity?.status || ep.show.status) === 'WATCHING';
+    const row = rows.find((r) => r.eps.some(fits));
+    if (!row) { goNow(); return; }
+    select(row.eps.find(fits), true);
+    centre(row.key);
   }
 
   /** The next episode to air (not one you saw already), at the top of the list. */
@@ -497,7 +799,7 @@ export function createSpotlight(H) {
       for (const ep of got) loaded.set(ep.id, ep);
       if (!silent) H.hideBanner();
       drawList();
-      if (!sel) goNow();
+      if (!sel) goNext();
       else await refreshDetail();
       return true;
     } catch (err) {
@@ -517,13 +819,14 @@ export function createSpotlight(H) {
     if (mine !== turn || !got || !root.isConnected) return;
     if (drawn === signature(got)) return;
     const focus = pane.contains(document.activeElement) ? document.activeElement : null;
-    if (focus?.tagName === 'SELECT') return; // perhaps open: the next refresh does it
+    // a list perhaps open, a score being typed: the next refresh does it
+    if (focus?.tagName === 'SELECT' || body.querySelector('.spot-score-form')) return;
     detail = got;
-    const y = pane.scrollTop;
-    const button = focus && [...pane.querySelectorAll('button, a')].indexOf(focus);
+    const y = body.scrollTop;
+    const button = body.contains(focus) ? [...body.querySelectorAll('button, a')].indexOf(focus) : -1;
     drawDetail();
-    pane.scrollTop = y;
-    if (focus) pane.querySelectorAll('button, a')[button]?.focus({ preventScroll: true });
+    body.scrollTop = y;
+    if (button >= 0) body.querySelectorAll('button, a')[button]?.focus({ preventScroll: true });
   }
 
   /** The previous / next banner in the list. */
@@ -531,9 +834,9 @@ export function createSpotlight(H) {
     const i = rows.findIndex((r) => r.eps.some((ep) => ep.id === sel?.epId));
     const row = rows[i < 0 ? 0 : i + step];
     if (!row) return;
-    select(row.eps[0], true);
+    select(mainOf(row), true);
     scrollToRow(row.key, true);
   }
 
-  return { render, drawList, goNow, move, close: () => { turn++; root = null; } };
+  return { render, drawList, goNow, goNext, move, close: () => { turn++; root = null; } };
 }

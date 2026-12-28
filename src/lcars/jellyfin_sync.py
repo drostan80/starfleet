@@ -359,6 +359,16 @@ def link_for(conn, show_id: str, episode_id: str | None = None) -> str | None:
     return f"{base}/web/#/details?id={row[0]}" if row else None
 
 
+def _note_run(conn, stats: dict) -> None:
+    """For the Sync part of the Reviews page: what the last whole pass did."""
+    from lcars import sync_status
+
+    parts = [f"{n} {what}" for n, what in (
+        (stats["marked_played"] + stats["movies_marked"], "marked"),
+        (stats["marked_unplayed"], "un-marked"), (stats["imported"], "plays taken over")) if n]
+    sync_status.note_run(conn, "jellyfin", not stats["failed"], ", ".join(parts) or None)
+
+
 def _empty(configured: bool, dry_run: bool, failed: bool = False) -> dict:
     return {"configured": configured, "dry_run": dry_run, "shows_checked": 0,
             "episodes_matched": 0, "marked_played": 0, "marked_unplayed": 0, "agreed": 0,
@@ -390,6 +400,8 @@ def run_steps(conn, *, dry_run: bool = False, limit: int = DEFAULT_LIMIT,
                     yield from one.movies(show_id)
                 if not dry_run and show_id is None and not one.stats["capped"]:
                     _forget_shows_not_seen(conn, one.seen_shows)
+                if not dry_run and show_id is None:
+                    _note_run(conn, one.stats)
             finally:
                 if not dry_run:
                     conn.commit()
@@ -397,4 +409,9 @@ def run_steps(conn, *, dry_run: bool = False, limit: int = DEFAULT_LIMIT,
     except jellyfin_client.JellyfinError as e:
         logger.warning("jellyfin_sync: %s", e)
         conn.rollback()
+        if not dry_run and show_id is None:
+            from lcars import sync_status
+
+            sync_status.note_run(conn, "jellyfin", False, str(e))
+            conn.commit()
         return _empty(True, dry_run, failed=True)

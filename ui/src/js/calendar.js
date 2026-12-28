@@ -9,11 +9,11 @@
  * - Month: prev/next step by a month; the grid is whole Mon–Sun weeks around the month
  */
 
-import './score-ask.js?v=6';
+import './score-ask.js?v=7';
 import { getConfig, requireConfig, bootstrapConfig, rewriteHost, applyAppName } from './config.js?v=7';
-import { takeWatchBack } from './unwatch.js?v=5';
-import { gql, fetchEpisodesInRange, addWatchEvent, setStatus, getShowArtAssets } from './api.js?v=42';
-import { openArtPicker } from './art-picker.js?v=19';
+import { takeWatchBack } from './unwatch.js?v=9';
+import { gql, fetchEpisodesInRange, addWatchEvent, setStatus, getShowArtAssets } from './api.js?v=43';
+import { openArtPicker } from './art-picker.js?v=20';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_5 as STATUSES, STATUS_LABELS, STATUS_CLASS, STATUS_COLOR,
@@ -25,8 +25,8 @@ import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   registerHelpers, buildCardV2, buildBannerRow, buildBannerGroup, buildBannerTile, patchBannerRows,
   markSeasonEnds, detailsOpen, setBannerImage, bannerFor,
-} from './cards-v2.js?v=19';
-import { createSpotlight } from './spotlight.js?v=1';
+} from './cards-v2.js?v=21';
+import { createSpotlight } from './spotlight.js?v=5';
 
 /* ── Constants ────────────────────────────────────────────── */
 
@@ -1389,7 +1389,7 @@ function navigatePeriod(delta) {
 }
 
 function setMode(mode) {
-  if (mode === 'spotlight' && state.mode === mode) { spotlight.goNow(); return; }
+  if (mode === 'spotlight' && state.mode === mode) { spotlight.goNext(); return; }
   state.mode = mode;
   syncSpotlight();
   try { localStorage.setItem(MODE_KEY, mode); } catch {}
@@ -1418,7 +1418,7 @@ const KEYBIND_HELP = [
   ['3',       '3-day view'],
   ['7',       'Week view'],
   ['m',       'Month view'],
-  ['s',       'Spotlight (there ← → is the previous / next episode, 0 is now)'],
+  ['s',       'Spotlight (there ← → is the previous / next episode, s the next to watch, 0 is now)'],
   ['p',       'Toggle planner view'],
   ['b',       'Posters / banners (3-day and week planner)'],
   ['r',       'Refresh now'],

@@ -63,6 +63,14 @@ def defer(conn, season_id: str, service: str, what: str, value=None) -> bool:
     return True
 
 
+def retry(conn, season_id: str, service: str) -> None:
+    """What waits for this season goes now, not at its next try."""
+    conn.execute("UPDATE list_queue SET next_try_at = NULL, last_error = NULL WHERE season_id = ?"
+                 " AND service = ?", (season_id, service))
+    if _wake is not None:
+        _wake.set()
+
+
 def is_waiting(conn, season_id: str, service: str, what: str) -> bool:
     return conn.execute(
         "SELECT 1 FROM list_queue WHERE season_id = ? AND service = ? AND what = ?",

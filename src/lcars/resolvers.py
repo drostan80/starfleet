@@ -87,6 +87,7 @@ from lcars import (
     sonarr_sync,
     stats,
     status_rules,
+    sync_status,
     tvdb_backfill,
     untracked_sweep,
     util,
@@ -1358,6 +1359,34 @@ def resolve_list_queue(_, info):
     return list_queue.waiting(db.get_connection())
 
 
+@query.field("syncOverview")
+async def resolve_sync_overview(_, info, refresh=False):
+    return await sync_status.overview(db.get_connection(), refresh)
+
+
+@query.field("showSync")
+async def resolve_show_sync(_, info, show_id, refresh=False):
+    try:
+        return await sync_status.for_show(db.get_connection(), show_id, refresh)
+    except sync_status.SyncError as e:
+        raise GraphQLError(str(e)) from None
+
+
+@mutation.field("syncUpdate")
+async def resolve_sync_update(_, info, service, season_id=None, show_id=None):
+    conn, client = db.get_connection(), require_client(info)
+    try:
+        if service in sync_status.LISTS and season_id:
+            return await sync_status.update_list(conn, season_id, service, client)
+        if service == "sonarr" and show_id:
+            return await sync_status.update_sonarr(conn, show_id)
+        if service == "jellyfin" and show_id:
+            return await sync_status.update_jellyfin(conn, show_id)
+    except (sync_status.SyncError, reviews.ReviewError) as e:
+        raise GraphQLError(str(e)) from None
+    raise GraphQLError(f"nothing to update for {service}")
+
+
 @query.field("searchArrCandidates")
 async def resolve_search_arr_candidates(_, info, media_shape, title, original_title=None):
     """2026-08-18 — Data's own `A` disambiguation picker. Explicit
@@ -2059,6 +2088,26 @@ def resolve_episode_season_entity(obj, info):
     if obj.get("season_id") is None:
         return None
     return season_mapping.get_season(db.get_connection(), obj["season_id"])
+
+
+@episode_type.field("listEntry")
+def resolve_episode_list_entry(obj, info):
+    """The AniList / MAL entry this very episode belongs to: its part's (or special's) when one
+    holds its number, else its season's. Null when neither has one."""
+    conn = db.get_connection()
+    row = None
+    if obj["absolute_number"] is not None:
+        row = conn.execute(
+            "SELECT z.anilist_id, z.mal_id FROM season z JOIN season_span s ON s.season_id = z.id"
+            " WHERE z.show_id = ? AND z.kind IN ('part', 'special')"
+            " AND ? BETWEEN s.abs_from AND s.abs_to"
+            " AND (z.anilist_id IS NOT NULL OR z.mal_id IS NOT NULL)"
+            " ORDER BY s.abs_to - s.abs_from LIMIT 1",
+            (obj["show_id"], obj["absolute_number"])).fetchone()
+    if row is None and obj["season_id"] is not None:
+        row = conn.execute("SELECT anilist_id, mal_id FROM season WHERE id = ?",
+                           (obj["season_id"],)).fetchone()
+    return dict(row) if row and (row["anilist_id"] or row["mal_id"]) else None
 
 
 @episode_type.field("linkedMovieShow")
@@ -3144,8 +3193,18 @@ def resolve_poll_anilist_activity(_, info):
     "anilist_reconcile" changed_by, unaffected by this mutation's own
     caller."""
     conn = db.get_connection()
-    with list_queue.direct():
-        return watch_reconcile.poll_anilist_activity(conn)
+    try:
+        with list_queue.direct():
+            result = watch_reconcile.poll_anilist_activity(conn)
+    except anilist_client.AniListError as e:
+        conn.rollback()
+        sync_status.note_run(conn, "anilist", False, str(e))
+        conn.commit()
+        raise
+    if config.get_current().anilist_access_token:
+        sync_status.note_run(conn, "anilist", True)
+        conn.commit()
+    return result
 
 
 @mutation.field("pollMalList")
@@ -3399,6 +3458,22 @@ def resolve_recent_grabs(_, info, service: str, page: int = 1, page_size: int = 
 @query.field("browseSeasonalAnime")
 async def resolve_browse_seasonal_anime(_, info, season, year, page=1):
     return await browse.seasonal_browse(db.get_connection(), season, year, page)
+
+
+@query.field("searchStudios")
+async def resolve_search_studios(_, info, name):
+    try:
+        return await asyncio.to_thread(anilist_client.search_studios, name)
+    except anilist_client.AniListError as e:
+        raise GraphQLError(str(e)) from None
+
+
+@query.field("browseStudio")
+async def resolve_browse_studio(_, info, studio_id, page=1):
+    try:
+        return await browse.studio_browse(db.get_connection(), studio_id, page)
+    except anilist_client.AniListError as e:
+        raise GraphQLError(str(e)) from None
 
 
 @query.field("browseTmdb")

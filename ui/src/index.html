@@ -11,9 +11,9 @@
   <link rel="preconnect" href="https://s4.anilist.co">
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/main.css?v=42">
+  <link rel="stylesheet" href="css/main.css?v=43">
   <link rel="stylesheet" href="css/cards-v2.css?v=21">
-  <link rel="stylesheet" href="css/spotlight.css?v=1">
+  <link rel="stylesheet" href="css/spotlight.css?v=4">
   <script src="js/design.js?v=11"></script>
 </head>
 <body class="has-nav-controls">
@@ -70,13 +70,14 @@
 
 <!-- ── Status banner (loading / error) ─────────────────── -->
 <div id="status-banner" class="status-banner hidden"></div>
+<script type="module" src="js/message-bar.js?v=1"></script>
 
 <!-- ── Calendar ─────────────────────────────────────────── -->
 <div class="calendar" id="calendar"></div>
 
 <script type="module">
-  import { init } from './js/calendar.js?v=88';
-  import { initSearch } from './js/search.js?v=19';
+  import { init } from './js/calendar.js?v=92';
+  import { initSearch } from './js/search.js?v=21';
   await init();
   initSearch();
 </script>

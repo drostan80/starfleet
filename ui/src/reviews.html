@@ -7,7 +7,8 @@
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/main.css?v=42">
+  <link rel="stylesheet" href="css/main.css?v=43">
+  <link rel="stylesheet" href="css/sync.css?v=2">
   <style>
     /* ── Reviews page ────────────────────────────────────────── */
     .reviews-controls {
@@ -31,6 +32,15 @@
       letter-spacing: 0.04em;
     }
     .reviews-count .cnt-open { color: var(--st-planning); font-weight: 500; }
+
+    .review-tabs { display: flex; gap: 4px; }
+    .review-tabs button {
+      height: 30px; padding: 0 12px; border: 1px solid transparent; border-radius: 6px;
+      background: transparent; color: var(--muted); font: 600 13px var(--font-ui); cursor: pointer;
+    }
+    .review-tabs button:hover { color: var(--text); }
+    .review-tabs button[aria-pressed="true"] { background: var(--surface-3); border-color: var(--border); color: var(--text); }
+    [hidden] { display: none !important; }
 
     .filter-pills {
       display: flex;
@@ -660,9 +670,14 @@
 </nav>
 
 <div id="status-banner" class="status-banner hidden"></div>
+<script type="module" src="js/message-bar.js?v=1"></script>
 
 <!-- ── Controls bar ─────────────────────────────────────── -->
 <div class="reviews-controls">
+  <div class="review-tabs">
+    <button type="button" id="tab-reviews" aria-pressed="true">Reviews</button>
+    <button type="button" id="tab-sync" aria-pressed="false">Sync</button>
+  </div>
   <span class="reviews-count" id="reviews-count">—</span>
   <div class="filter-pills" id="filter-pills"></div>
   <label class="toggle-resolved">
@@ -685,14 +700,19 @@
   </div>
 </div>
 
+<!-- ── Sync: what each service holds (js/sync.js) ─────────── -->
+<div class="sy-panel" id="sync-panel" hidden></div>
+
 <script type="module">
   import { bootstrapConfig, applyAppName } from './js/config.js?v=7';
-  import { initSearch } from './js/search.js?v=19';
+  import { initSearch } from './js/search.js?v=21';
   import {
     gql, fetchPendingReviews, resolvePendingReview, setSeasonScore,
     linkShowExternalId, setSeasonMapping, unlinkShowExternalId,
     resolveTvdbConsolidation, resolveReviewChoice,
-  } from './js/api.js?v=42';
+  } from './js/api.js?v=43';
+
+  import { syncTab } from './js/sync.js?v=2';
 
   applyAppName();
   await bootstrapConfig();
@@ -2842,7 +2862,7 @@
 
   /* ── Keyboard: j/k to navigate list ────────────────────── */
   document.addEventListener('keydown', e => {
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || location.hash === '#sync') return;
     const visible = filteredReviews();
     if (!visible.length) return;
 
@@ -2858,8 +2878,25 @@
     }
   });
 
+  /* ── Tabs: Reviews, Sync (reviews.html#sync) ───────────── */
+  const tabs = { reviews: document.getElementById('tab-reviews'), sync: document.getElementById('tab-sync') };
+  const loadSync = syncTab(document.getElementById('sync-panel'), (n) => { tabs.sync.textContent = n ? `Sync (${n})` : 'Sync'; });
+  function showTab() {
+    const sync = location.hash === '#sync';
+    for (const [name, b] of Object.entries(tabs)) b.setAttribute('aria-pressed', String((name === 'sync') === sync));
+    document.getElementById('sync-panel').hidden = !sync;
+    for (const n of document.querySelectorAll('.reviews-count, .filter-pills, .toggle-resolved, #refresh-btn, .bulk-bar, .reviews-body')) n.hidden = sync;
+  }
+  for (const [name, b] of Object.entries(tabs)) b.addEventListener('click', () => {
+    history.replaceState(null, '', name === 'sync' ? '#sync' : location.pathname);
+    showTab();
+    if (name === 'sync') loadSync();
+  });
+  window.addEventListener('hashchange', () => { showTab(); if (location.hash === '#sync') loadSync(); });
+  showTab();
+
   /* ── Init ────────────────────────────────────────────────── */
-  loadReviews();
+  if (location.hash === '#sync') { loadSync(); loadReviews(); } else loadReviews().then(() => loadSync());
 </script>
 
 </body>

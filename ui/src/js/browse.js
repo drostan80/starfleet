@@ -14,16 +14,16 @@
 
 import { plainText } from './plain-text.js?v=1';
 import {
-  browseSeasonalAnime, browseTmdb,
+  browseSeasonalAnime, browseStudio, searchStudios, browseTmdb,
   searchArrCandidates, addShowWithArr, addShow, skipShow,
   setStatus, setSeasonStatus, setSeasonMapping, placeSeason, fetchShow, fetchAllShows, resolveReviewChoice,
-} from './api.js?v=42';
-import { showBanner } from './calendar.js?v=88';
+} from './api.js?v=43';
+import { showBanner } from './calendar.js?v=92';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_6, STATUS_LABELS as PICKER_LABELS, STATUS_ICON_CLASS, withConfirmation,
 } from './status-picker.js?v=3';
-import { remindKeep } from './keep.js?v=14';
+import { remindKeep } from './keep.js?v=15';
 import { _anilistSvg, _malSvg, _tvdbSvg, _imdbSvg, _tmdbMarkSvg, _tvmazeMarkSvg, _anidbMarkSvg, _syoboiSvg } from './icons.js?v=18';
 
 // ── Constants ────────────────────────────────────────────
@@ -79,6 +79,10 @@ let fetchNo = 0;               // a newer request makes the answer of an older o
 const VIEW_KEY = 'starfleet_browse_view';
 let view = 'discover';
 try { if (localStorage.getItem(VIEW_KEY) === 'all') view = 'all'; } catch { /* the default */ }
+
+// One studio's work instead of a season: { id, name }, and the view to go back to
+let studio = null;
+let viewBefore = null;
 
 // ── Sequel / title helpers ──────────────────────────────
 
@@ -656,7 +660,8 @@ async function fetchPage(page) {
   try {
     let result;
     if (browseType === 'anime') {
-      result = await browseSeasonalAnime(currentSeason, currentYear, page);
+      result = studio ? await browseStudio(studio.id, page)
+        : await browseSeasonalAnime(currentSeason, currentYear, page);
     } else {
       const mediaType = browseType === 'tv' ? 'TV' : browseType === 'movie' ? 'MOVIE' : 'ALL';
       result = await browseTmdb(tmdbYear, currentMonth, mediaType, page);
@@ -725,7 +730,8 @@ function countDiscover() {
     more.addEventListener('click', () => { ownPages = 0; if (!loading) fetchPage(currentPage + 1); });
     end.appendChild(more);
   } else {
-    end.textContent = left ? 'That is everything for this period.' : 'Nothing left to decide for this period.';
+    const what = studio ? 'from this studio' : 'for this period';
+    end.textContent = left ? `That is everything ${what}.` : `Nothing left to decide ${what}.`;
   }
 }
 
@@ -752,7 +758,7 @@ function createDiscoverCard(item) {
   art.appendChild(make('div', 'disc-none', name));
   if (src) { const img = make('img'); img.src = src; img.alt = ''; img.loading = 'lazy'; img.onerror = () => img.remove(); art.appendChild(img); }
   const facts = anime
-    ? [item.format && formatLabel(item.format), item.episodes && `${item.episodes} ep`, item.startDate, item.studioNames?.[0]]
+    ? [item.format && formatLabel(item.format), item.episodes && `${item.episodes} ep`, item.startDate, item.studioNames?.[0] && studioLink(item.studioNames[0])]
     : [item.mediaType === 'MOVIE' ? 'Film' : 'TV', item.releaseDate || (item.firstAirDate && `since ${item.firstAirDate}`), item.voteAverage && `★ ${item.voteAverage.toFixed(1)}`];
   const open = make('button', 'disc-open');
   open.type = 'button';
@@ -794,7 +800,7 @@ function createDiscoverCard(item) {
     if (st) follows.append(' · ', make('b', `st-${st}`, st));
     follows.title = follows.textContent;
   }
-  card.append(cover, title, make('div', 'disc-facts', facts.filter(Boolean).join(' · ')), follows, acts, make('p', 'disc-done'), make('div', 'cand-spinner'));
+  card.append(cover, title, fillFacts(make('div', 'disc-facts'), facts), follows, acts, make('p', 'disc-done'), make('div', 'cand-spinner'));
   return card;
 }
 
@@ -825,7 +831,7 @@ function updateLoadingState() {
 export function setView(v) {
   if (v === view) return;
   view = v;
-  try { localStorage.setItem(VIEW_KEY, v); } catch { /* this visit only */ }
+  if (!studio) try { localStorage.setItem(VIEW_KEY, v); } catch { /* this visit only */ }
   if (!controlsEl) return;
   activeFilters.clear();
   renderControls();
@@ -853,7 +859,7 @@ function renderControls() {
   controlsEl.appendChild(views);
 
   if (browseType === 'anime') {
-    renderSeasonNav();
+    if (studio) renderStudioName(); else { renderSeasonNav(); renderStudioSearch(); }
   } else {  // 'all', 'tv', 'movie'
     renderMonthNav();
   }
@@ -863,6 +869,87 @@ function renderControls() {
   count.id = 'disc-count';
   count.className = 'disc-count';
   controlsEl.appendChild(count);
+}
+
+// ── One studio ───────────────────────────────────────────
+
+/** A studio's name on a card: opens what it made. */
+function studioLink(name) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'browse-studio-link'; b.textContent = name;
+  b.title = `Everything by ${name}`;
+  b.addEventListener('click', (e) => { e.stopPropagation(); findStudio(name); });
+  return b;
+}
+
+/** `parts` joined by dots; a part may be an element. */
+function fillFacts(el, parts) {
+  parts.filter(Boolean).forEach((p, i) => el.append(i ? ' · ' : '', p));
+  return el;
+}
+
+let studioNo = 0; // only the last studio asked for opens
+async function findStudio(name, list = null) {
+  if (!name.trim()) return;
+  const mine = ++studioNo;
+  try {
+    const found = await searchStudios(name.trim());
+    if (mine !== studioNo) return; // you went on to something else
+    const same = found.find((s) => s.name.toLowerCase() === name.trim().toLowerCase());
+    if (same || (found.length === 1 && list)) { openStudio(same || found[0]); return; }
+    if (!found.length || !list) { showBanner(`AniList has no studio called “${name.trim()}”`, 'info'); return; }
+    list.replaceChildren(...found.map((s) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = s.name;
+      b.addEventListener('click', () => openStudio(s));
+      return b;
+    }));
+    list.hidden = false;
+  } catch (err) { if (mine === studioNo) showBanner(`Studio search failed: ${err.message}`, 'error'); }
+}
+
+function openStudio(s) {
+  if (!studio) viewBefore = view;
+  studio = s;
+  view = 'all'; // with what you already have, or the studio would look half empty
+  activeFilters.clear();
+  renderControls();
+  loadFresh();
+  window.scrollTo(0, 0);
+}
+
+/** Back to the season. */
+export function leaveStudio() {
+  studioNo += 1;
+  if (!studio) return;
+  studio = null;
+  view = viewBefore;
+  activeFilters.clear();
+  renderControls();
+  loadFresh();
+}
+
+function renderStudioName() {
+  const box = document.createElement('div'), back = document.createElement('button'), name = document.createElement('strong');
+  box.className = 'browse-studio';
+  back.type = 'button'; back.className = 'browse-nav-btn'; back.textContent = '◀ Seasons';
+  back.addEventListener('click', leaveStudio);
+  name.textContent = studio.name;
+  box.append(back, name);
+  controlsEl.appendChild(box);
+}
+
+function renderStudioSearch() {
+  const form = document.createElement('form'), input = document.createElement('input'), list = document.createElement('div');
+  form.className = 'browse-studio';
+  input.type = 'search'; input.className = 'browse-season-select'; input.placeholder = 'Studio…';
+  input.setAttribute('aria-label', 'Browse by studio'); input.autocomplete = 'off';
+  list.className = 'browse-studio-list'; list.hidden = true;
+  form.addEventListener('submit', (e) => { e.preventDefault(); findStudio(input.value, list); });
+  input.addEventListener('input', () => { list.hidden = true; });
+  form.addEventListener('keydown', (e) => { if (e.key === 'Escape') { list.hidden = true; input.blur(); } });
+  form.append(input, list);
+  controlsEl.appendChild(form);
 }
 
 function renderSeasonNav() {
@@ -1051,6 +1138,7 @@ function updateMonthSelect() {
 }
 
 function loadFresh() {
+  studioNo += 1;
   currentPage = 1;
   items = [];
   hasNextPage = false;
@@ -1063,8 +1151,8 @@ function loadFresh() {
 function renderCards() {
   resultsEl.innerHTML = '';
 
-  if (!items.length) {
-    const emptyLabel = browseType === 'anime'
+  if (!items.length && !hasNextPage) {
+    const emptyLabel = studio ? 'AniList lists nothing by this studio' : browseType === 'anime'
       ? 'No anime found for this season'
       : `No ${browseType === 'tv' ? 'TV shows' : browseType === 'movie' ? 'movies' : 'TV shows or movies'} found for this month`;
     resultsEl.innerHTML = `<div class="add-empty">${emptyLabel}</div>`;
@@ -1283,9 +1371,9 @@ function createAnimeCard(item) {
   if (item.format) metaParts.push(formatLabel(item.format));
   if (item.episodes) metaParts.push(`${item.episodes} ep`);
   if (item.duration) metaParts.push(`${item.duration}m`);
-  if (item.studioNames?.length) metaParts.push(item.studioNames[0]);
+  if (item.studioNames?.length) metaParts.push(studioLink(item.studioNames[0]));
   if (item.startDate) metaParts.push(item.startDate);
-  meta.textContent = metaParts.join(' · ');
+  fillFacts(meta, metaParts);
   body.appendChild(meta);
 
   // Genres
@@ -1553,14 +1641,11 @@ async function onAnimeChipClick(card, item, status) {
       // strip season suffixes ("Sasaki and Peeps Season 2" → base title)
       // since Sonarr indexes the series under the base name.
       try {
-        let candidates = await searchArrCandidates(mediaShape, title);
-        if (!candidates.length) {
-          const base = stripSeasonSuffix(title);
-          if (base !== title) {
-            candidates = await searchArrCandidates(mediaShape, base);
-          }
+        let match = bestMatchingCandidate(title, await searchArrCandidates(mediaShape, title));
+        const base = stripSeasonSuffix(title);
+        if (!match && base !== title) {
+          match = bestMatchingCandidate(title, await searchArrCandidates(mediaShape, base));
         }
-        const match = bestMatchingCandidate(title, candidates);
         if (match) {
           // A title-search hit is a guess (R3.7): LCARS confirms it or asks you.
           if (match.tvdbId) arrInput.tvdbCandidateId = match.tvdbId;
@@ -1918,6 +2003,8 @@ function refreshCard(card, item) {
 export function setBrowseType(type) {
   if (type === browseType) return;
   browseType = type;
+  studioNo += 1;
+  if (studio) { studio = null; view = viewBefore; }
 
   // Reset navigation state
   if (type === 'anime') {

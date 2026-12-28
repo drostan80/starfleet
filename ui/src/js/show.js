@@ -23,24 +23,25 @@ import {
   linkShowExternalId, unlinkShowExternalId, refreshShowMetadata,
   setEpisodeNumber, splitSeason, setDisplayTitle, searchAniList,
   amendShowArrLink, linkAniDb,
-} from './api.js?v=42';
+} from './api.js?v=43';
 import {
   fmtEpBadge, availState, showBanner, hideBanner, launchMpv, episodeCtx,
   onStatusChange, airChangeBadge, isDateOnly,
-} from './calendar.js?v=88';
+} from './calendar.js?v=92';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_6, STATUS_LABELS, withConfirmation, STATUS_ICON_CLASS,
 } from './status-picker.js?v=3';
-import { renderKeepBadge, remindKeep } from './keep.js?v=14';
+import { renderKeepBadge, remindKeep } from './keep.js?v=15';
 import { SVC_ICONS, _mpvSvg, _jellyfinSvg, _downloadSvg } from './icons.js?v=18';
 import { startDownload } from './downloads.js?v=5';
-import { openRemoval } from './remove.js?v=7';
+import { openRemoval } from './remove.js?v=8';
+import { syncPart } from './sync.js?v=2';
 import { ask, askFields, askFor } from './dialog.js?v=1';
 import { plainText } from './plain-text.js?v=1';
-import { takeWatchBack } from './unwatch.js?v=5';
-import { openArtPicker } from './art-picker.js?v=19';
+import { takeWatchBack } from './unwatch.js?v=9';
+import { openArtPicker } from './art-picker.js?v=20';
 
 /* ── Constants ───────────────────────────────────────────── */
 
@@ -1214,6 +1215,8 @@ function renderBody(show, root, cfg, targetSeason, again = false) {
   } else {
     renderSeasons(show, body, cfg, targetSeason, again);
   }
+
+  body.appendChild(syncPart(show));
 
   const del = el('button', 'sp-delete-show', 'Delete this show…');
   del.type = 'button'; del.title = 'Added by mistake? Take it out of Starfleet';

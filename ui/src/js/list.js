@@ -2,13 +2,13 @@
  * counted here. Views of your own are kept on the server (filter presets); the last filters, per browser. */
 import { ask } from './dialog.js?v=1';
 import { bootstrapConfig, getConfig, applyAppName } from './config.js?v=7';
-import { initSearch } from './search.js?v=19';
-import { gql, setStatus, setSeasonStatus, setScore, setSeasonScore, fetchBacklog, fetchRecentGrabs } from './api.js?v=42';
-import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=88';
+import { initSearch } from './search.js?v=21';
+import { gql, setStatus, setSeasonStatus, setScore, setSeasonScore, fetchBacklog, fetchRecentGrabs } from './api.js?v=43';
+import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=92';
 import { parseScore, wheelScore } from './score-input.js?v=1';
-import { attachInfo } from './cards-v2.js?v=19';
+import { attachInfo } from './cards-v2.js?v=21';
 import { buildStatusBtn, refreshStatusBtn, withConfirmation, STATUS_LABELS, STATUS_COLOR } from './status-picker.js?v=3';
-import { loadIndividualSeasons } from './individual-seasons.js?v=13';
+import { loadIndividualSeasons } from './individual-seasons.js?v=17';
 import { startDownload } from './downloads.js?v=5';
 import { _downloadSvg } from './icons.js?v=18';
 
@@ -36,11 +36,11 @@ let YEARS = [], GENRES = [], STUDIOS = [];
 
 const showItem = (s) => ({ key: s.id, show: s, season: null, title: s.title, status: s.status, ext: s.ext,
   score: s.score ?? avg(s.seasons.map((x) => x.score).filter((x) => x != null)),
-  poster: s.poster, first: s.first, last: s.last, years: s.years, total: s.total, watched: s.watched, here: s.here, ready: s.ready, next: s.next, lw: s.lw, done: s.done, airing: s.airing });
+  poster: s.poster, first: s.first, last: s.last, years: s.years, total: s.total, watched: s.watched, here: s.here, ready: s.ready, due: s.due, next: s.next, lw: s.lw, done: s.done, airing: s.airing });
 const seasonItem = (s, x) => ({ key: x.id, show: s, season: x, title: s.title, sub: `Season ${x.n}`, status: x.status,
   ext: [...s.ext.filter((e) => !seasonal(e)), ...x.ext], // AniList and MAL: this season's own entry
   score: x.score, poster: x.poster || s.poster, first: x.first, last: x.last, years: x.first ? range(+x.first.slice(0, 4), +x.last.slice(0, 4)) : [],
-  total: x.total, watched: x.watched, here: x.here, ready: x.ready, next: x.next, lw: x.lw, done: x.done, airing: x.airing });
+  total: x.total, watched: x.watched, here: x.here, ready: x.ready, due: x.due, next: x.next, lw: x.lw, done: x.done, airing: x.airing });
 
 let raw = '';
 /** Takes a `listPage` answer; false when nothing changed since the last one. */
@@ -85,7 +85,8 @@ const SPECIAL = {
   backlog: (i) => todoOf(i).length > 0,
   ready: (i) => i.ready > 0,
   grabs: (i) => { const g = grabOf(i); return !!g && (!i.season || g.seasonNumber === i.season.n); },
-  started: (i) => i.show.type !== 'movie' && i.watched > 0 && i.watched < i.total,
+  // something aired is left: being up to date with a season announced is not "unfinished" (user, 2026-12-28)
+  started: (i) => i.show.type !== 'movie' && i.watched > 0 && i.due > 0,
   unscored: (i) => i.score == null,
   attention: (i) => Object.entries(REASONS).some(([k, r]) => (!f.reason || f.reason === k) && r[1](i)),
 };

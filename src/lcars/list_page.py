@@ -13,7 +13,7 @@ import datetime
 import json
 from collections import defaultdict
 
-from lcars import air_sources, config, status_rules, util
+from lcars import air_sources, air_time, config, status_rules, util
 
 # A day with more watches than this was an import, not an evening: it says nothing about when the
 # show was watched, so "Recently watched" leaves it out.
@@ -59,12 +59,16 @@ def _seasons_episodes(conn) -> dict:
         "SELECT show_id, season, COUNT(*) AS total, SUM(state = 'watched') AS watched,"
         " SUM(available_locally = 1) AS here,"
         " SUM(available_locally = 1 AND state = 'unwatched') AS ready,"
+        # what could be watched today: aired, or already here. An announced season has none
+        " SUM(state = 'unwatched' AND (available_locally = 1"
+        f"  OR COALESCE({air_time.aired_at_sql()} <= ?, 0))) AS due,"
         " MIN(day) AS first, MAX(day) AS last, GROUP_CONCAT(DISTINCT substr(day, 1, 4)) AS years,"
         # the same test as air_sources.season_states
         " MAX(air_date_utc IS NULL OR COALESCE(air_aired_at, air_date_utc) >= ?) AS airing"
         " FROM (SELECT *, CASE WHEN air_date_utc >= '1971' THEN substr(air_date_utc, 1, 10) END"
         "       AS day FROM episode WHERE kind = 'regular' AND season > 0) episode"
-        f" WHERE {status_rules.followed_sql()} GROUP BY show_id, season", (cutoff,))
+        f" WHERE {status_rules.followed_sql()} GROUP BY show_id, season",
+        (util.now_utc_iso(), cutoff))
     return {(r["show_id"], r["season"]): r for r in rows}
 
 
@@ -185,6 +189,7 @@ def build(conn) -> dict:
                 "status": (z["status"] or s["status"]).upper(), "score": z["score"],
                 "total": e["total"] if e else 0, "watched": e["watched"] if e else 0,
                 "here": e["here"] if e else 0, "ready": e["ready"] if e else 0,
+                "due": e["due"] if e else 0,
                 "first": e["first"] if e else None, "last": e["last"] if e else None,
                 "airing": bool(e and e["airing"]),
                 "poster": posters.get((sid, z["id"])) or posters.get((sid, None)),
@@ -229,6 +234,8 @@ def build(conn) -> dict:
             else sum(e["here"] for e in eps),
             # of those, what is not watched yet
             "ready": int(ready_film) if movie else sum(e["ready"] for e in eps),
+            # episodes not watched that aired already (or are here): 0 when you are up to date
+            "due": 0 if movie else sum(e["due"] for e in eps),
             # what a click on ▶ plays; the app stores a film under its show's id
             "next": ([sid, None, None, s["file_path_radarr"]]
                      if ready_film and s["file_path_radarr"] else None) if movie

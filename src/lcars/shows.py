@@ -26,6 +26,7 @@ they exist."
 """
 
 import asyncio
+import logging
 
 from lcars import (
     config,
@@ -36,8 +37,11 @@ from lcars import (
     radarr_client,
     service_health,
     sonarr_client,
+    tvdb_client,
     util,
 )
+
+log = logging.getLogger(__name__)
 
 _EXTERNAL_ID_URL_TEMPLATES = {
     "anilist": "https://anilist.co/anime/{id}",
@@ -1251,16 +1255,36 @@ async def search_arr_candidates_waiting(
 ) -> list[dict]:
     """The same, with Sonarr/Radarr asked in a thread: a search takes up to 10 s, and nobody else
     was answered meanwhile. The database part stays here."""
-    found = []
+    tvdb = asyncio.create_task(asyncio.to_thread(_ask_tvdb, media_shape, title))
+    found, wrong = [], None
     for term in _arr_terms(title, original_title):
         try:
             service, results = await asyncio.to_thread(_ask_arr, media_shape, term)
         except (sonarr_client.SonarrError, radarr_client.RadarrError) as e:
-            raise _arr_failed(conn, media_shape, term, e) from e
+            wrong = _arr_failed(conn, media_shape, term, e)
+            break
         if service:
             service_health.record_success(conn, service)
         found.append(results)
-    return _merge_arr(media_shape, found)
+    # TheTVDB's own search beside Sonarr's: what only it finds comes last, and it stands in when
+    # Sonarr does not answer. Hardly waited for when Sonarr has found something.
+    done, _ = await asyncio.wait({tvdb}, timeout=1 if any(found) else 8)
+    direct = tvdb.result() if done else []
+    if wrong is not None and not direct:
+        raise wrong
+    return _merge_arr(media_shape, [*found, direct])
+
+
+def _ask_tvdb(media_shape: str, title: str) -> list[dict]:
+    key = config.get_current().tvdb_api_key
+    if media_shape != "episodic" or not key or title.lower().startswith("tvdb:"):
+        return []
+    try:
+        with tvdb_client.TvdbClient(key) as client:
+            return client.search_series(title)
+    except Exception as e:  # beside Sonarr's answer, never in its way
+        log.warning("TVDB search for %r: %s", title, e)
+        return []
 
 
 def _ensure_in_arr(conn, input: dict, candidate: dict) -> dict:
