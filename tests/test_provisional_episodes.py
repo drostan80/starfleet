@@ -180,3 +180,109 @@ def test_candidates_are_collected_for_airing_shows_without_a_button_click(conn, 
     assert first["shows"] == 1 and first["candidates"] > 0
     assert len(syoboi_candidates(conn)) == 2  # E1 and E2 on station 19
     assert air_sources.collect_for_airing(conn)["candidates"] == first["candidates"]  # idempotent
+
+
+# ── dates set by hand (user 2026-12-29) ─────────────────────────────────────────────────────────
+
+
+def _early(week, days=-6):
+    return (FIRST + dt.timedelta(weeks=week, days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _dates(conn):
+    return {r["episode"]: (r["air_date_utc"], r["air_date_source"]) for r in conn.execute(
+        "SELECT episode, air_date_utc, air_date_source FROM episode WHERE show_id = 's-pv0001'")}
+
+
+def _by_hand(conn, monkeypatch, episodes, when="2026-10-12T15:00:00Z"):
+    from lcars import air_sources, util
+    monkeypatch.setattr(util, "now_utc_iso", lambda: when)
+    ids = {r["episode"]: r["id"] for r in conn.execute("SELECT id, episode FROM episode")}
+    air_sources.set_manual_dates(conn, [(ids[n], _early(n - 1)) for n in episodes], "web")
+
+
+@pytest.mark.parametrize("days", [-7, 7])
+def test_a_first_episode_dated_by_hand_keeps_the_run_and_its_episodes(conn, days):
+    """The Cat and the Dragon S2: E1 set a week early for its streaming premiere, and the episodes
+    Syoboi had given vanished at the next pass. A week later must not shift the count either."""
+    from lcars import air_sources, syoboi_levels
+    pe.sync_show(conn, "s-pv0001", AFTER_E2)
+    before = syoboi_levels.episode_map(conn, "s-pv0001")
+    air_sources.set_manual_dates(conn, [("e-pv0001", _early(0, days))], "web")
+    assert pe.sync_show(conn, "s-pv0001", AFTER_E2)["removed"] == 0
+    assert numbers(conn) == [3, 4, 5]
+    assert syoboi_levels.episode_map(conn, "s-pv0001") == before
+
+
+def test_a_first_date_corrected_by_hand_still_finds_the_run(conn):
+    """The other way round: the source's date fits no run and the one typed does."""
+    from lcars import air_sources
+    conn.execute("UPDATE episode SET air_date_utc = '2026-08-01T00:30:00Z' WHERE episode = 1")
+    air_sources.set_manual_dates(conn, [("e-pv0001", stamp(0))], "web")
+    assert pe.sync_show(conn, "s-pv0001", AFTER_E2)["created"] == 3
+
+
+def test_an_episode_added_later_takes_the_shift_of_the_ones_before_it(conn, monkeypatch):
+    pe.sync_show(conn, "s-pv0001", AFTER_E2)
+    _by_hand(conn, monkeypatch, (1, 2, 3, 4, 5))
+    pe.sync_show(conn, "s-pv0001", stamp(4))  # E6 to E8 come in
+    assert _dates(conn) == {n: (_early(n - 1), "manual") for n in range(1, 9)}
+    pe.sync_show(conn, "s-pv0001", stamp(4))
+    assert _dates(conn)[8] == (_early(7), "manual")  # once, not again
+
+
+def test_only_this_one_is_never_carried_to_others(conn, monkeypatch):
+    from lcars import air_sources
+    pe.sync_show(conn, "s-pv0001", AFTER_E2)
+    _by_hand(conn, monkeypatch, (1, 2, 3))  # E4 and E5 were there and were left alone
+    pe.sync_show(conn, "s-pv0001", stamp(4))
+    assert {n for n, d in _dates(conn).items() if d[1] == "manual"} == {1, 2, 3}
+    _by_hand(conn, monkeypatch, (4, 5, 6, 7, 8))
+    last = conn.execute("SELECT id FROM episode WHERE episode = 8").fetchone()[0]
+    air_sources.release_manual_dates(conn, [last], "web")  # put back to automatic: stays so
+    pe.sync_show(conn, "s-pv0001", stamp(4))
+    assert _dates(conn)[8] == (stamp(7), "syoboi")
+
+
+def test_one_episode_by_hand_is_not_a_schedule(conn, monkeypatch):
+    _by_hand(conn, monkeypatch, (2,))
+    pe.sync_show(conn, "s-pv0001", "2026-10-13T00:00:00Z")
+    assert {n for n, d in _dates(conn).items() if d[1] == "manual"} == {2}
+
+
+def test_the_next_episode_can_be_added_by_hand_and_tvdb_takes_it_over(conn):
+    """Mera × Death: two episodes streamed early while TVDB listed one."""
+    from lcars import air_sources
+    conn.execute("DELETE FROM syoboi_program")  # no source knows a third one
+    for bad in ((1, 2), (1, 4), (2, 1), (0, 1)):
+        with pytest.raises(ValueError):
+            pe.add_by_hand(conn, "s-pv0001", *bad, stamp(1), "web")
+    new = pe.add_by_hand(conn, "s-pv0001", 1, 3, stamp(1), "web")
+    row = conn.execute("SELECT * FROM episode WHERE id = ?", (new,)).fetchone()
+    assert (row["air_date_utc"], row["air_date_source"], row["provisional"], row["season_id"],
+            row["absolute_number"]) == (stamp(1), "manual", 1, "z-pv0001", 3)
+    assert pe.sync_show(conn, "s-pv0001", AFTER_E2)["removed"] == 0  # a pass leaves it alone
+    other = pe.add_by_hand(conn, "s-pv0001", 1, 4, stamp(2), "web")
+    assert air_sources.release_manual_dates(conn, [other], "web") == {
+        "released": 0, "kept": 0, "removed": 1}
+    pe.adopt(conn, "s-pv0001", [
+        {"seasonNumber": 1, "episodeNumber": 3, "airDateUtc": "2026-10-19T13:00:00Z"}])
+    row = conn.execute("SELECT * FROM episode WHERE id = ?", (new,)).fetchone()
+    assert (row["provisional"], row["sonarr_episode"], row["air_date_utc"]) == (0, 3, stamp(1))
+
+
+def test_nothing_is_added_after_a_last_episode_dated_on_its_own_or_added_by_hand(conn):
+    """User 2026-12-29, Cat and the Dragon and Eternal Fool: "I'll do so manually"."""
+    from lcars import air_sources
+    conn.execute("DELETE FROM episode WHERE episode = 2")
+    air_sources.set_manual_dates(conn, [("e-pv0001", _early(0, -7))], "web")
+    assert pe.sync_show(conn, "s-pv0001", AFTER_E2)["created"] == 0
+    pe.add_by_hand(conn, "s-pv0001", 1, 2, _early(1, -7), "web")
+    air_sources.record_candidate(conn, conn.execute(
+        "SELECT id FROM episode WHERE episode = 2").fetchone()[0], "syoboi", "19", stamp(1))
+    assert pe.sync_show(conn, "s-pv0001", AFTER_E2)["created"] == 0
+    air_sources.release_manual_dates(conn, ["e-pv0001"], "web")
+    conn.execute("DELETE FROM air_date_change")
+    conn.execute("DELETE FROM episode_air_candidate")
+    conn.execute("DELETE FROM episode WHERE episode = 2")
+    assert pe.sync_show(conn, "s-pv0001", AFTER_E2)["created"] > 0  # automatic again

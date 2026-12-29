@@ -9,11 +9,12 @@
  * - Month: prev/next step by a month; the grid is whole Mon–Sun weeks around the month
  */
 
-import './score-ask.js?v=7';
+import './score-ask.js?v=9';
 import { getConfig, requireConfig, bootstrapConfig, rewriteHost, applyAppName } from './config.js?v=7';
-import { takeWatchBack } from './unwatch.js?v=9';
-import { gql, fetchEpisodesInRange, addWatchEvent, setStatus, getShowArtAssets } from './api.js?v=43';
-import { openArtPicker } from './art-picker.js?v=20';
+import { takeWatchBack } from './unwatch.js?v=11';
+import { gql, fetchEpisodesInRange, addWatchEvent, setStatus, getShowArtAssets } from './api.js?v=45';
+import { openArtPicker } from './art-picker.js?v=22';
+import { airEditable } from './air-edit.js?v=3';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_5 as STATUSES, STATUS_LABELS, STATUS_CLASS, STATUS_COLOR,
@@ -25,8 +26,8 @@ import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   registerHelpers, buildCardV2, buildBannerRow, buildBannerGroup, buildBannerTile, patchBannerRows,
   markSeasonEnds, detailsOpen, setBannerImage, bannerFor,
-} from './cards-v2.js?v=21';
-import { createSpotlight } from './spotlight.js?v=5';
+} from './cards-v2.js?v=23';
+import { createSpotlight } from './spotlight.js?v=7';
 
 /* ── Constants ────────────────────────────────────────────── */
 
@@ -459,8 +460,8 @@ export function hasAired(ep) {
  * Returns a span (or null) with the details in the tooltip.
  */
 export function airChangeBadge(ep) {
-  const change = ep.airChange;
-  if (!change || (!change.other && !change.chosen)) return null;
+  const change = ep.airChange || {}, byHand = ep.airDateSource === 'MANUAL';
+  if (!byHand && !change.other && !change.chosen) return null;
   const wrap = document.createElement('span');
   wrap.className = 'air-change';
   const fmt = (iso) => new Date(iso).toLocaleString([], {
@@ -469,6 +470,13 @@ export function airChangeBadge(ep) {
   const lines = (change.details || []).map((d) =>
     `${d.followed ? 'Followed schedule' : 'Another source'} — ${d.label}: `
     + `${fmt(d.previousAirDateUtc)} → ${fmt(d.currentAirDateUtc)} (${d.hours.toFixed(1)} h)`);
+  if (byHand) {
+    lines.unshift('Air date set by hand: no source changes it');
+    const m = document.createElement('span');
+    m.className = 'air-change-manual';
+    m.textContent = '✎';
+    wrap.appendChild(m);
+  }
   wrap.title = lines.join('\n');
   if (change.chosen) {
     const q = document.createElement('span');
@@ -1567,6 +1575,7 @@ registerHelpers({
   airChangeBadge, buildSvcStrip, onWatchToggle, onStatusChange, launchMpv, episodeCtx,
   fetchTmdbPoster, fetchTmdbBackdrop, posterCache, backdropCache, startDownload,
   downloadSvg: _downloadSvg, getShowArtAssets, openArtPicker, showBanner,
+  airEditable: (node, ep) => airEditable(node, ep, { showId: ep.show.id, onSaved: () => render(true) }),
 });
 
 const spotlight = createSpotlight({

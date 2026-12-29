@@ -21,6 +21,12 @@ Sonarr sync before it files anything: it gets Sonarr's coordinates and stops bei
 a watched mark survives); a provisional row at or below TVDB's last number that TVDB does not have
 is removed (unwatched) or kept as an ordinary row (watched); one beyond what Syoboi/AniDB still
 support is removed. Every pass recomputes this.
+
+The user can also add the next episode by hand, with its date (`add_by_hand`, user 2026-12-29:
+Mera × Death streamed two episodes early while TVDB listed one). It is adopted the same way. A
+provisional episode dated by hand is never removed by a pass; only the user's undo takes it away.
+After an episode the user added, or dated on its own, a pass adds nothing: the user lists that
+season (`air_sources.run_by_hand`).
 """
 
 from __future__ import annotations
@@ -89,8 +95,36 @@ def adopt(conn, show_id: str, sonarr_episodes: list[dict]) -> int:
     return taken
 
 
+def add_by_hand(conn, show_id: str, season: int, episode: int, air: str, changed_by: str) -> str:
+    """The next episode of a season, added by the user with its date before any source lists it.
+    Only the number right after the last one held, so a slip cannot leave a hole. → its id."""
+    from lcars import air_sources, numbering
+
+    row = conn.execute(
+        "SELECT MAX(episode) FROM episode WHERE show_id = ? AND season = ? AND kind = 'regular'",
+        (show_id, season)).fetchone()
+    if season < 1 or row[0] is None:
+        raise ValueError(f"season {season} has no episodes to add one after")
+    if episode != row[0] + 1:
+        raise ValueError(f"the next episode of season {season} is {row[0] + 1}, not {episode}")
+    level = conn.execute(
+        "SELECT id FROM season WHERE show_id = ? AND kind = 'tvdb_season' AND season_number = ?",
+        (show_id, season)).fetchone()
+    now = util.now_utc_iso()
+    episode_id = ids.generate_id(conn, "e")
+    conn.execute(
+        "INSERT INTO episode (id, show_id, season, season_id, episode, kind, state, provisional,"
+        " created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'regular', 'unwatched', 1, ?, ?)",
+        (episode_id, show_id, season, level["id"] if level else None, episode, now, now))
+    air_sources.set_manual_dates(conn, [(episode_id, air)], changed_by)
+    numbering.renumber_show(conn, show_id)  # its absolute number, and its place in the season
+    return episode_id
+
+
 def sync_show(conn, show_id: str, now: str | None = None) -> dict:
     """Creates, keeps and removes this show's provisional episodes. Returns counts."""
+    from lcars import air_sources
+
     out = {"created": 0, "removed": 0, "kept_as_real": 0}
     now = now or util.now_utc_iso()
     show = conn.execute(
@@ -99,7 +133,8 @@ def sync_show(conn, show_id: str, now: str | None = None) -> dict:
     if show is None or not show["tracked"] or show["tracking_space"] != "anime":
         return out
     provisional = conn.execute(
-        "SELECT id, season, episode, state FROM episode WHERE show_id = ? AND provisional = 1",
+        "SELECT id, season, episode, state, air_date_source FROM episode"
+        " WHERE show_id = ? AND provisional = 1",
         (show_id,),
     ).fetchall()
     season = conn.execute(
@@ -120,7 +155,7 @@ def sync_show(conn, show_id: str, now: str | None = None) -> dict:
         superseded = season is not None and row["season"] == season and last is not None \
             and row["episode"] <= last
         unsupported = row["season"] != season or row["episode"] not in wanted
-        if not (superseded or unsupported):
+        if not (superseded or unsupported) or row["air_date_source"] == "manual":
             continue
         if row["state"] == "watched":
             conn.execute("UPDATE episode SET provisional = 0 WHERE id = ?", (row["id"],))
@@ -128,7 +163,7 @@ def sync_show(conn, show_id: str, now: str | None = None) -> dict:
         else:
             _delete_episode(conn, row["id"])
             out["removed"] += 1
-    if plan:
+    if plan and not air_sources.run_by_hand(conn, show_id, season):
         have = {r[0] for r in conn.execute(
             "SELECT episode FROM episode WHERE show_id = ? AND season = ?", (show_id, season))}
         season_id = conn.execute(
@@ -145,6 +180,8 @@ def sync_show(conn, show_id: str, now: str | None = None) -> dict:
                  season_id["id"] if season_id else None, n, b["first"], b["minutes"], now, now),
             )
             out["created"] += 1
+        if out["created"]:
+            air_sources.carry_manual_shift(conn, show_id)
     return out
 
 

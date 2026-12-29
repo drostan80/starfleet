@@ -1021,7 +1021,8 @@ def derive_episode_mappings(conn) -> dict:
         # `season.anilist_id`, derived from this very mapping, so locking
         # against it is circular — that is exactly how Slime S4's wrong
         # AniDB entry got locked as 'air_date_confirmed' (AniList had
-        # already written the 2026 dates onto it).
+        # already written the 2026 dates onto it). A date set by hand is no
+        # evidence either: it may be an early streaming date (2026-12-29).
         diverged = sonarr_match.show_numbering_diverged(conn, show_id)
         manual_anidb = _manual_season_anidb_ids(conn, show_id)
 
@@ -1032,7 +1033,7 @@ def derive_episode_mappings(conn) -> dict:
             """SELECT id, season, episode, absolute_number,
                       sonarr_season, sonarr_episode,
                       COALESCE(air_date_raw_sonarr,
-                               CASE WHEN air_date_source IN ('anilist', 'anidb')
+                               CASE WHEN air_date_source IN ('anilist', 'anidb', 'manual')
                                     THEN NULL ELSE air_date_utc END),
                       CASE WHEN air_date_raw_sonarr IS NOT NULL
                            THEN air_raw_sonarr_precision ELSE air_precision END,

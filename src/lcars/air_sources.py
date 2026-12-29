@@ -615,6 +615,7 @@ def refresh_show_schedules(conn, show_id: str) -> dict:
     counts, events = _collect(conn, show_id)
     auto = auto_apply(conn, show_id, events)
     chosen = apply_all_choices(conn, show_id)
+    carry_manual_shift(conn, show_id)
     sync_stored_precision(conn, show_id)
     return {"candidates": sum(counts.values()), "events": len(events),
             "filled": auto["filled"], "changed": auto["changed"], "chosen": chosen}
@@ -670,6 +671,208 @@ def set_choice(
 def clear_choice(conn, season_id: str) -> None:
     """Stop following a chosen schedule. Dates stay as they are; the automatic rule resumes."""
     conn.execute("DELETE FROM season_air_choice WHERE season_id = ?", (season_id,))
+
+
+def set_manual_dates(conn, dates: list[tuple[str, str]], changed_by: str) -> int:
+    """Dates typed by the user in the schedule window (user 2026-12-29), all or none: each is a
+    `manual` date (absolute, R1.0b). `dates` is (episode id, UTC time), for one show. An episode
+    that already holds that very manual time is left alone. Returns the number written."""
+    if not dates:
+        raise ValueError("no dates to set")
+    if len({episode_id for episode_id, _ in dates}) != len(dates):
+        raise ValueError("an episode is listed twice")
+    rows = {}
+    for episode_id, _ in dates:
+        row = conn.execute(
+            "SELECT show_id, air_date_utc, air_date_source, air_precision FROM episode"
+            " WHERE id = ?", (episode_id,)).fetchone()
+        if row is None:
+            raise ValueError(f"no such episode: {episode_id}")
+        rows[episode_id] = row
+    if len({r["show_id"] for r in rows.values()}) != 1:
+        raise ValueError("the episodes belong to different shows")
+    now = util.now_utc_iso()
+    written = 0
+    for episode_id, air in dates:
+        air = util.to_utc_iso(air)
+        row = rows[episode_id]
+        if (row["air_date_utc"], row["air_date_source"], row["air_precision"]) == (
+                air, "manual", None):
+            continue
+        _write_date(conn, episode_id, False, "manual", air, air_time.TIME, None, changed_by, now)
+        written += 1
+    return written
+
+
+def _date_before_manual(conn, episode_id: str) -> tuple[str, str, str, str | None] | None:
+    """(source, date, precision, local date) the episode had before it was set by hand."""
+    row = conn.execute(
+        "SELECT previous_air_date_utc AS air, previous_source AS source FROM air_date_change"
+        " WHERE episode_id = ? AND new_source = 'manual' AND previous_air_date_utc IS NOT NULL"
+        "  AND previous_source IS NOT NULL AND previous_source != 'manual'"
+        " ORDER BY changed_at DESC, rowid DESC LIMIT 1", (episode_id,)).fetchone()
+    if row is None:
+        return None
+    # the log has no precision: these sources write a day with no time as midnight UTC
+    if row["source"] in ("anidb", "tvdb", "sonarr") and "T00:00:00" in row["air"]:
+        return row["source"], row["air"], air_time.DATE, row["air"][:10]
+    return row["source"], row["air"], air_time.TIME, None
+
+
+def source_dated(conn, rows) -> list[dict]:
+    """The episode rows (needing `id`, `air_date_utc`, `air_date_source`) with each date set by
+    hand replaced by the one the *sources* give, for code that recognises an episode by its date
+    (a Syoboi run, an AniList start, an AniDB day). A typed date says when you can watch it, not
+    which broadcast it is: The Cat and the Dragon S2E1, dated a week early for its streaming
+    premiere, matched no Syoboi run and lost its next episodes (2026-12-29). The typed date stays
+    under `typed_date_utc`, and stands when no source has any."""
+    out = []
+    for row in rows:
+        e = dict(row)
+        if e["air_date_source"] == "manual":
+            found = _source_date(conn, e["id"])
+            if found is not None:
+                e["typed_date_utc"] = e["air_date_utc"]
+                e["air_date_source"], e["air_date_utc"], precision, local = found
+                e["air_precision"] = precision if precision == air_time.DATE else None
+                e["air_local_date"] = local
+        out.append(e)
+    return out
+
+
+def _source_date(conn, episode_id: str) -> tuple[str, str, str, str | None] | None:
+    best = _best([dict(c) for c in conn.execute(
+        "SELECT * FROM episode_air_candidate WHERE episode_id = ?", (episode_id,))])
+    if best is not None:
+        return best["source"], best["air_date_utc"], best["precision"], best["local_date"]
+    return _date_before_manual(conn, episode_id)
+
+
+CARRY_GAP_DAYS = 28  # a longer pause between two episodes is another run, not this one's shift
+
+
+def _shift_by_hand(conn, eps: list[dict], last: int):
+    """(shift, the source's own date) when the user moved a run of episodes ending with
+    `eps[last]`: it and the one before are dated by hand and moved by as much. None when only it
+    was, or when the user added it: that says nothing about the episodes after it."""
+    if last < 1 or eps[last - 1]["air_date_source"] != "manual":
+        return None
+    first = conn.execute(
+        "SELECT previous_air_date_utc AS air, new_source AS source FROM air_date_change"
+        " WHERE episode_id = ? ORDER BY changed_at, rowid LIMIT 1", (eps[last]["id"],)).fetchone()
+    if first is not None and first["air"] is None and first["source"] == "manual":
+        return None  # added by hand
+    shifts = []
+    for e in eps[last - 1:last + 1]:
+        ref = _source_date(conn, e["id"])
+        if ref is None or ref[2] != air_time.TIME:
+            return None
+        shifts.append(air_time.parse(e["air_date_utc"]) - air_time.parse(ref[1]))
+    if not shifts[1] or abs((shifts[0] - shifts[1]).total_seconds()) > 3600:  # summer time
+        return None
+    return shifts[1], ref[1]
+
+
+def run_by_hand(conn, show_id: str, season: int) -> bool:
+    """The season's last episode is one you dated on its own, or added: you are listing this
+    season yourself, so Syoboi adds nothing after it (user 2026-12-29)."""
+    eps = [dict(r) for r in conn.execute(
+        "SELECT id, air_date_utc, air_date_source FROM episode WHERE show_id = ? AND season = ?"
+        " AND kind = 'regular' ORDER BY episode", (show_id, season))]
+    return bool(eps) and eps[-1]["air_date_source"] == "manual" and (
+        _shift_by_hand(conn, eps, len(eps) - 1) is None)
+
+
+def carry_manual_shift(conn, show_id: str) -> int:
+    """"Yes, all later episodes" also means those not listed yet (user 2026-12-29): an episode
+    **added after** you dated the ones before it by hand gets the same shift from its source's
+    date. Only when the two episodes just before it are both set by hand and moved by as much (a
+    single one is "only this one"), and never one that existed when you chose, or that you put back
+    to automatic. Written as a manual date, like the others."""
+    carried = 0
+    seasons: dict[int, list] = {}
+    for e in conn.execute(
+        "SELECT id, season, air_date_utc, air_date_source, air_precision, air_local_date, state,"
+        " created_at FROM episode WHERE show_id = ? AND kind = 'regular' AND season > 0"
+        " ORDER BY season, episode", (show_id,),
+    ):
+        seasons.setdefault(e["season"], []).append(dict(e))
+    now = util.now_utc_iso()
+    for eps in seasons.values():
+        last = max((i for i, e in enumerate(eps) if e["air_date_source"] == "manual"), default=0)
+        found = _shift_by_hand(conn, eps, last)
+        if found is None:
+            continue
+        shift, before = found
+        chosen_at = conn.execute(
+            "SELECT MAX(changed_at) FROM air_date_change WHERE episode_id = ?"
+            " AND new_source = 'manual'", (eps[last]["id"],)).fetchone()[0]
+        for e in eps[last + 1:]:
+            if (chosen_at is None or e["created_at"] <= chosen_at or e["state"] != "unwatched"
+                    or e["air_date_utc"] is None or e["air_precision"] == air_time.DATE
+                    or air_time.hours_apart(e["air_date_utc"], before) > CARRY_GAP_DAYS * 24
+                    or conn.execute("SELECT 1 FROM air_date_change WHERE episode_id = ?"
+                                    " AND new_source = 'manual'", (e["id"],)).fetchone()):
+                break
+            before = e["air_date_utc"]
+            new = (air_time.parse(before) + shift).strftime("%Y-%m-%dT%H:%M:%SZ")
+            _write_date(conn, e["id"], True, "manual", new, air_time.TIME, None,
+                        "manual_shift", now)
+            carried += 1
+    return carried
+
+
+def release_manual_dates(conn, episode_ids: list[str], changed_by: str) -> dict:
+    """Undo for dates set by hand: each takes the date it would have had — the chosen schedule's
+    when its season follows one, else the automatic pick (R1.0b), else the one it held before.
+    An episode nothing else has a date for keeps its manual one (`kept`): no date is ever lost.
+    One you added by hand that no source lists yet goes again (`removed`), unless watched."""
+    stats = {"released": 0, "kept": 0, "removed": 0}
+    by_show: dict[str, tuple[bool, dict]] = {}
+    now = util.now_utc_iso()
+    for episode_id in episode_ids:
+        row = conn.execute(
+            "SELECT show_id, season_id, air_date_source, provisional, state FROM episode"
+            " WHERE id = ?",
+            (episode_id,)).fetchone()
+        if row is None:
+            raise ValueError(f"no such episode: {episode_id}")
+        if row["air_date_source"] != "manual":
+            continue
+        show_id = row["show_id"]
+        if show_id not in by_show:
+            by_show[show_id] = (_is_anime(conn, show_id), _candidates_by_episode(conn, show_id))
+        anime, candidates = by_show[show_id]
+        cands = candidates.get(episode_id, [])
+        choice = season_choice(conn, row["season_id"]) if row["season_id"] else None
+        pick = None
+        if choice is not None:
+            # read directly: a schedule you chose counts even when the automatic rule distrusts it
+            pick = conn.execute(
+                "SELECT * FROM episode_air_candidate WHERE episode_id = ? AND source = ?"
+                " AND channel = ?", (episode_id, choice["source"], choice["channel"])).fetchone()
+        if pick is None:
+            pick = _best(cands) if anime else _tv_pick(cands)
+        if pick is not None:
+            new = (pick["source"], pick["air_date_utc"], pick["precision"], pick["local_date"])
+        else:
+            new = _date_before_manual(conn, episode_id)
+        if new is None:
+            if row["provisional"] and row["state"] == "unwatched" and conn.execute(
+                    "SELECT 1 FROM watch_event WHERE show_id = ? AND (season, episode) ="
+                    " (SELECT season, episode FROM episode WHERE id = ?)",
+                    (show_id, episode_id)).fetchone() is None:
+                from lcars import numbering, provisional_episodes
+
+                provisional_episodes._delete_episode(conn, episode_id)
+                numbering.renumber_show(conn, show_id)
+                stats["removed"] += 1
+            else:
+                stats["kept"] += 1
+            continue
+        _write_date(conn, episode_id, anime, *new, changed_by, now)
+        stats["released"] += 1
+    return stats
 
 
 def apply_choice(

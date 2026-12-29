@@ -307,6 +307,7 @@ export function buildCardV2(ep, cfg, { plain = false } = {}) {
   time.textContent = airTimeText(ep);
   const change = H.airChangeBadge(ep);
   if (change) time.appendChild(change);
+  H.airEditable(time, ep);
   const line = el('div', 'card2-line');
   line.append(time, badge);
   const top = el('div', 'card2-top');
@@ -415,6 +416,7 @@ export function buildBannerRow(ep, cfg) {
   time.textContent = airTimeText(ep, false);
   const change = H.airChangeBadge(ep);
   if (change) time.appendChild(change);
+  H.airEditable(time, ep);
   line.appendChild(time);
   info.appendChild(line);
   if (ep.title) {
@@ -525,6 +527,7 @@ function buildPanel(ep, cfg) {
   time.textContent = airTimeText(ep);
   const change = H.airChangeBadge(ep);
   if (change) time.appendChild(change);
+  H.airEditable(time, ep);
   panel.append(time, buildBar(ep, cfg, true).strip);
   return panel;
 }

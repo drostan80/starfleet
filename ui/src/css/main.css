@@ -1120,12 +1120,13 @@ body {
 .air-change {
   display: inline-flex; gap: 2px; margin-left: 4px; vertical-align: middle; cursor: help;
 }
-.air-change-other, .air-change-chosen {
+.air-change-other, .air-change-chosen, .air-change-manual {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 13px; height: 13px; padding: 0 3px; border-radius: 7px;
   font-family: var(--font-mono); font-size: 10px; font-weight: 700; line-height: 1;
   color: #0d0f14;
 }
+.air-change-manual { background: var(--muted); }   /* ✎ set by hand */
 .air-change-other  { background: var(--st-planning); }   /* ! another source moved */
 .air-change-chosen { background: var(--accent); color: var(--on-accent); }  /* ? the followed schedule moved */
 
@@ -2043,3 +2044,32 @@ body:has(dialog[open]) .ask, body.selecting .ask { display: none; }
   html[data-design="glass"]:root { --nav-h: 62px; } html[data-design="glass"]:root .has-nav-controls { --nav-h: 134px; }
 }
 @media (max-width: 374px) { html[data-design]:root .nav-links a.active { font-size: 0; } }
+
+/* ── "Set manually": the schedule window (air-edit.js) ─── */
+.air-editable { cursor: pointer; }
+.air-editable:hover { text-decoration: underline dotted; text-underline-offset: 3px; }
+.air-editable:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.air-edit { width: min(620px, calc(100vw - 28px)); }
+.air-edit h3 { margin: 18px 0 6px; font: 700 14px var(--font-ui); }
+.ae-tabs { display: flex; gap: 8px; margin: 14px 0; }
+.ae-tabs button { flex: 1; padding: 9px 12px; border: 1px solid var(--border); border-radius: 7px; background: transparent; color: var(--text); font: 600 14px var(--font-ui); cursor: pointer; }
+.ae-tabs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.ae-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.air-edit select, .air-edit input:not([type=radio]) { height: 38px; padding: 0 10px; font: 400 15px var(--font-ui); background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 7px; color-scheme: dark; }
+.air-edit .ae-num { width: 76px; }
+.air-edit .ae-means { margin: 4px 0; color: var(--accent); font-weight: 600; min-height: 1.4em; }
+.ae-later { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 7px; }
+.ae-later legend { padding: 0 6px; font-weight: 600; }
+.ae-later label { display: flex; align-items: center; gap: 8px; padding: 5px 0; cursor: pointer; }
+.ae-later input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.ae-list { max-height: 30vh; overflow: auto; border: 1px solid var(--border); border-radius: 7px; }
+.ae-ep { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 5px 10px; font-size: 13px; color: var(--muted); }
+.ae-ep + .ae-ep { border-top: 1px solid var(--border); }
+.ae-ep.on { color: var(--text); } .ae-n { min-width: 34px; font-family: var(--font-mono); }
+.ae-new { color: var(--accent); font-weight: 600; }
+.ae-warn { margin: 10px 0 0; padding-left: 20px; color: var(--st-planning); }
+.air-edit .ae-hint { margin: 14px 0 0; color: var(--muted); }
+.air-edit .rm-row { flex-wrap: wrap; } .air-edit .rm-row button { padding: 9px 18px; font: 600 14px var(--font-ui); cursor: pointer; }
+.air-edit .rm-row button:disabled { opacity: .45; cursor: default; }
+.air-edit .ae-undo { margin-left: auto; }
+.air-edit :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

@@ -1151,6 +1151,7 @@ a.sp-special-title:hover { color: var(--accent); }
   padding: 8px 16px 10px;
   font-size: 12px;
 }
+.sp-sched-manual { margin: 0 0 8px; }
 .sp-sched-empty { color: var(--muted); padding: 4px 0; }
 .sp-sched-head {
   display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center;

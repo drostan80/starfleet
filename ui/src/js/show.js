@@ -23,25 +23,26 @@ import {
   linkShowExternalId, unlinkShowExternalId, refreshShowMetadata,
   setEpisodeNumber, splitSeason, setDisplayTitle, searchAniList,
   amendShowArrLink, linkAniDb,
-} from './api.js?v=43';
+} from './api.js?v=45';
 import {
   fmtEpBadge, availState, showBanner, hideBanner, launchMpv, episodeCtx,
   onStatusChange, airChangeBadge, isDateOnly,
-} from './calendar.js?v=92';
+} from './calendar.js?v=95';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_6, STATUS_LABELS, withConfirmation, STATUS_ICON_CLASS,
 } from './status-picker.js?v=3';
-import { renderKeepBadge, remindKeep } from './keep.js?v=15';
+import { renderKeepBadge, remindKeep } from './keep.js?v=17';
 import { SVC_ICONS, _mpvSvg, _jellyfinSvg, _downloadSvg } from './icons.js?v=18';
 import { startDownload } from './downloads.js?v=5';
-import { openRemoval } from './remove.js?v=8';
-import { syncPart } from './sync.js?v=3';
+import { openRemoval } from './remove.js?v=10';
+import { syncPart } from './sync.js?v=5';
 import { ask, askFields, askFor } from './dialog.js?v=1';
 import { plainText } from './plain-text.js?v=1';
-import { takeWatchBack } from './unwatch.js?v=9';
-import { openArtPicker } from './art-picker.js?v=20';
+import { takeWatchBack } from './unwatch.js?v=11';
+import { openArtPicker } from './art-picker.js?v=22';
+import { openAirEditor, airEditable } from './air-edit.js?v=3';
 
 /* ── Constants ───────────────────────────────────────────── */
 
@@ -115,8 +116,11 @@ function fmtDate(iso) {
  */
 function airDateCell(ep) {
   const cell = el('span', 'sp-ep-airdate', '');
+  // a click opens the "set manually" window on this episode
+  const editable = () => airEditable(cell, ep, { showId: new URLSearchParams(location.search).get('id'), onSaved: refetchShow });
   if (!ep.airDateUtc) {
     cell.textContent = '—';
+    editable();
     return cell;
   }
   if (isDateOnly(ep)) {
@@ -132,8 +136,11 @@ function airDateCell(ep) {
   }
   const badge = airChangeBadge(ep);
   if (badge) cell.appendChild(badge);
+  editable();
   return cell;
 }
+
+const refetchShow = () => window.dispatchEvent(new Event('starfleet:refetch-show'));
 
 /**
  * Compute availability state for an episode within the show page context.
@@ -2244,10 +2251,28 @@ function dateTimeLabel(iso, dateOnly) {
   return d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+/** A card's episodes for the "set manually" window. A TVDB season's also has those no level holds yet:
+ * the next ones, just in from Syoboi, get their place at the next numbering. */
+function levelEpisodeIds(show, level, episodes) {
+  const ids = new Set(episodes.map(e => e.id));
+  if (level.kind === 'tvdb_season') {
+    const elsewhere = new Set((show.levels || []).filter(l => l.id !== level.id).flatMap(l => l.episodeIds || []));
+    for (const e of show.episodes) if (e.season === level.seasonNumber && !elsewhere.has(e.id)) ids.add(e.id);
+  }
+  return [...ids];
+}
+
 /** The panel's body: what the season follows now, then one row per known schedule. */
-function renderSchedulePanel(panel, entry, show, seasonData) {
+function renderSchedulePanel(panel, entry, show, seasonData, episodes) {
   panel.innerHTML = '';
   const options = entry?.options || [];
+  const byHand = el('button', 'sp-mapping-save sp-sched-manual', '✎ Set manually…');
+  byHand.type = 'button';
+  byHand.addEventListener('click', () => openAirEditor({
+    showId: show.id, season: seasonData.seasonNumber, episodeIds: levelEpisodeIds(show, seasonData, episodes),
+    onSaved: () => { reopenScheduleFor = seasonData.id; refetchShow(); },
+  }));
+  if (episodes.length) panel.appendChild(byHand);
   if (!options.length) {
     panel.appendChild(el('div', 'sp-sched-empty',
       'No source has given a schedule for this season yet. Use ↻ (refresh show data) to collect them.'));
@@ -2266,7 +2291,7 @@ function renderSchedulePanel(panel, entry, show, seasonData) {
       release.disabled = true;
       try {
         const updated = await clearSeasonAirSchedule(seasonData.id);
-        renderSchedulePanel(panel, updated, show, seasonData);
+        renderSchedulePanel(panel, updated, show, seasonData, episodes);
         showBanner('The season follows the automatic rule again.', 'ok');
         reopenScheduleFor = seasonData.id;
         window.dispatchEvent(new Event('starfleet:refetch-show'));
@@ -2301,7 +2326,7 @@ function renderSchedulePanel(panel, entry, show, seasonData) {
       useBtn.disabled = true;
       try {
         const updated = await setSeasonAirSchedule(seasonData.id, opt.source, opt.channel);
-        renderSchedulePanel(panel, updated, show, seasonData);
+        renderSchedulePanel(panel, updated, show, seasonData, episodes);
         showBanner(`Season now follows ${opt.label}; its dates were updated.`, 'ok');
         reopenScheduleFor = seasonData.id;
         window.dispatchEvent(new Event('starfleet:refetch-show'));
@@ -2337,7 +2362,7 @@ function renderSchedulePanel(panel, entry, show, seasonData) {
 let reopenScheduleFor = null;
 
 /** The 🗓 button on a season card: opens/closes the schedule chooser under the header. */
-function buildScheduleButton(card, hdr, seasonData, show) {
+function buildScheduleButton(card, hdr, seasonData, show, episodes) {
   const btn = el('button', 'sp-season-edit-btn sp-sched-btn', '🗓');
   btn.title = 'Air-date schedules: choose which source this season follows';
   btn.addEventListener('click', async e => {
@@ -2349,7 +2374,7 @@ function buildScheduleButton(card, hdr, seasonData, show) {
     hdr.after(panel);
     try {
       const all = await fetchAirSchedules(show.id);
-      renderSchedulePanel(panel, all.find(x => x.seasonId === seasonData.id), show, seasonData);
+      renderSchedulePanel(panel, all.find(x => x.seasonId === seasonData.id), show, seasonData, episodes);
     } catch (err) {
       panel.textContent = `Could not load schedules: ${err.message}`;
     }
@@ -2486,7 +2511,7 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
   }
 
   // Air-date schedules chooser — every level that has a season row
-  if (seasonData?.id) meta.appendChild(buildScheduleButton(card, hdr, seasonData, show));
+  if (seasonData?.id) meta.appendChild(buildScheduleButton(card, hdr, seasonData, show, episodes));
 
   // A level holding an AniList entry but no episodes (an empty season row, a special) can be
   // placed by hand as a part of a TVDB season that has episodes — the automatic placement does

@@ -2583,6 +2583,50 @@ def resolve_clear_season_air_schedule(_, info, season_id):
     return _season_air_schedules(conn, season_id)
 
 
+@mutation.field("setEpisodeAirDates")
+def resolve_set_episode_air_dates(_, info, dates):
+    conn = db.get_connection()
+    client = require_client(info)
+    try:
+        written = air_sources.set_manual_dates(
+            conn, [(d["episode_id"], d["air_date_utc"]) for d in dates], client)
+    except ValueError as e:
+        conn.rollback()
+        raise GraphQLError(str(e)) from e
+    conn.commit()
+    return written
+
+
+@mutation.field("addEpisodeByHand")
+def resolve_add_episode_by_hand(_, info, show_id, season, episode, air_date_utc):
+    from lcars import provisional_episodes
+
+    conn = db.get_connection()
+    client = require_client(info)
+    _require_show(conn, show_id)
+    try:
+        episode_id = provisional_episodes.add_by_hand(
+            conn, show_id, season, episode, air_date_utc, client)
+    except ValueError as e:
+        conn.rollback()
+        raise GraphQLError(str(e)) from e
+    conn.commit()
+    return _get_episode(conn, episode_id)
+
+
+@mutation.field("clearManualAirDates")
+def resolve_clear_manual_air_dates(_, info, episode_ids):
+    conn = db.get_connection()
+    client = require_client(info)
+    try:
+        stats = air_sources.release_manual_dates(conn, episode_ids, client)
+    except ValueError as e:
+        conn.rollback()
+        raise GraphQLError(str(e)) from e
+    conn.commit()
+    return stats
+
+
 @mutation.field("makeSeasonPart")
 def resolve_make_season_part(_, info, season_id, parent_season_number):
     """The manual way to the placement level_reconcile.py does by itself (R1.10, R1.17)."""

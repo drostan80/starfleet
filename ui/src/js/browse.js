@@ -17,13 +17,13 @@ import {
   browseSeasonalAnime, browseStudio, searchStudios, browseTmdb,
   searchArrCandidates, addShowWithArr, addShow, skipShow,
   setStatus, setSeasonStatus, setSeasonMapping, placeSeason, fetchShow, fetchAllShows, resolveReviewChoice,
-} from './api.js?v=43';
-import { showBanner } from './calendar.js?v=92';
+} from './api.js?v=45';
+import { showBanner } from './calendar.js?v=95';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_6, STATUS_LABELS as PICKER_LABELS, STATUS_ICON_CLASS, withConfirmation,
 } from './status-picker.js?v=3';
-import { remindKeep } from './keep.js?v=15';
+import { remindKeep } from './keep.js?v=17';
 import { _anilistSvg, _malSvg, _tvdbSvg, _imdbSvg, _tmdbMarkSvg, _tvmazeMarkSvg, _anidbMarkSvg, _syoboiSvg } from './icons.js?v=18';
 
 // ── Constants ────────────────────────────────────────────

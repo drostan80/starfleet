@@ -33,7 +33,17 @@ import datetime as dt
 import logging
 import time
 
-from lcars import air_time, anilist_client, fribb, ids, level_parts, pieces, season_ranges, util
+from lcars import (
+    air_sources,
+    air_time,
+    anilist_client,
+    fribb,
+    ids,
+    level_parts,
+    pieces,
+    season_ranges,
+    util,
+)
 
 log = logging.getLogger(__name__)
 
@@ -171,12 +181,13 @@ def plan_show(conn, show_id: str, tvdb_id: int, index: dict, facts=facts_for) ->
     if not unplaced:
         return out
     by_season: dict[int, list] = {}
-    for ep in conn.execute(
-        "SELECT season, absolute_number, air_date_utc, air_precision, air_local_date FROM episode"
+    for ep in air_sources.source_dated(conn, conn.execute(
+        "SELECT id, season, absolute_number, air_date_utc, air_date_source, air_precision,"
+        " air_local_date FROM episode"
         " WHERE show_id = ? AND season > 0"
         " AND kind = 'regular' AND absolute_number IS NOT NULL ORDER BY absolute_number",
         (show_id,),
-    ):
+    )):
         by_season.setdefault(ep["season"], []).append(ep)
     parents = {
         z["season_number"]: z for z in levels
@@ -298,11 +309,12 @@ def place_entry(conn, show_id: str, anilist_id: int, facts=facts_for) -> dict:
     out = {"how": "unknown", "season": None, "start": None, "start_abs": None, "count": None,
            "free": None, "exact": False, "last_season": 0}
     by_season: dict[int, list] = {}
-    for ep in conn.execute(
-        "SELECT season, absolute_number, air_date_utc, air_precision, air_local_date FROM episode"
+    for ep in air_sources.source_dated(conn, conn.execute(
+        "SELECT id, season, absolute_number, air_date_utc, air_date_source, air_precision,"
+        " air_local_date FROM episode"
         " WHERE show_id = ? AND season > 0 AND kind = 'regular' AND absolute_number IS NOT NULL"
         " ORDER BY absolute_number", (show_id,)
-    ):
+    )):
         by_season.setdefault(ep["season"], []).append(ep)
     out["last_season"] = max(by_season, default=0)
     levels = [z for z in conn.execute(

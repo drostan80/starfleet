@@ -75,6 +75,15 @@ def add_days(iso_timestamp: str, days: int) -> str:
     return (dt + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def to_utc_iso(value: str) -> str:
+    """Any ISO-8601 time as the form the database holds: UTC, whole seconds, `Z`. A value with no
+    zone is read as UTC."""
+    moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 datetime_scalar = ScalarType("DateTime")
 
 

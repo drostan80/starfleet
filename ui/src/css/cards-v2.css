@@ -147,8 +147,8 @@ html { --strip-w: 26px; }
 }
 /* clickable only while they can be seen: on a touchscreen a tap would land on them unseen */
 .card2-title, .card2-art-btn { pointer-events: none; }
-:where(html[data-ptr="mouse"]) .card2:hover :is(.card2-title, .card2-art-btn) { pointer-events: auto; }
-.card2:is(.info-on, :has(:focus-visible)) :is(.card2-title, .card2-art-btn) { pointer-events: auto; }
+:where(html[data-ptr="mouse"]) .card2:hover :is(.card2-title, .card2-time, .card2-art-btn) { pointer-events: auto; }
+.card2:is(.info-on, :has(:focus-visible)) :is(.card2-title, .card2-time, .card2-art-btn) { pointer-events: auto; }
 .card2-title:hover { color: var(--accent); }
 .card2-line {
   display: flex;

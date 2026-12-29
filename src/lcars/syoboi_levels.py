@@ -80,18 +80,19 @@ def leaf_levels(conn, show_id: str) -> list:
 
 
 def level_episodes(conn, level) -> list:
-    """The level's regular, non-provisional episodes in order."""
-    from lcars import status_rules
+    """The level's regular, non-provisional episodes in order, dated by the sources: a date set
+    by hand says nothing about which broadcast it is (`air_sources.source_dated`)."""
+    from lcars import air_sources, status_rules
 
     ids = [e["id"] for e in status_rules.level_episodes(conn, level)]
     if not ids:
         return []
     marks = ",".join("?" for _ in ids)
-    return conn.execute(
-        f"SELECT id, season, episode, air_date_utc, absolute_number FROM episode"
+    return air_sources.source_dated(conn, conn.execute(
+        f"SELECT id, season, episode, air_date_utc, air_date_source, absolute_number FROM episode"
         f" WHERE id IN ({marks}) AND kind = 'regular' AND provisional = 0"
         f" ORDER BY absolute_number IS NULL, absolute_number, season, episode", ids,
-    ).fetchall()
+    ).fetchall())
 
 
 def broadcasts(conn, tids) -> dict[int, dict[int, str]]:
@@ -141,8 +142,16 @@ def align_level(conn, show_id: str, level, eps: list, books: dict) -> dict | Non
     if first is None:
         return None
     index, episode = first
-    when = _utc(episode["air_date_utc"])
     own = candidate_tids(conn, show_id, level)
+    # the sources' date; the one set by hand only when that fits no run (it then corrects it)
+    for date in (episode["air_date_utc"], episode.get("typed_date_utc")):
+        found = _closest(own, books, _utc(date)) if date else None
+        if found is not None:
+            return {"tid": found[0], "start_count": found[1], "first_index": index}
+    return None
+
+
+def _closest(own: list[int], books: dict, when: dt.datetime) -> tuple[int, int] | None:
     best = None
     for rank, tid in enumerate(own):
         for count, start in books.get(tid, {}).items():
@@ -152,9 +161,7 @@ def align_level(conn, show_id: str, level, eps: list, books: dict) -> dict | Non
             key = (round(gap, 3), rank, count)
             if best is None or key < best[0]:
                 best = (key, tid, count)
-    if best is None:
-        return None
-    return {"tid": best[1], "start_count": best[2], "first_index": index}
+    return best and (best[1], best[2])
 
 
 def episode_map(conn, show_id: str) -> dict[str, tuple[int, int]]:

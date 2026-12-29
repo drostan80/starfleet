@@ -10,9 +10,9 @@
  * Choosing a picture here never touches the art LCARS has selected: there, a background and the
  * show's banner are one choice, so it would replace the banner on every page.
  */
-import { gql, fetchEpisodesInRange, setScore, setSeasonScore } from './api.js?v=43';
-import { buildBar } from './cards-v2.js?v=21';
-import { getKeep, setKeep } from './keep.js?v=15';
+import { gql, fetchEpisodesInRange, setScore, setSeasonScore } from './api.js?v=45';
+import { buildBar } from './cards-v2.js?v=23';
+import { getKeep, setKeep } from './keep.js?v=17';
 import { parseScore, wheelScore } from './score-input.js?v=1';
 import { plainText } from './plain-text.js?v=1';
 
@@ -31,7 +31,7 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-const AIR = 'airDateUtc airPrecision airLocalDate airedAt runtimeMinutes';
+const AIR = 'airDateUtc airPrecision airLocalDate airedAt airDateSource runtimeMinutes';
 const SHOW_QUERY = `
   query Spotlight($id: ID!, $after: String) {
     show(id: $id) {

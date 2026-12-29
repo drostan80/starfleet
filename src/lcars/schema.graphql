@@ -1777,6 +1777,18 @@ type SeasonAirSchedules {
   options: [AirScheduleOption!]!
 }
 
+input EpisodeAirDateInput {
+  episodeId: ID!
+  airDateUtc: DateTime!
+}
+
+type ManualDatesCleared {
+  released: Int!
+  kept: Int!
+  "Episodes added by hand that no source lists: gone again."
+  removed: Int!
+}
+
 "What one step of the show refresh did (or why it did nothing)."
 type RefreshStep {
   name: String!
@@ -1992,6 +2004,12 @@ type Mutation {
   setSeasonAirSchedule(seasonId: ID!, source: String!, channel: String): SeasonAirSchedules!
   "Stop following a chosen schedule: dates stay as they are, the automatic rule (a different source wins only by an earlier date) resumes."
   clearSeasonAirSchedule(seasonId: ID!): SeasonAirSchedules!
+  "The schedule window (2026-12-29): several episodes of one show dated by hand in one go, all or none. Each becomes a MANUAL date, which no source overwrites. Returns the number changed."
+  setEpisodeAirDates(dates: [EpisodeAirDateInput!]!): Int!
+  "Add the next episode of a season by hand, with its (manual) date, before any source lists it. Provisional (R1.2g): TVDB's own episode takes it over. Refused for any number but the next."
+  addEpisodeByHand(showId: ID!, season: Int!, episode: Int!, airDateUtc: DateTime!): Episode!
+  "Undo for dates set by hand: each episode takes the date of the schedule its season follows, else the automatic one, else the one it had before. An episode nothing else has a date for keeps its manual date (kept)."
+  clearManualAirDates(episodeIds: [ID!]!): ManualDatesCleared!
   "The show page's refresh button: the metadata fetch, then TVmaze (TV) or AniDB + Syoboi (anime) for this one show, then every schedule listed and the chosen ones re-applied. AniDB follows the drip's limits (24 h ban back-off, daily cap, nothing re-asked within 24 h)."
   refreshShowData(showId: ID!): ShowDataRefresh!
 

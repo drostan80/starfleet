@@ -84,7 +84,7 @@ export async function gql(query, variables = {}, { signal } = {}) {
 
 /** R1.0e — what an air date is, and the change icons (! another source moved, ? the followed one). */
 const AIR_FIELDS = `
-  airPrecision airLocalDate airedAt
+  airPrecision airLocalDate airedAt airDateSource
   airChange { other chosen details { label hours previousAirDateUtc currentAirDateUtc followed } }
 `;
 

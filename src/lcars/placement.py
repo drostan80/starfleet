@@ -27,7 +27,15 @@ import re
 import time
 import unicodedata
 
-from lcars import add_check, anilist_client, fribb, level_reconcile, status_rules, util
+from lcars import (
+    add_check,
+    air_sources,
+    anilist_client,
+    fribb,
+    level_reconcile,
+    status_rules,
+    util,
+)
 
 log = logging.getLogger(__name__)
 
@@ -276,9 +284,10 @@ def _seasons(conn, show_id: str) -> tuple[dict, dict]:
         "SELECT * FROM season WHERE show_id = ? AND kind = 'tvdb_season' AND season_number > 0"
         " ORDER BY season_number", (show_id,))}
     eps: dict[int, list] = {}
-    for e in conn.execute(
-        "SELECT season, absolute_number, air_date_utc FROM episode WHERE show_id = ? AND season > 0"
-        " AND kind = 'regular' ORDER BY season, episode", (show_id,)):
+    for e in air_sources.source_dated(conn, conn.execute(
+        "SELECT id, season, absolute_number, air_date_utc, air_date_source FROM episode"
+        " WHERE show_id = ? AND season > 0 AND kind = 'regular' ORDER BY season, episode",
+        (show_id,))):
         eps.setdefault(e["season"], []).append(e)
     return levels, eps
 
