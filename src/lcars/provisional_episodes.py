@@ -25,8 +25,7 @@ support is removed. Every pass recomputes this.
 The user can also add the next episode by hand, with its date (`add_by_hand`, user 2026-12-29:
 Mera × Death streamed two episodes early while TVDB listed one). It is adopted the same way. A
 provisional episode dated by hand is never removed by a pass; only the user's undo takes it away.
-After an episode the user added, or dated on its own, a pass adds nothing: the user lists that
-season (`air_sources.run_by_hand`).
+Both work together: Syoboi adds the rest of the season after the episodes added by hand.
 """
 
 from __future__ import annotations
@@ -163,7 +162,7 @@ def sync_show(conn, show_id: str, now: str | None = None) -> dict:
         else:
             _delete_episode(conn, row["id"])
             out["removed"] += 1
-    if plan and not air_sources.run_by_hand(conn, show_id, season):
+    if plan:
         have = {r[0] for r in conn.execute(
             "SELECT episode FROM episode WHERE show_id = ? AND season = ?", (show_id, season))}
         season_id = conn.execute(

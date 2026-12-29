@@ -773,16 +773,6 @@ def _shift_by_hand(conn, eps: list[dict], last: int):
     return shifts[1], ref[1]
 
 
-def run_by_hand(conn, show_id: str, season: int) -> bool:
-    """The season's last episode is one you dated on its own, or added: you are listing this
-    season yourself, so Syoboi adds nothing after it (user 2026-12-29)."""
-    eps = [dict(r) for r in conn.execute(
-        "SELECT id, air_date_utc, air_date_source FROM episode WHERE show_id = ? AND season = ?"
-        " AND kind = 'regular' ORDER BY episode", (show_id, season))]
-    return bool(eps) and eps[-1]["air_date_source"] == "manual" and (
-        _shift_by_hand(conn, eps, len(eps) - 1) is None)
-
-
 def carry_manual_shift(conn, show_id: str) -> int:
     """"Yes, all later episodes" also means those not listed yet (user 2026-12-29): an episode
     **added after** you dated the ones before it by hand gets the same shift from its source's

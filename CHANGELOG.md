@@ -3,12 +3,11 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
-## v0.4.62 — 2026-12-29
+## v0.4.63 — 2026-12-29
 - Set air dates by hand: click an air date on a show page or the calendar, or "Set manually" in the 🗓 panel. One episode (a new
   date and time, or a shift, with the later ones following if you say so) or a whole season, one a week. "Back to automatic" undoes it.
-- The next episode of a season can be added by hand with its date, before TVDB lists it.
+- The next episode of a season can be added by hand with its date, before TVDB lists it. Syoboi still adds the rest once it has them.
 - A ✎ marks a date set by hand. Such a date no longer makes a season lose its upcoming episodes.
-- After an episode you added or dated on its own, no upcoming episodes are added by themselves in that season.
 
 ## v0.4.61 — 2026-12-28
 - Sync tab and the Sync part of show pages: "Update Starfleet" takes over the status and episode count AniList or MAL has, and

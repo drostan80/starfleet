@@ -309,7 +309,7 @@ show X
   **Or by hand, by you, one at a time** `[decided 2026-12-29]`: you can add a season's next episode
   yourself, with its date, before any source lists it (anime or not). It is provisional and TVDB
   takes it over the same way; until then only you remove it.
-  After an episode you added, or dated by hand on its own, Syoboi adds nothing: you list that season.
+  By hand and Syoboi work together: when Syoboi lists the rest of the season, the rest is added.
 - **R1.2d No authoritative data yet** `[clarified 2026-09-28, Q-T]`: TVDB order +
   air date may be used, carefully — the numbering still follows every rule above
   (season 0 episodes get their numbers too, R1.8). It is **reconciled once the

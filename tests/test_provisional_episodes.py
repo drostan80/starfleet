@@ -271,18 +271,18 @@ def test_the_next_episode_can_be_added_by_hand_and_tvdb_takes_it_over(conn):
     assert (row["provisional"], row["sonarr_episode"], row["air_date_utc"]) == (0, 3, stamp(1))
 
 
-def test_nothing_is_added_after_a_last_episode_dated_on_its_own_or_added_by_hand(conn):
-    """User 2026-12-29, Cat and the Dragon and Eternal Fool: "I'll do so manually"."""
+def test_syoboi_adds_the_rest_after_episodes_placed_by_hand(conn):
+    """User 2026-12-29: "if I place 2 episodes and syoboi subsequently adds the rest of the season
+    then the rest of the season must be added"."""
     from lcars import air_sources
-    conn.execute("DELETE FROM episode WHERE episode = 2")
+    conn.execute("DELETE FROM episode WHERE episode = 2")  # TVDB lists one, Syoboi nothing yet
+    conn.execute("UPDATE syoboi_program SET deleted = 1")
     air_sources.set_manual_dates(conn, [("e-pv0001", _early(0, -7))], "web")
+    pe.add_by_hand(conn, "s-pv0001", 1, 2, _early(0, -7), "web")
     assert pe.sync_show(conn, "s-pv0001", AFTER_E2)["created"] == 0
-    pe.add_by_hand(conn, "s-pv0001", 1, 2, _early(1, -7), "web")
-    air_sources.record_candidate(conn, conn.execute(
-        "SELECT id FROM episode WHERE episode = 2").fetchone()[0], "syoboi", "19", stamp(1))
-    assert pe.sync_show(conn, "s-pv0001", AFTER_E2)["created"] == 0
-    air_sources.release_manual_dates(conn, ["e-pv0001"], "web")
-    conn.execute("DELETE FROM air_date_change")
-    conn.execute("DELETE FROM episode_air_candidate")
-    conn.execute("DELETE FROM episode WHERE episode = 2")
-    assert pe.sync_show(conn, "s-pv0001", AFTER_E2)["created"] > 0  # automatic again
+    conn.execute("UPDATE syoboi_program SET deleted = 0")
+    pe.sync_show(conn, "s-pv0001", stamp(9))
+    dates = _dates(conn)
+    assert dates[1] == dates[2] == (_early(0, -7), "manual")
+    assert {n: dates[n] for n in dates if n > 2} == {
+        n: (stamp(n - 1), "syoboi") for n in range(3, 8)}  # six past TVDB's last, as always
