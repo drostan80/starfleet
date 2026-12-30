@@ -5,7 +5,8 @@
  * Left: the show's background art over the whole pane (one at random each time; never a
  * banner or a poster) and on it the episode, the show, and a band with the season's other episodes.
  * Right: every episode by date, as banners, with no last day; the past loads as you scroll up.
- * It opens on the next one to watch. calendar.js owns the filters and the helpers (`H`).
+ * The days are set apart, today always among them, and it opens on today (user, 2026-12-30).
+ * calendar.js owns the filters and the helpers (`H`).
  *
  * Choosing a picture here never touches the art LCARS has selected: there, a background and the
  * show's banner are one choice, so it would replace the banner on every page.
@@ -98,7 +99,7 @@ export function createSpotlight(H) {
   let list, earlier;                   // what is written over it; the list and its first button
   let loaded = new Map();              // episode id → episode, everything read so far
   let from = 0;                        // the past is read back to here (ms)
-  let rows = [];                       // [{ key, eps }] as drawn
+  let rows = [];                       // [{ key, day, eps }] as drawn; `day`: its local midnight (ms)
   let sel = null;                      // { showId, epId }
   let detail = null;                   // fetchDetail() of the selected show
   let art = { showId: null, url: null, bad: new Set() };
@@ -115,6 +116,32 @@ export function createSpotlight(H) {
 
   const near = (days) => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() - days * DAY; };
 
+  const midnight = (ms) => new Date(ms).setHours(0, 0, 0, 0);
+  /** "Today, Wed 30 Dec": the heading over a day's episodes. */
+  function dayName(ms) {
+    const away = Math.round((ms - near(0)) / DAY); // rounded: a day has 23 or 25 hours twice a year
+    const word = { '-1': 'Yesterday', 0: 'Today', 1: 'Tomorrow' }[away];
+    return `${word ? `${word}, ` : ''}${day(ms)}`;
+  }
+  function buildDay(ms) {
+    const today = ms === near(0), h = el('h3', `spot-day${today ? ' today' : ''}`, dayName(ms));
+    h.dataset.day = ms;
+    return h;
+  }
+  /** The headings and the banners in order. Today has its place even with nothing in it. */
+  function buildItems() {
+    const items = [], today = near(0);
+    let last = null, placed = false;
+    const empty = () => { placed = true; items.push(buildDay(today), el('p', 'spot-none', 'Nothing today.')); };
+    for (const row of rows) {
+      if (!placed && row.day > today) empty();
+      if (row.day !== last) { last = row.day; items.push(buildDay(last)); placed = placed || last === today; }
+      items.push(buildRow(row));
+    }
+    if (rows.length && !placed) empty();
+    return items;
+  }
+
   async function read(start, end) {
     return fetchEpisodesInRange(new Date(start).toISOString(), end === FAR ? FAR : new Date(end).toISOString());
   }
@@ -129,7 +156,7 @@ export function createSpotlight(H) {
       const last = rows.at(-1)?.eps[0];
       if (last && last.show.id === ep.show.id && last.season === ep.season && timeOf(last) === timeOf(ep)
           && H.isDateOnly(last) === H.isDateOnly(ep)) rows.at(-1).eps.push(ep);
-      else rows.push({ key: ep.id, eps: [ep] });
+      else rows.push({ key: ep.id, day: midnight(timeOf(ep)), eps: [ep] });
     }
   }
 
@@ -153,7 +180,9 @@ export function createSpotlight(H) {
     pick.type = 'button';
     pick.setAttribute('aria-label', `${english(ep.show)}, ${numberText(row.eps)}, ${when(ep)}`);
     const top = el('div', 'spot-when');
-    top.append(el('span', null, when(ep)), el('span', null, numberText(row.eps)));
+    // the day is in the heading above
+    const clock = H.isDateOnly(ep) ? 'No time yet' : new Date(timeOf(ep)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    top.append(el('span', null, clock), el('span', null, numberText(row.eps)));
     const change = H.airChangeBadge(ep);
     if (change) top.firstChild.append(' ', change);
     const shot = el('div', 'spot-shot');
@@ -202,7 +231,7 @@ export function createSpotlight(H) {
     const focused = list.contains(document.activeElement) ? document.activeElement.closest('.spot-row')?.dataset.key : null;
     arrange();
     seen.disconnect();
-    list.replaceChildren(earlier, ...rows.map(buildRow));
+    list.replaceChildren(earlier, ...buildItems());
     if (!rows.length) list.append(el('p', 'spot-none', 'Nothing here with these filters.'));
     earlier.hidden = from <= FLOOR;
     earlier.textContent = `Earlier than ${H.fmtShortDate(new Date(from))}`;
@@ -230,15 +259,30 @@ export function createSpotlight(H) {
     const r = rowEl(key);
     if (!r) return;
     const a = r.getBoundingClientRect(), box = list.getBoundingClientRect();
-    if (onlyIfHidden && a.top >= box.top && a.bottom <= box.bottom) return;
-    list.scrollTop += a.top - box.top - 4;
+    const under = box.top + (list.querySelector('.spot-day')?.offsetHeight ?? 0); // the day's heading stays on top
+    if (onlyIfHidden && a.top >= under && a.bottom <= box.bottom) return;
+    list.scrollTop += a.top - under - 4;
   }
 
-  /** Puts a banner in the middle of the list; reads more of the past when there is none above it. */
-  async function centre(key) {
+  /** Where today starts and ends in the list: its heading and what follows, up to the next one. */
+  function todayBox() {
+    const h = list.querySelector(`.spot-day[data-day="${near(0)}"]`);
+    if (!h) return null;
+    let end = h;
+    while (end.nextElementSibling && !end.nextElementSibling.matches('.spot-day')) end = end.nextElementSibling;
+    // the heading sticks to the top while its day is on screen: measured from what follows it
+    const first = h.nextElementSibling?.getBoundingClientRect().top ?? h.getBoundingClientRect().bottom;
+    const top = first - h.offsetHeight, bottom = end.getBoundingClientRect().bottom;
+    return { top, height: bottom - top };
+  }
+
+  /** Puts a banner, or today (`find`), in the middle of the list; reads more of the past when there
+   *  is none above it. A day longer than the list starts at its top. */
+  async function centre(find) {
     const offset = () => {
-      const r = rowEl(key)?.getBoundingClientRect(), box = list.getBoundingClientRect();
-      return r ? r.top + r.height / 2 - (box.top + box.height / 2) : 0;
+      const r = find(), box = list.getBoundingClientRect();
+      if (!r) return 0;
+      return r.height > box.height ? r.top - box.top : r.top + r.height / 2 - (box.top + box.height / 2);
     };
     if (list.scrollTop + offset() < 0) {
       const here = root, mine = turn;
@@ -737,7 +781,7 @@ export function createSpotlight(H) {
     const side = el('aside', 'spot-side');
     side.setAttribute('aria-label', 'Episodes in order');
     const head = el('div', 'spot-side-head');
-    const now = el('button', 'spot-btn', 'Now');
+    const now = el('button', 'spot-btn', 'Today');
     now.type = 'button';
     now.addEventListener('click', goNow);
     const next = el('button', 'spot-btn', 'Next to watch');
@@ -765,17 +809,19 @@ export function createSpotlight(H) {
     const row = rows.find((r) => r.eps.some(fits));
     if (!row) { goNow(); return; }
     select(row.eps.find(fits), true);
-    centre(row.key);
+    centre(() => rowEl(row.key)?.getBoundingClientRect());
   }
 
-  /** The next episode to air (not one you saw already), at the top of the list. */
+  /** Today in the middle of the list. In full: today's first one you can watch, else the next to air. */
   function goNow() {
+    const today = rows.filter((r) => r.day === near(0)), can = (ep) => unwatched(ep) && fileOf(ep);
     const coming = (ep) => !H.hasAired(ep);
     const fresh = (ep) => coming(ep) && ep.state !== 'WATCHED';
-    const next = rows.find((r) => r.eps.some(fresh)) || rows.find((r) => r.eps.some(coming)) || rows.at(-1);
+    const next = today.find((r) => r.eps.some(can)) || today.find((r) => r.eps.some(fresh))
+      || rows.find((r) => r.eps.some(fresh)) || rows.find((r) => r.eps.some(coming)) || rows.at(-1);
     if (!next) { sel = null; drawDetail(); return; }
-    select(next.eps.find(fresh) || next.eps.find(coming) || next.eps.at(-1), true);
-    scrollToRow(next.key);
+    select((next.day === near(0) && next.eps.find(can)) || next.eps.find(fresh) || next.eps.find(coming) || next.eps.at(-1), true);
+    centre(todayBox);
   }
 
   /** Reads and draws; `silent` keeps everything you were looking at. True once it is shown. */
@@ -799,7 +845,7 @@ export function createSpotlight(H) {
       for (const ep of got) loaded.set(ep.id, ep);
       if (!silent) H.hideBanner();
       drawList();
-      if (!sel) goNext();
+      if (!sel) goNow();
       else await refreshDetail();
       return true;
     } catch (err) {

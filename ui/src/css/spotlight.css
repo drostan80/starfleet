@@ -93,6 +93,10 @@ p + .spot-actions { margin-top: 18px; }
 .spot-list { flex: 1; min-height: 0; padding: 4px 20px 90px; overflow-y: auto; overflow-anchor: none; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
 .spot-earlier { width: 100%; min-height: 44px; margin-bottom: 14px; border: 1px dashed var(--border); border-radius: var(--rb, 8px); background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
 .spot-earlier[hidden] { display: none; }
+/* a day's heading: stays on top while its episodes scroll by */
+.spot-day { position: sticky; top: 0; z-index: 3; margin: 0 -20px 12px; padding: 12px 20px 8px; border-top: 1px solid var(--border); background: var(--bg); color: var(--text); font-family: var(--font-head); font-size: 16px; font-weight: 700; }
+.spot-day.today { color: var(--accent); }
+.spot-list .spot-day + .spot-none { margin: 0 0 18px; }
 .spot-row { position: relative; margin-bottom: 18px; cursor: pointer; }
 .spot-pick { position: absolute; inset: 0; z-index: 1; width: 100%; padding: 0; border: 0; border-radius: var(--spot-r); background: none; cursor: pointer; }
 .spot-shot { position: relative; }
@@ -121,4 +125,5 @@ p + .spot-actions { margin-top: 18px; }
   .spot-head, .spot-text, .spot-others { padding-inline: 16px; }
   .spot-side { height: 80vh; height: 80dvh; border-left: 0; border-top: 1px solid var(--border); }
   .spot-side-head, .spot-list { padding-inline: 16px; }
+  .spot-day { margin-inline: -16px; padding-inline: 16px; }
 }
