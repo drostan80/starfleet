@@ -32,6 +32,7 @@ def h(tmp_path, monkeypatch):
     spec.loader.exec_module(m)
     m.CONFIG = str(tmp_path / "conf" / "mpv-helper.json")
     m.save_config({"servers": [HERE]})
+    m.UNSENT = str(tmp_path / "data" / "mpv-unsent.json")
     m.STARTED = 0.3
     (tmp_path / "bin").mkdir()
     _program(tmp_path / "bin" / "mpv",
@@ -133,21 +134,48 @@ def _close(h):
             t.join(10)
 
 
+EPISODE = {"url": URL, "showId": "s-1", "season": 1, "episode": 2, "token": "t", "lcarsBase": HERE}
+
+
 @pytest.mark.parametrize("seen, sent", [(95.0, 1), (60.0, 0)])
 def test_an_episode_seen_to_the_end_is_reported_to_that_server_only(h, monkeypatch, seen, sent):
     told = []
     monkeypatch.setattr(h, "furthest", lambda proc, path: seen)
-    monkeypatch.setattr(h, "report", told.append)
-    ask = {"url": URL, "showId": "s-1", "season": 1, "episode": 2, "token": "t"}
-    _ask(h, "POST", "/play", {**ask, "lcarsBase": HERE})
+    monkeypatch.setattr(h, "report", lambda mark: told.append(mark) or "marked")
+    _ask(h, "POST", "/play", EPISODE)
     _close(h)
     assert len(told) == sent
     if sent:
         assert (told[0]["server"], told[0]["episode"]) == (HERE, 2)
     h.Handler.player.last = (None, 0.0)
-    _ask(h, "POST", "/play", {**ask, "lcarsBase": "http://evil.example"})  # the token stays here
+    _ask(h, "POST", "/play", {**EPISODE, "lcarsBase": "http://evil.example"})  # no key goes there
     _close(h)
     assert len(told) == sent
+
+
+def test_starting_the_next_one_reports_the_one_it_replaces(h, monkeypatch):
+    told = []
+    monkeypatch.setattr(h, "furthest", lambda proc, path: 95.0)
+    monkeypatch.setattr(h, "report", lambda mark: told.append(mark["episode"]) or "marked")
+    _ask(h, "POST", "/play", EPISODE)
+    _ask(h, "POST", "/play", {**EPISODE, "url": URL.replace("S01E01", "S01E03"), "episode": 3})
+    _close(h)
+    assert sorted(told) == [2, 3]
+
+
+def test_a_mark_that_cannot_be_sent_is_kept_with_its_time_and_sent_later(h, monkeypatch):
+    answers = [None, "marked", "refused"]
+    sent = []
+    monkeypatch.setattr(h, "report", lambda mark: sent.append(dict(mark)) or answers.pop(0))
+    e = {"showId": "s-1", "season": 1, "server": HERE}
+    h.marks.add({**e, "episode": 1, "token": "old"})
+    assert [m["episode"] for m in h.marks.waiting()] == [1]
+    assert os.stat(h.UNSENT).st_mode & 0o077 == 0  # it holds a key: the user's alone
+    at = h.marks.waiting()[0]["watchedAt"]
+    h.marks.add({**e, "episode": 2, "token": "new"})  # refused for good: dropped too
+    assert not os.path.exists(h.UNSENT)
+    assert [(m["episode"], m["token"]) for m in sent] == [(1, "old"), (1, "new"), (2, "new")]
+    assert sent[1]["watchedAt"] == at
 
 
 def test_network_folders_are_read_from_the_system(h, tmp_path):

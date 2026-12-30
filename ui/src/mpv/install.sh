@@ -15,7 +15,7 @@ main() {
 
   if [ "${1:-}" = "--remove" ]; then
     systemctl --user disable --now mpv-helper.service 2>/dev/null || true
-    rm -f "$unit" "$dir/mpv-helper.py" "$conf/starfleet/mpv-helper.json"
+    rm -f "$unit" "$dir/mpv-helper.py" "$dir/mpv-unsent.json" "$conf/starfleet/mpv-helper.json"
     systemctl --user daemon-reload 2>/dev/null || true
     say "The mpv helper is removed."
     return

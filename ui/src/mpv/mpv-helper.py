@@ -10,8 +10,9 @@ those servers: straight from the network share when this computer has it mounted
 there, else streamed from the server. The share needs no setting: the network folders mounted here
 are tried, at most SHARE_TIMEOUT seconds, so one that hangs costs a short wait and then streams.
 
-An episode watched to 90 % is marked watched in Starfleet when mpv closes (its position is followed
-through mpv's own socket). A failure there is logged and never disturbs playback.
+An episode watched to 90 % is marked watched in Starfleet when mpv closes, or when the next one
+takes its place (its position is followed through mpv's own socket). A mark that cannot be sent is
+kept on disk, with the time it was watched, and sent once the server answers.
 """
 import json
 import os
@@ -24,6 +25,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
@@ -34,6 +36,10 @@ PORT = 19450
 CONFIG = os.path.join(
     os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
     "starfleet", "mpv-helper.json")
+UNSENT = os.path.join(
+    os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"),
+    "starfleet", "mpv-unsent.json")
+SEND_AGAIN = 60.0
 SHARE_TIMEOUT = 2.0
 SHARE_TYPES = ("cifs", "smb3", "nfs", "nfs4", "fuse.sshfs", "fuse.rclone")
 SAME_AGAIN = 3.0  # a second click on the same episode within this is ignored
@@ -185,7 +191,6 @@ class Player:
         self.shares = shares or Shares()
         self.proc = None
         self.last = (None, 0.0)
-        self.launch = 0
 
     def play(self, url, rel, config, episode):
         """→ (ok, details)."""
@@ -208,7 +213,6 @@ class Player:
     def stop(self):
         if self.proc is None or self.proc.poll() is not None:
             return
-        self.launch += 1  # replaced: it reports nothing
         self.proc.terminate()
         try:
             self.proc.wait(timeout=2)
@@ -216,7 +220,6 @@ class Player:
             self.proc.kill()
 
     def start(self, target, env, episode):
-        self.launch += 1
         folder = tempfile.mkdtemp(prefix="starfleet-mpv-") if episode else None
         args = ["mpv", "--force-window=yes", "--ytdl=no", "--term-status-msg="]
         if folder:
@@ -234,7 +237,7 @@ class Player:
         log(f"[mpv] {target}")
         if folder:
             threading.Thread(target=self.follow, daemon=True,
-                             args=(self.proc, folder, self.launch, episode)).start()
+                             args=(self.proc, folder, episode)).start()
         try:
             code = self.proc.wait(timeout=STARTED)
         except subprocess.TimeoutExpired:
@@ -247,15 +250,13 @@ class Player:
         out.close()
         return code == 0, said
 
-    def follow(self, proc, folder, launch, episode):
+    def follow(self, proc, folder, episode):
         seen = furthest(proc, f"{folder}/socket")
         proc.wait()
         shutil.rmtree(folder, ignore_errors=True)
-        if launch != self.launch:
-            return
         log(f"[mpv] closed at {seen:.0f}%")
         if seen >= WATCHED:
-            report(episode)
+            marks.add(episode)
 
 
 def furthest(proc, path):
@@ -290,23 +291,87 @@ def furthest(proc, path):
     return most
 
 
-def report(episode):
+def report(mark):
+    """Sends one watch: "marked", "refused" (Starfleet does not have the episode), or None."""
     body = json.dumps({
-        "query": "mutation($showId: ID!, $season: Int, $episode: Int) { addWatchEvent("
-                 "showId: $showId, season: $season, episode: $episode,"
-                 ' platform: "mpv-helper") { id } }',
-        "variables": {k: episode[k] for k in ("showId", "season", "episode")},
+        "query": "mutation($showId: ID!, $season: Int, $episode: Int, $watchedAt: DateTime) {"
+                 " addWatchEvent(showId: $showId, season: $season, episode: $episode,"
+                 ' watchedAt: $watchedAt, platform: "mpv-helper") { id } }',
+        "variables": {k: mark[k] for k in ("showId", "season", "episode", "watchedAt")},
     }).encode()
-    ask = urllib.request.Request(episode["server"] + "/", data=body, method="POST", headers={
-        "Content-Type": "application/json", "Authorization": f"Bearer {episode['token']}",
+    ask = urllib.request.Request(mark["server"] + "/", data=body, method="POST", headers={
+        "Content-Type": "application/json", "Authorization": f"Bearer {mark['token']}",
         "X-LCARS-Client": "mpv-helper"})
     try:
-        with urllib.request.urlopen(ask, timeout=10) as r:
-            errors = json.loads(r.read()).get("errors")
-        what = f"{episode['showId']} S{episode['season']}E{episode['episode']}"
-        log(f"[watched] {what}: {'refused, ' + str(errors) if errors else 'marked'}")
-    except (OSError, ValueError) as e:
-        log(f"[watched] not reported: {e}")
+        try:
+            with urllib.request.urlopen(ask, timeout=10) as r:
+                said = json.loads(r.read())
+        except urllib.error.HTTPError as e:  # an error with an answer says why
+            said = json.loads(e.read())
+        if ((said.get("data") or {}).get("addWatchEvent") or {}).get("id"):
+            return "marked"
+        codes = [(e.get("extensions") or {}).get("code") for e in said.get("errors") or []]
+        return "refused" if "WATCH_NOT_IN_LCARS" in codes else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+class Marks:
+    """The watches to send. On disk until Starfleet has them: the file is the user's alone (it
+    holds the key the browser gave), and gone when nothing waits."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.sending = threading.Lock()
+
+    def waiting(self):
+        try:
+            with open(UNSENT, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return []
+
+    def _write(self, marks):
+        if not marks:
+            if os.path.exists(UNSENT):
+                os.unlink(UNSENT)
+            return
+        os.makedirs(os.path.dirname(UNSENT), exist_ok=True)
+        with open(os.open(UNSENT + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w",
+                  encoding="utf-8") as f:
+            json.dump(marks, f)
+        os.replace(UNSENT + ".new", UNSENT)
+
+    def add(self, episode):
+        at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        with self.lock:
+            # a newer key replaces an older one that may have been refused
+            old = [{**m, "token": episode["token"]} if m["server"] == episode["server"] else m
+                   for m in self.waiting()]
+            self._write([*old, {**episode, "watchedAt": at}])
+        self.send()
+
+    def send(self):
+        with self.sending:
+            for mark in self.waiting():
+                said = report(mark)
+                what = f"{mark['showId']} S{mark['season']}E{mark['episode']}"
+                log(f"[watched] {what}: {said or 'not sent, kept for later'}")
+                if said is None:
+                    continue
+                with self.lock:
+                    key = ("showId", "season", "episode", "watchedAt")
+                    self._write([m for m in self.waiting()
+                                 if any(m[k] != mark[k] for k in key)])
+
+    def keep_sending(self):
+        while True:
+            if self.waiting():
+                self.send()
+            time.sleep(SEND_AGAIN)
+
+
+marks = Marks()
 
 
 # ── The door: this computer, Starfleet's own pages ─────────────────────────────
@@ -402,6 +467,7 @@ def main():
     door.daemon_threads = True
     known = ", ".join(load_config()["servers"]) or "none yet: run the install command from Settings"
     log(f"Starfleet mpv helper {VERSION}, port {PORT}, for {known}")
+    threading.Thread(target=marks.keep_sending, daemon=True).start()
     door.serve_forever()
 
 
