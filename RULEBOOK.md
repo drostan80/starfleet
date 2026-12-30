@@ -466,8 +466,9 @@ An episode can be unaired but watched (pre-air showing, leak…).
     status to something else. **Nowhere else** (calendar, next-up, backlog, airing
     lists…).
   - **Which seasons can be skipped automatically:** a not-yet-tracked season, or
-    one auto-added as planned (Q-J3), or one you set planned, after a warning (Q-J4). A season **auto-added as planned** that the user then moves to
-    skipped is **deleted from AniList/MAL**.
+    one auto-added as planned (Q-J3), or one you set planned, after a warning (Q-J4). A **planned** season
+    moved to skipped, by the user or by a rule, is **deleted from AniList/MAL** `[user 2026-12-30]`;
+    one with an episode watched or a score is left there.
 
 ### 2.3 Sonarr status (relationship detailed in §5)
 

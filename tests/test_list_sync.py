@@ -102,14 +102,35 @@ def test_auto_planned_then_skipped_is_deleted_from_both_lists(conn, monkeypatch)
                         lambda token, entry, **kw: deleted.append(("anilist", entry)))
     monkeypatch.setattr(mal_client, "delete_my_list_status",
                         lambda token, mid: deleted.append(("mal", mid)))
+    conn.execute("UPDATE episode SET state = 'unwatched'")
     conn.execute("UPDATE season SET status = 'skipped', mal_id = 555 WHERE id = 'z-list02'")
     list_sync.delete_if_auto_skipped(conn, "z-list02", "planned")
     assert deleted == [("anilist", 9102), ("mal", 555)]  # R2.10
 
 
-def test_a_season_you_set_is_never_deleted(conn, monkeypatch):
-    monkeypatch.setattr(anilist_client, "fetch_my_list_entry_id",
-                        lambda *a: pytest.fail("must not delete"))
+def test_one_you_skipped_yourself_is_deleted_too(conn, monkeypatch):
+    """The 34 dropped shows, 2026-12-30: 85 entries stayed planned on the lists."""
+    deleted = []
+    monkeypatch.setattr(anilist_client, "fetch_my_list_entry_id", lambda token, aid: 9000 + aid)
+    monkeypatch.setattr(anilist_client, "delete_media_list_entry",
+                        lambda token, entry, **kw: deleted.append(entry))
+    conn.execute("UPDATE episode SET state = 'unwatched'")
     conn.execute("UPDATE season SET status = 'skipped', status_set_manually = 1"
                  " WHERE id = 'z-list02'")
+    list_sync.delete_if_auto_skipped(conn, "z-list02", "planned")
+    assert deleted == [9102]
+
+
+@pytest.mark.parametrize("change", [
+    "UPDATE episode SET state = 'watched' WHERE episode = 3",
+    "UPDATE season SET score = 14 WHERE id = 'z-list02'",
+    "UPDATE season SET anilist_id = 102, status = 'planned' WHERE id = 'z-list01'",
+])
+def test_an_entry_with_something_to_lose_stays(conn, monkeypatch, change):
+    monkeypatch.setattr(anilist_client, "fetch_my_list_entry_id",
+                        lambda *a: pytest.fail("must not delete"))
+    conn.execute("UPDATE episode SET state = 'unwatched'")
+    conn.execute("UPDATE season SET status = 'skipped', status_set_manually = 1"
+                 " WHERE id = 'z-list02'")
+    conn.execute(change)
     list_sync.delete_if_auto_skipped(conn, "z-list02", "planned")

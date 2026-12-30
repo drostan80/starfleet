@@ -265,11 +265,18 @@ def push_progress_for_show(conn, show_id: str) -> None:
 
 
 def delete_if_auto_skipped(conn, season_id: str, old_status: str | None) -> None:
-    """R2.10: a season LCARS added itself as planned, now skipped → deleted
-    from AniList/MAL. One you set yourself (`status_set_manually`) never is."""
+    """R2.10: a planned season, now skipped → deleted from AniList/MAL, whoever skipped it (your
+    pick on the show or the season, or a rule; until 2026-12-30 yours was left there). Kept: one
+    with an episode watched or a score, and an entry another season you follow holds too."""
     season = _season(conn, season_id)
-    if (season is None or season["status"] != "skipped" or old_status != "planned"
-            or season["status_set_manually"]):
+    if season is None or season["status"] != "skipped" or old_status != "planned":
+        return
+    if season["score"] is not None or level_progress(conn, season):
+        return
+    if conn.execute(
+        "SELECT 1 FROM season WHERE id <> ? AND COALESCE(status, 'planned') <> 'skipped'"
+        " AND (anilist_id = ? OR mal_id = ?)",
+        (season_id, season["anilist_id"], season["mal_id"])).fetchone():
         return
     cfg = config.get_current()
     ids = list_ids(conn, season_id)
