@@ -1417,6 +1417,7 @@ function createAnimeCard(item) {
   spinner.className = 'cand-spinner';
   card.appendChild(spinner);
 
+  showPageLink(body, pageOf(item));
   card.appendChild(body);
   return card;
 }
@@ -1508,6 +1509,7 @@ function createTmdbCard(item) {
   spinner.className = 'cand-spinner';
   card.appendChild(spinner);
 
+  showPageLink(body, pageOf(item));
   card.appendChild(body);
   return card;
 }
@@ -1970,6 +1972,19 @@ async function onTmdbChipClick(card, item, status) {
   }
 }
 
+/** "Open in Starfleet" on a card, once the show is there (user 2026-12-30); without one, none. */
+export function showPageLink(host, showId) {
+  host.querySelector('.sf-open')?.remove();
+  if (!showId) return;
+  const a = document.createElement('a');
+  a.className = 'sf-open';
+  a.href = `show.html?id=${encodeURIComponent(showId)}`;
+  a.textContent = 'Open in Starfleet →';
+  a.addEventListener('click', (e) => e.stopPropagation());
+  host.appendChild(a);
+}
+const pageOf = (item) => (!item.removed && effectiveStatus(item) !== 'NOT_IN_LCARS' ? item.lcarsShowId : null);
+
 function refreshCard(card, item) {
   const eff = effectiveStatus(item);
   card.dataset.effectiveStatus = eff;
@@ -1989,6 +2004,7 @@ function refreshCard(card, item) {
     if (item.inReview || item.removed) card.classList.add('tracked');
     countDiscover();
   }
+  showPageLink(card.querySelector('.browse-body') || card, pageOf(item));
   // Re-apply filters in case status changed visibility
   applyFilters();
 }

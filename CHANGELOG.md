@@ -8,6 +8,7 @@ Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` headin
   says Today and brings it back; Next to watch is as before.
 - Add page: a search result shows its cover and where it was found (TheTVDB or TMDB, and through Sonarr or Radarr), with a link to
   its page there.
+- Add page: once a show is in Starfleet, its card has a link to its page: in the search, the seasons and Discover.
 
 ## v0.4.69 — 2026-12-30
 - Dropping or skipping a show, or skipping a season, takes its planned seasons off AniList and MAL too. They stayed there as
