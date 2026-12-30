@@ -6,7 +6,12 @@ Rules live in RULEBOOK.md (absolute); items marked "decision" below are open to 
 
 ## State
 
-- **Prod (tiny): v0.4.68 LIVE** (deployed 2026-12-30 15:42 UTC; tag `v0.4.68`; 2,388 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.68`; compose backup `starfleet.yml.bak-0.4.67`; `lcars.ini.bak-20261230-profile-names`; no migration). One commit per change, each undone alone in a trial (user's wish).
+- **Prod (tiny): v0.4.69 LIVE** (deployed 2026-12-30; tag `v0.4.69`; 2,394 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.69`; compose backup `starfleet.yml.bak-0.4.68`; no migration)
+  - 18 more empty "planned" entries of skipped seasons removed from the lists (the user's skips of 12-28, Ghost in the Shell S2), covered by the export of 12-30.
+  - The user leaves The Eternal Fool's Words of Wisdom on watching: do not touch it.
+  - ❓ Shouzen (`s-n4hecq`, dropped) carries 2014 episode dates: its TVDB link looks wrong.
+  - ❓ The user remembers dropping My Hero Academia and Turkey!, with no trace in the log. If another drop goes missing, look for lost clicks (List page: a status waits 6 s before it is sent).
+- (previous) **v0.4.68** (deployed 2026-12-30 15:42 UTC; tag `v0.4.68`; 2,388 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.68`; compose backup `starfleet.yml.bak-0.4.67`; `lcars.ini.bak-20261230-profile-names`; no migration). One commit per change, each undone alone in a trial (user's wish).
   - **Dropped shows repaired** (`scripts/repair_drops_20261230.py`, snapshot `lcars.db.bak-20261230-pre-drop-repair`): 34 shows dropped with nothing left planned, High School DxD completed (S3 and S4 marked watched 12-30). Found on the way: a season in parts could not stay skipped from the show (Bungo Stray Dogs, 12-28); a drop reached only the last season. The 187 copies hold no drop of My Hero Academia or Turkey!: LCARS had planned their later seasons after a finished S1 (R2.16).
   - 85 "planned" entries of the seasons skipped in that repair removed from AniList (43) and MAL (42), R2.10; both lists exported first (`/db/lists-export-20261230-pre-skipped-removal.json`).
   - ✅ The gap that left them there is fixed in v0.4.69 (`list_sync.delete_if_auto_skipped`).
