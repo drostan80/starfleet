@@ -69,6 +69,22 @@ def _set(conn, season, status: str, changed_by: str, manual: bool, fx: Effects) 
     )
 
 
+def _parts(conn, season_id: str) -> list:
+    return conn.execute(
+        "SELECT * FROM season WHERE parent_id = ? AND kind = 'part' ORDER BY part_number",
+        (season_id,)
+    ).fetchall()
+
+
+def _stop(conn, season, status: str, changed_by: str, manual: bool, fx: Effects) -> None:
+    """A season stopped with its show or an earlier season, and its parts with it (R2.18): parts
+    left planned gave the season its planned back at once (Bungo Stray Dogs, 2026-12-28)."""
+    _set(conn, season, status, changed_by, manual, fx)
+    for part in _parts(conn, season["id"]):
+        if part["status"] != "completed":
+            _set(conn, part, status, changed_by, manual, fx)
+
+
 def level_episodes(conn, season) -> list:
     """The episodes of one level (P1: by its spans)."""
     if season["show_id"] is None:
@@ -559,6 +575,15 @@ def question(conn, status: str, *, show_id: str | None = None, season_id: str | 
         conn.execute("RELEASE question")
 
 
+def _skip_planned_specials(conn, show_id: str, fx: Effects) -> None:
+    """Planned specials the engine added, not ones you set (R2.13c)."""
+    for special in conn.execute(
+        "SELECT * FROM season WHERE show_id = ? AND kind = 'special' AND status_set_manually = 0"
+        " AND COALESCE(status, 'planned') = 'planned'", (show_id,)
+    ).fetchall():
+        _set(conn, special, "skipped", AUTO, False, fx)
+
+
 def _skip_show(conn, show_id: str, changed_by: str, *, confirmed: bool) -> Effects:
     """R2.13b: the last non-skipped season is skipped — or, when a season is in
     progress (watching), that one is dropped after a warning (a) — later
@@ -585,11 +610,6 @@ def _skip_show(conn, show_id: str, changed_by: str, *, confirmed: bool) -> Effec
         if later["season_number"] > after and later["status"] in ("planned", None):
             _set(conn, later, "skipped", changed_by if not in_progress else AUTO,
                  not in_progress, fx)
-    # Planned specials the engine added (not ones you set) stop being followed too (R2.13c).
-    for special in conn.execute(
-        "SELECT * FROM season WHERE show_id = ? AND kind = 'special' AND status_set_manually = 0"
-        " AND COALESCE(status, 'planned') = 'planned'", (show_id,)
-    ).fetchall():
-        _set(conn, special, "skipped", AUTO, False, fx)
+    _skip_planned_specials(conn, show_id, fx)  # they stop being followed too (R2.13c)
     conn.execute("UPDATE show SET skip_picked = 1 WHERE id = ?", (show_id,))
     return fx.merge(after_episodes_changed(conn, show_id, changed_by))
