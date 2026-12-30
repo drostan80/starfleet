@@ -6,7 +6,9 @@ Rules live in RULEBOOK.md (absolute); items marked "decision" below are open to 
 
 ## State
 
-- **Prod (tiny): v0.4.66 LIVE** (deployed 2026-12-30; tag `v0.4.66`; 2,330 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.66`; compose backup `starfleet.yml.bak-0.4.65`; no migration)
+- **Prod (tiny): v0.4.67 LIVE** (deployed 2026-12-30; tag `v0.4.67`; 2,330 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.67`; compose backup `starfleet.yml.bak-0.4.66`; no migration)
+  - Settings, "Android App": link to the latest APK with version and date, from `/ui/apk/version.json`. **Publish an app with `scripts/publish_apk.sh`** (raise versionCode / versionName first). Next app version: report its own version, so Settings can say "update available".
+- (previous) **v0.4.66** (deployed 2026-12-30; tag `v0.4.66`; 2,330 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.66`; compose backup `starfleet.yml.bak-0.4.65`; no migration)
   - 📱 **App 1.1 published** (versionCode 2, same key `0cdaa11c…`, SHA-256 `d5059056…`; previous kept as `starfleet.apk.bak-20261230-pre-1.1`). Auto-download queue (`DownloadQueue.kt`, `DownloadDoneReceiver.kt`): two at a time (setting 1-5), earliest air date first, failed ones to the back, 3 tries then 6 h rest (decisions). Also carries the refused-watch fix of 12-23.
   - Tested on the test phone (debug build, fake server, app closed). 🧪 To check: the user's phone and tablet after installing 1.1, with real files.
 - (previous) **v0.4.65** (deployed 2026-12-30 ~09:41 UTC; tag `v0.4.65`; 2,330 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.65`; compose backup `starfleet.yml.bak-0.4.64`; no migration)
