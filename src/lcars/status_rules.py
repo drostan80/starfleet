@@ -529,6 +529,30 @@ def _last_watched_is_completed(seasons) -> bool:
 def set_show_status(
     conn, show_id: str, status: str, changed_by: str, *, confirmed: bool = False
 ) -> Effects:
+    """A status picked on the show (`_pick_on_show`). Dropped or skipped also skips every season
+    you have not started, earlier ones too, and the specials LCARS planned, and drops what is
+    still being watched: nothing of a show you stopped stays open (R2.13d, 2026-12-30;
+    Twisted-Wonderland kept its S1)."""
+    fx = _pick_on_show(conn, show_id, status, changed_by, confirmed=confirmed)
+    if status not in ("dropped", "skipped"):
+        return fx
+    for season in _tvdb_seasons(conn, show_id):
+        if season["status"] in ("planned", None):
+            _stop(conn, season, "skipped", AUTO, False, fx)
+        elif season["status"] == "watching":
+            _stop(conn, season, "dropped", AUTO, False, fx)
+    _skip_planned_specials(conn, show_id, fx)
+    for special in conn.execute(
+        "SELECT * FROM season WHERE show_id = ? AND kind = 'special' AND status = 'watching'"
+        " AND status_set_manually = 0", (show_id,)
+    ).fetchall():
+        _set(conn, special, "dropped", AUTO, False, fx)
+    return fx.merge(recompute_show(conn, show_id, changed_by))
+
+
+def _pick_on_show(
+    conn, show_id: str, status: str, changed_by: str, *, confirmed: bool = False
+) -> Effects:
     """R2.13a: a status picked on the show applies to its last non-skipped
     season; the show is then derived. R2.13b for skipped, and for any pick on a
     show with skipped seasons. A show with no season takes it as is."""
