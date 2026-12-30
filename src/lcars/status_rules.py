@@ -491,7 +491,7 @@ def set_level_status(
             conn.execute("UPDATE season SET status_set_manually = 1 WHERE id = ?", (s["id"],))
     else:
         for s in later:
-            _set(conn, s, "skipped", AUTO, False, fx)
+            _stop(conn, s, "skipped", AUTO, False, fx)
     if show_id:
         fx.merge(after_episodes_changed(conn, show_id, changed_by))
     return fx
@@ -512,6 +512,10 @@ def watched_in_skipped_season(conn, show_id: str, season_number: int | None,
     ).fetchone()
     if season is not None and season["status"] == "skipped":
         _set(conn, season, "watching", changed_by, False, fx)
+        for part in _parts(conn, season["id"]):  # or it is skipped again
+            if part["status"] == "skipped" and any(
+                    e["state"] == "watched" for e in level_episodes(conn, part)):
+                _set(conn, part, "watching", changed_by, False, fx)
         _clear_skip_picked(conn, show_id)
     return fx
 
@@ -620,7 +624,7 @@ def _skip_show(conn, show_id: str, changed_by: str, *, confirmed: bool) -> Effec
     seasons = _tvdb_seasons(conn, show_id)
     if in_progress:
         target = in_progress[-1]
-        _set(conn, target, "dropped", changed_by, True, fx)
+        _stop(conn, target, "dropped", changed_by, True, fx)
         after = target["season_number"]
     else:
         # Every planned season after the last one you watched is skipped;
@@ -629,8 +633,8 @@ def _skip_show(conn, show_id: str, changed_by: str, *, confirmed: bool) -> Effec
         after = watched[-1]["season_number"] if watched else 0
     for later in seasons:
         if later["season_number"] > after and later["status"] in ("planned", None):
-            _set(conn, later, "skipped", changed_by if not in_progress else AUTO,
-                 not in_progress, fx)
+            _stop(conn, later, "skipped", changed_by if not in_progress else AUTO,
+                  not in_progress, fx)
     _skip_planned_specials(conn, show_id, fx)  # they stop being followed too (R2.13c)
     conn.execute("UPDATE show SET skip_picked = 1 WHERE id = ?", (show_id,))
     return fx.merge(after_episodes_changed(conn, show_id, changed_by))
