@@ -3,6 +3,11 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.65 — 2026-12-30
+- Show page, adding or changing a service's ID: every service has a link to its own search, and TMDB, TVDB, IMDb, AniList, MAL,
+  AniDB and TVmaze list what they have under any of the show's titles. Each match opens its page, to check it is the same show,
+  and says anime or live action, country and year where the site tells. "Use" takes its ID; nothing is saved before ✓.
+
 ## v0.4.64 — 2026-12-30
 - Show pages list seasons, parts and films from old to new, so every episode reads in order from top to bottom.
 - Only the season you are in the middle of starts open; with none, the next one to watch. A finished part is closed.

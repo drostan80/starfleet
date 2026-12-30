@@ -22,7 +22,7 @@ import {
   setShowSynopsis, setEpisodeSynopsis, fetchSynopsisCandidates,
   linkShowExternalId, unlinkShowExternalId, refreshShowMetadata,
   setEpisodeNumber, splitSeason, setDisplayTitle, searchAniList,
-  amendShowArrLink, linkAniDb,
+  amendShowArrLink, linkAniDb, gql,
 } from './api.js?v=46';
 import {
   fmtEpBadge, availState, showBanner, hideBanner, launchMpv, episodeCtx,
@@ -44,6 +44,7 @@ import { takeWatchBack } from './unwatch.js?v=12';
 import { openArtPicker } from './art-picker.js?v=23';
 import { openAirEditor, airEditable } from './air-edit.js?v=4';
 import { planCards } from './season-order.js?v=1';
+import { finder, searchLink, SEARCHED } from './ext-search.js?v=1';
 
 /* ── Constants ───────────────────────────────────────────── */
 
@@ -475,63 +476,13 @@ function renderExtBadges(container, show, cfg) {
   }
 }
 
-/* ── TMDB auto-search for external IDs ──────────────────── */
-
-/** TMDB search URLs for manual fallback (when API finds nothing). */
-const TMDB_SEARCH_URLS = {
-  tmdb: (q, shape) => `https://www.themoviedb.org/search/${shape === 'MOVIE' ? 'movie' : 'tv'}?query=${encodeURIComponent(q)}`,
-  tvdb: q => `https://thetvdb.com/search?query=${encodeURIComponent(q)}`,
-  imdb: q => `https://www.imdb.com/find/?q=${encodeURIComponent(q)}`,
-};
-
-/**
- * Search TMDB for a show by title and return external IDs for tmdb/tvdb/imdb.
- * Returns { tmdb, tvdb, imdb } where each is { id, url } or null.
- */
-async function searchTmdbExternalIds(title, mediaShape, apiKey) {
-  if (!apiKey) return null;
-
-  const isJwt = apiKey.startsWith('eyJ');
-  const headers = isJwt ? { Authorization: `Bearer ${apiKey}` } : {};
-  const tmdbFetch = (path, extraParams = {}) => {
-    const params = new URLSearchParams(extraParams);
-    if (!isJwt) params.set('api_key', apiKey);
-    return fetch(`https://api.themoviedb.org/3${path}?${params}`, { headers });
-  };
-
-  try {
-    const type = mediaShape === 'MOVIE' ? 'movie' : 'tv';
-
-    // 1. Search by title
-    const searchRes = await tmdbFetch(`/search/${type}`, { query: title, page: 1 });
-    if (!searchRes.ok) return null;
-    const searchData = await searchRes.json();
-    const firstResult = searchData.results?.[0];
-    if (!firstResult) return null;
-
-    const tmdbId = String(firstResult.id);
-    const result = {
-      tmdb: { id: tmdbId, url: SVC_URL_TEMPLATES.tmdb(tmdbId, mediaShape) },
-      tvdb: null,
-      imdb: null,
-    };
-
-    // 2. Fetch external IDs from TMDB to get IMDb + TVDB
-    const extRes = await tmdbFetch(`/${type}/${tmdbId}/external_ids`);
-    if (extRes.ok) {
-      const extData = await extRes.json();
-      if (extData.imdb_id) {
-        result.imdb = { id: extData.imdb_id, url: SVC_URL_TEMPLATES.imdb(extData.imdb_id) };
-      }
-      if (extData.tvdb_id) {
-        result.tvdb = { id: String(extData.tvdb_id), url: SVC_URL_TEMPLATES.tvdb(String(extData.tvdb_id)) };
-      }
-    }
-
-    return result;
-  } catch {
-    return null;
-  }
+/** The site's own search page, with the show's title typed in. */
+function siteSearchLink(service, show, text = `Search ${SVC_NAMES[service] || service} ↗`) {
+  const href = searchLink(service, show);
+  if (!href) return null;
+  const a = el('a', 'sp-ext-search-link', text);
+  Object.assign(a, { href, target: '_blank', rel: 'noopener noreferrer', title: `Search ${SVC_NAMES[service]} for this show` });
+  return a;
 }
 
 /**
@@ -589,6 +540,8 @@ function openAmendPanel(container, show, cfg) {
         delBtn.disabled = false;
       }
     });
+    const lookUp = siteSearchLink(ext.service, show, 'Search ↗');
+    if (lookUp) row.appendChild(lookUp);
     row.appendChild(delBtn);
 
     panel.appendChild(row);
@@ -762,11 +715,6 @@ function openExtEditor(container, show, cfg, service, extId, url) {
   urlWrap.appendChild(verifyLink);
   editor.appendChild(urlWrap);
 
-  // Status indicator for auto-search
-  const searchStatus = el('span', 'sp-ext-search-status');
-  searchStatus.hidden = true;
-  editor.appendChild(searchStatus);
-
   // AniDB-only extra fields: linkAniDb (unlike linkShowExternalId) can
   // also seed an anime_list_entry TVDB season/episode-offset mapping —
   // needed for the AniDB↔TVDB episode-numbering bridge, not just the
@@ -816,64 +764,71 @@ function openExtEditor(container, show, cfg, service, extId, url) {
     }
     updateVerifyLink();
   }
-  idInput.addEventListener('input', autoFillUrl);
+  idInput.addEventListener('input', () => { autoFillUrl(); redraw(); });
   urlInput.addEventListener('input', updateVerifyLink);
 
-  /** Auto-search TMDB for the selected service's ID. */
-  const AUTO_SEARCH_SVCS = new Set(['tmdb', 'tvdb', 'imdb']);
-  let _cachedSearch = null; // cache the TMDB search result across service switches
+  // What the service has for this show: each title opens its page there, to check it is the same
+  // show, and "Use" puts its ID in the fields above. Nothing is saved before ✓.
+  const matches = el('div', 'sp-ext-matches');
+  matches.hidden = true;
+  const find = finder(show, { tmdbKey: cfg.tmdb_api_key, gql, urls: SVC_URL_TEMPLATES });
 
-  async function autoSearchForService(svc) {
-    if (!AUTO_SEARCH_SVCS.has(svc) || !cfg.tmdb_api_key) return;
+  let taken = null; // the ID last put in the field from the list
+  const take = (m) => { taken = idInput.value = m.id; urlInput.value = m.url; updateVerifyLink(); };
 
-    // Show searching status
-    searchStatus.textContent = 'Searching…';
-    searchStatus.hidden = false;
+  function matchRow(m) {
+    const row = el('div', 'sp-ext-match');
+    const link = el('a', 'sp-ext-match-title', `${m.title} ↗`);
+    Object.assign(link, { href: m.url, target: '_blank', rel: 'noopener noreferrer', title: m.text || 'Open its page to check it' });
+    const other = m.other && m.other !== m.title ? m.other : null;
+    const facts = el('span', 'sp-ext-match-facts', [other, m.kind, m.country, m.year, `ID ${m.id}`].filter(Boolean).join(' · '));
+    const use = el('button', 'sp-ext-use', 'Use');
+    use.type = 'button';
+    const chosen = () => { use.textContent = idInput.value.trim() === m.id ? '✓ In use' : 'Use'; };
+    use.addEventListener('click', () => { take(m); redraw(); });
+    row.append(use, link, facts);
+    if (m.note) row.append(el('span', 'sp-ext-match-note', `✓ ${m.note}`));
+    row.chosen = chosen; chosen();
+    return row;
+  }
+  const redraw = () => { for (const r of matches.querySelectorAll('.sp-ext-match')) r.chosen(); };
 
+  async function showMatches(svc) {
+    const site = siteSearchLink(svc, show);
+    matches.hidden = !site;
+    if (!site) return;
+    const status = el('span', 'sp-ext-search-status', SEARCHED.has(svc) ? 'Searching…' : 'Not searched from here: use the link, then paste the ID.');
+    const foot = el('div', 'sp-ext-match-foot');
+    foot.append(status, site);
+    matches.replaceChildren(foot);
+    const current = () => matches.contains(foot); // another service was picked meanwhile
+    if (svc === 'syoboi') {
+      const native = await find.nativeTitle().catch(() => null);
+      if (native && current()) site.href = searchLink(svc, show, native);
+    }
+    if (!SEARCHED.has(svc)) return;
     try {
-      // Use cached result if available (same show, same search)
-      if (!_cachedSearch) {
-        _cachedSearch = await searchTmdbExternalIds(show.displayTitle, show.mediaShape, cfg.tmdb_api_key);
-      }
-
-      if (_cachedSearch && _cachedSearch[svc]) {
-        const match = _cachedSearch[svc];
-        idInput.value = match.id;
-        urlInput.value = match.url;
-        updateVerifyLink();
-        searchStatus.textContent = 'Found — verify ↗';
-        searchStatus.className = 'sp-ext-search-status sp-ext-search-ok';
-      } else {
-        // No match — show link to search manually
-        searchStatus.textContent = '';
-        searchStatus.className = 'sp-ext-search-status sp-ext-search-miss';
-        if (TMDB_SEARCH_URLS[svc]) {
-          const searchLink = el('a', 'sp-ext-search-link');
-          searchLink.textContent = `Search ${SVC_NAMES[svc] || svc} ↗`;
-          searchLink.href = TMDB_SEARCH_URLS[svc](show.displayTitle, show.mediaShape);
-          searchLink.target = '_blank';
-          searchLink.rel = 'noopener noreferrer';
-          searchStatus.appendChild(searchLink);
-        } else {
-          searchStatus.textContent = 'Not found';
-        }
-      }
-    } catch {
-      searchStatus.textContent = 'Search failed';
-      searchStatus.className = 'sp-ext-search-status sp-ext-search-miss';
+      const found = await find.find(svc);
+      if (!current()) return;
+      if (!service && !idInput.value.trim() && found[0]?.exact) take(found[0]);
+      matches.prepend(...found.map(matchRow));
+      status.textContent = !found.length ? 'Nothing found.' : 'Open a title to check it is the same show.';
+      status.classList.toggle('sp-ext-search-miss', !found.length);
+    } catch (err) {
+      if (!current()) return;
+      status.textContent = `Search failed (${err.message}).`;
+      status.classList.add('sp-ext-search-miss');
     }
   }
 
   svcSelect.addEventListener('change', () => {
     customSvcInput.hidden = svcSelect.value !== '__custom__';
-    searchStatus.hidden = true;
+    // another service: the ID taken for the one before is not its ID (one typed by hand stays)
+    if (idInput.value && idInput.value === taken) idInput.value = urlInput.value = '';
     updateAnidbFieldsVisibility();
     // Auto-fill URL from template when ID is present
     autoFillUrl();
-    // Auto-search for tmdb/tvdb/imdb services
-    if (!service && AUTO_SEARCH_SVCS.has(svcSelect.value)) {
-      autoSearchForService(svcSelect.value);
-    }
+    showMatches(svcSelect.value);
   });
 
   // If adding and no url yet, try auto-fill after selecting service
@@ -1009,7 +964,9 @@ function openExtEditor(container, show, cfg, service, extId, url) {
   actions.appendChild(cancelBtn);
 
   editor.appendChild(actions);
+  editor.appendChild(matches);
   container.appendChild(editor);
+  if (service) showMatches(service);
 
   // Focus the first relevant input
   if (service) idInput.focus();

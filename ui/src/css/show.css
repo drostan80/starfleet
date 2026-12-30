@@ -347,6 +347,19 @@
 }
 .sp-ext-search-link:hover { text-decoration: underline; }
 
+/* What the service has for this show: open a title to check it, "Use" takes its ID */
+.sp-ext-matches { width: 100%; display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
+.sp-ext-matches[hidden] { display: none; }
+.sp-ext-match, .sp-ext-match-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-family: var(--font-ui); font-size: 13px; }
+.sp-ext-match { padding: 5px 0; border-top: 1px solid var(--border); }
+.sp-ext-match-title { color: var(--accent); text-decoration: none; overflow-wrap: anywhere; }
+.sp-ext-match-title:hover { text-decoration: underline; }
+.sp-ext-match-facts { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.sp-ext-match-note { color: var(--st-watching); font-size: 12px; }
+.sp-ext-use { min-width: 58px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-3); color: var(--text); cursor: pointer; font-size: 12px; padding: 3px 8px; }
+.sp-ext-use:hover { border-color: var(--accent); color: var(--accent); }
+.sp-ext-match-foot .sp-ext-search-status, .sp-ext-match-foot .sp-ext-search-link { font-size: 12px; white-space: normal; }
+
 /* Wide icons (wordmark logos like TMDB, IMDb) */
 .sp-ext-badge-icon.wide { width: 40px; border-radius: 6px; }
 .sp-ext-badge-icon.extra-wide { width: 60px; border-radius: 6px; }
