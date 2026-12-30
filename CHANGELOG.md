@@ -3,6 +3,10 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.71 — 2026-12-30
+
+- Calendar views load faster: each show's details are sent once, not again with every episode.
+
 ## v0.4.70 — 2026-12-30
 - Spotlight: the list is set apart by day, with today always in it, and it opens on today, in the middle. The button that said Now
   says Today and brings it back; Next to watch is as before.

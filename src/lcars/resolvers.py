@@ -864,6 +864,12 @@ def resolve_show(_, info, id):
     return _get_show(db.get_connection(), id)
 
 
+@query.field("showsById")
+def resolve_shows_by_id(_, info, ids):
+    conn = db.get_connection()
+    return [show for i in dict.fromkeys(ids) if (show := _get_show(conn, i))]
+
+
 @query.field("shows")
 def resolve_shows(_, info, **page_args):
     return pagination.paginate(db.get_connection(), "show", "1 = 1", (), **page_args)

@@ -102,17 +102,24 @@ const EPISODES_IN_RANGE_QUERY = `
         seasonEntity { id malId status posterUrl bannerUrl }
         listEntry { anilistId malId }
         watchEvents(last: 1) { edges { node { id } } }
-        show {
-          id displayTitle titleEnglish status score mediaShape trackingSpace tracked
-          totalEpisodes posterUrl bannerUrl watchedEpisodeCount availableEpisodeCount
-          durationMinutes
-          specialPosterUrl ovaPosterUrl bonusMoviePosterUrl
-          externalIds(first: 20) {
-            edges { node { service externalId url } }
-          }
-        }
+        show { id }
       }}
       pageInfo { hasNextPage endCursor }
+    }
+  }
+`;
+
+/** The shows of those episodes, each asked for once: they were most of the wait (2026-12-30). */
+const CALENDAR_SHOWS_QUERY = `
+  query CalendarShows($ids: [ID!]!) {
+    showsById(ids: $ids) {
+      id displayTitle titleEnglish status score mediaShape trackingSpace tracked
+      totalEpisodes posterUrl bannerUrl watchedEpisodeCount availableEpisodeCount
+      durationMinutes
+      specialPosterUrl ovaPosterUrl bonusMoviePosterUrl
+      externalIds(first: 20) {
+        edges { node { service externalId url } }
+      }
     }
   }
 `;
@@ -137,7 +144,12 @@ export async function fetchEpisodesInRange(start, end) {
     after = connection.pageInfo.endCursor;
   }
 
-  return episodes;
+  if (!episodes.length) return episodes;
+  const ids = [...new Set(episodes.map((ep) => ep.show.id))];
+  const { showsById } = await gql(CALENDAR_SHOWS_QUERY, { ids });
+  const shows = new Map(showsById.map((show) => [show.id, show]));
+  for (const ep of episodes) ep.show = shows.get(ep.show.id);
+  return episodes.filter((ep) => ep.show); // one removed in between
 }
 
 /* ── Mutations ────────────────────────────────────────────── */

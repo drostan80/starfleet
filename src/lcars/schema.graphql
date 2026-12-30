@@ -1829,6 +1829,8 @@ type SeasonDownload {
 
 type Query {
   show(id: ID!): Show
+  "These shows, in the order asked; an unknown id is left out. For a list whose rows share shows: each is sent once."
+  showsById(ids: [ID!]!): [Show!]!
   "What downloadSeason would find in Sonarr. Asks Sonarr; changes nothing."
   seasonDownload(seasonId: ID!): SeasonDownload!
   "Every known schedule per season of the show, from every source, to choose between (setSeasonAirSchedule)."
