@@ -6,7 +6,11 @@ Rules live in RULEBOOK.md (absolute); items marked "decision" below are open to 
 
 ## State
 
-- **Prod (tiny): v0.4.69 LIVE** (deployed 2026-12-30; tag `v0.4.69`; 2,394 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.69`; compose backup `starfleet.yml.bak-0.4.68`; no migration)
+- **Prod (tiny): v0.4.70 LIVE** (deployed 2026-12-30; tag `v0.4.70`; 2,395 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.70`; compose backup `starfleet.yml.bak-0.4.69`; no migration)
+  - Spotlight set apart by day, opens on today. Add page: cover, where a result was found, "Open in Starfleet". The search asks Sonarr, TheTVDB and Radarr only: AniList in it is an offer the user has not answered.
+  - **Status review, 12-30:** none of the 263 seasons dropped on AniList in August is planned now. The wrong "planned" ones came from ten entries put on AniList as planned on 2026-04-03 05:37-05:39, and from R2.16 after a finished season. The user looked at the rest: "it should be ok now, leave as is".
+  - Monogatari (`s-98vqzg`): S5-S7 skipped and unmarked (23 false marks), S5 and S6 taken off the lists; Uji ni wa Monogatari ga Aru stays skipped, its scored 2024 entry left on the lists.
+- (previous) **v0.4.69** (deployed 2026-12-30; tag `v0.4.69`; 2,394 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.69`; compose backup `starfleet.yml.bak-0.4.68`; no migration)
   - 18 more empty "planned" entries of skipped seasons removed from the lists (the user's skips of 12-28, Ghost in the Shell S2), covered by the export of 12-30.
   - The user leaves The Eternal Fool's Words of Wisdom on watching: do not touch it.
   - ❓ Shouzen (`s-n4hecq`, dropped) carries 2014 episode dates: its TVDB link looks wrong.
