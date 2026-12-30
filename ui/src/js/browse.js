@@ -17,13 +17,13 @@ import {
   browseSeasonalAnime, browseStudio, searchStudios, browseTmdb,
   searchArrCandidates, addShowWithArr, addShow, skipShow,
   setStatus, setSeasonStatus, setSeasonMapping, placeSeason, fetchShow, fetchAllShows, resolveReviewChoice,
-} from './api.js?v=47';
-import { showBanner } from './calendar.js?v=100';
+} from './api.js?v=48';
+import { showBanner } from './calendar.js?v=101';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_6, STATUS_LABELS as PICKER_LABELS, STATUS_ICON_CLASS, withConfirmation,
 } from './status-picker.js?v=4';
-import { remindKeep } from './keep.js?v=19';
+import { remindKeep } from './keep.js?v=20';
 import { _anilistSvg, _malSvg, _tvdbSvg, _imdbSvg, _tmdbMarkSvg, _tvmazeMarkSvg, _anidbMarkSvg, _syoboiSvg } from './icons.js?v=18';
 
 // ── Constants ────────────────────────────────────────────
@@ -659,9 +659,10 @@ async function fetchPage(page) {
   updateLoadingState();
   try {
     let result;
+    const of = studio, season = currentSeason, year = currentYear;
+    const ask = () => (of ? browseStudio(of.id, page) : browseSeasonalAnime(season, year, page));
     if (browseType === 'anime') {
-      result = studio ? await browseStudio(studio.id, page)
-        : await browseSeasonalAnime(currentSeason, currentYear, page);
+      result = await ask();
     } else {
       const mediaType = browseType === 'tv' ? 'TV' : browseType === 'movie' ? 'MOVIE' : 'ALL';
       result = await browseTmdb(tmdbYear, currentMonth, mediaType, page);
@@ -677,6 +678,7 @@ async function fetchPage(page) {
     // Show/hide degraded-service banner for MAL fallback
     _showSourceBanner(result.source);
     if (view === 'discover') renderDiscover(result.items, page === 1); else renderCards();
+    if (browseType === 'anime') laterLinks(result.items, ask);
   } catch (err) {
     if (no !== fetchNo) return;
     if (page > 1) { hasNextPage = false; showBanner(`Could not load more: ${err.message}`, 'error'); return; }
@@ -689,6 +691,32 @@ async function fetchPage(page) {
       loadMoreIfSeen();
     }
   }
+}
+
+const linksOf = new WeakMap(); // item → the service icons on its card
+
+/** The TVDB icons take the server a while: the page does not wait for them, they are put on after. */
+async function laterLinks(shown, ask) {
+  for (const wait of [3000, 9000]) {
+    const lacking = shown.filter((i) => !i.tvdbId && linksOf.has(i));
+    if (!lacking.length) return;
+    await new Promise((done) => setTimeout(done, wait));
+    if (!items.includes(shown[0]) || resultsEl.hidden) return; // another season meanwhile
+    let found;
+    try { found = (await ask()).items; } catch { return; }
+    for (const item of lacking) {
+      const id = found.find((f) => (item.anilistId ? f.anilistId === item.anilistId : f.malId === item.malId))?.tvdbId;
+      if (!id) continue;
+      item.tvdbId = id;
+      const old = linksOf.get(item), links = animeLinks(item);
+      old?.replaceWith(links);
+    }
+  }
+}
+function animeLinks(item) {
+  const links = buildBrowseLinks({ anilist: item.anilistId, mal: item.malId, tvdb: item.tvdbId, imdb: item.imdbId, tmdb: item.tmdbId });
+  linksOf.set(item, links);
+  return links;
 }
 
 // ── Discover: what you have not decided on yet ───────────
@@ -766,7 +794,7 @@ function createDiscoverCard(item) {
   open.setAttribute('aria-label', `About ${name}`);
   const about = make('div', 'disc-about');
   about.append(make('p', 'disc-genres', item.genres?.join(', ')), make('p', '', plain(item.description || item.overview) || 'No description yet.'));
-  const links = buildBrowseLinks({ anilist: item.anilistId, mal: item.malId, tvdb: item.tvdbId, imdb: item.imdbId, tmdb: anime ? item.tmdbId : null });
+  const links = anime ? animeLinks(item) : buildBrowseLinks({ tvdb: item.tvdbId, imdb: item.imdbId });
   if (!anime) {
     const a = make('a', 'disc-link', 'Open on TMDB');
     a.href = `https://www.themoviedb.org/${item.mediaType === 'MOVIE' ? 'movie' : 'tv'}/${item.tmdbId}`; a.target = '_blank'; a.rel = 'noopener noreferrer';
@@ -1393,13 +1421,7 @@ function createAnimeCard(item) {
   }
 
   // Service links (AniList, MAL, TVDB, IMDB, TMDB)
-  const links = buildBrowseLinks({
-    anilist: item.anilistId,
-    mal: item.malId,
-    tvdb: item.tvdbId,
-    imdb: item.imdbId,
-    tmdb: item.tmdbId,
-  });
+  const links = animeLinks(item);
   body.appendChild(links);
 
   // Radial status picker on cover

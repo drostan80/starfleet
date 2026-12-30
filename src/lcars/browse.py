@@ -20,6 +20,7 @@ import difflib
 import logging
 import re
 import sqlite3
+import threading
 import time
 
 from lcars import anilist_client, fribb, mal_client, sonarr_client, tvdb_client
@@ -484,12 +485,21 @@ async def skip_what_follows_stopped(conn, result: dict) -> None:
                         lcars_season_status=match["season_status"])
 
 
-async def add_tvdb_links(items: list[dict], wait: float = 2.0) -> None:
+async def add_tvdb_links(items: list[dict], wait: float = 0.1) -> None:
     """The TVDB ids Sonarr knows, for the link icons. One question per title, up to 50 for a page,
     which froze LCARS for as long as 33 s (2026-12-23). They need no database, so they run in a
-    thread; the page waits `wait` seconds at most, and what is found later is there next time."""
-    work = asyncio.create_task(asyncio.to_thread(_enrich_tvdb_via_sonarr, items))
+    thread; the page waits `wait` seconds at most (it was 2: most of the page's wait). What is found
+    later is there when the page asks again, a moment after it is drawn (browse.js)."""
+    work = asyncio.create_task(asyncio.to_thread(_look_up_links, items))
     await asyncio.wait({work}, timeout=wait)
+
+
+_links_lock = threading.Lock()
+
+
+def _look_up_links(items: list[dict]) -> None:
+    with _links_lock:  # a second question for the page finds the first one's answers
+        _enrich_tvdb_via_sonarr(items)
 
 
 class _TitleSearch:
