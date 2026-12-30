@@ -9,7 +9,8 @@ without spans yet falls back to its TVDB season's episodes.
          season skipped → skipped; a season watching with only planned ones
          after it → watching (2026-12-30).
 - R2.13a a status picked on the show applies to that last season; watching to
-         the season you are at (`_season_to_watch`, 2026-12-30).
+         the season you are at (`_season_to_watch`, 2026-12-30), and completed,
+         paused and dropped too while one is in progress.
 - R2.14  planned + an episode watched → watching (the only automatic path);
          that watch taken back → as it was before (`after_unwatch`).
 - R2.15  every episode of a level watched → completed, also when paused or
@@ -530,6 +531,12 @@ def set_show_status(
         if target is not None:
             _clear_skip_picked(conn, show_id)
             return set_level_status(conn, target["id"], status, changed_by, confirmed=confirmed)
+    if status in ("completed", "paused", "dropped") and seasons:
+        at = _at(seasons)
+        if at is not None and at["status"] in ("watching", "paused"):
+            # R2.13a (2026-12-30): the season in progress, only planned or skipped ones follow it
+            _clear_skip_picked(conn, show_id)
+            return set_level_status(conn, at["id"], status, changed_by, confirmed=confirmed)
     if has_skipped and status in ("completed", "watching", "planned"):
         # R2.13b (2)/(b): these go on the show's last season, skipped or not.
         _clear_skip_picked(conn, show_id)

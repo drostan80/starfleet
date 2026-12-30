@@ -1054,12 +1054,13 @@ function renderHero(show, root, cfg) {
     statusLabel.textContent = STATUS_LABELS[s] || s || '—';
   }).observe(btnWrap, { attributes: true, attributeFilter: ['data-status'] });
 
-  // When show is marked COMPLETED, offer to bulk-mark all episodes as watched
+  // The status went on one of the show's seasons (R2.13a): draw them again. When that completed the
+  // whole show, offer to mark what is left (earlier seasons, specials) as watched.
   btnWrap.addEventListener('status-confirmed', async (e) => {
-    if (e.detail.status !== 'COMPLETED') { // it went on one of the seasons: draw them again
-      window.dispatchEvent(new CustomEvent('starfleet:refresh-after-watch'));
-      return;
-    }
+    window.dispatchEvent(new CustomEvent('starfleet:refresh-after-watch'));
+    if (e.detail.status !== 'COMPLETED') return;
+    try { show = await fetchShow(show.id); } catch { return; }
+    if (show.status !== 'COMPLETED') return;
     const allEps = show.episodes || [];
     const unwatched = allEps.filter(ep => {
       const isWatched = isSeen(ep);
@@ -1091,6 +1092,7 @@ function renderHero(show, root, cfg) {
     countLabels.forEach(f => f());
     showBanner(`✓ ${ok} marked watched${fail ? `, ${fail} failed` : ''}`, fail ? 'error' : 'ok');
     setTimeout(hideBanner, 3000);
+    window.dispatchEvent(new CustomEvent('starfleet:refresh-after-watch'));
   });
 
   metaRow.appendChild(statusWrap);
