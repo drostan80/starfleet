@@ -6,7 +6,10 @@ Rules live in RULEBOOK.md (absolute); items marked "decision" below are open to 
 
 ## State
 
-- **Prod (tiny): v0.4.64 LIVE** (deployed 2026-12-30 08:38 UTC; tag `v0.4.64`; 2,318 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.64`; compose backup `starfleet.yml.bak-0.4.63`; no migration; show page validated by the user on the test server)
+- **Prod (tiny): v0.4.65 LIVE** (deployed 2026-12-30 ~09:41 UTC; tag `v0.4.65`; 2,330 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.65`; compose backup `starfleet.yml.bak-0.4.64`; no migration)
+  - **ID editor on the show page** (`ext-search.js`): matches as links to check, from all the show's titles and its other IDs; a search link for every service. User: matches must always be links, as an anime and a drama can share a name.
+  - Not confirmed: the AniDB and Syoboi search links (both refuse automated requests, so untested from here).
+- (previous) **v0.4.64** (deployed 2026-12-30 08:38 UTC; tag `v0.4.64`; 2,318 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.64`; compose backup `starfleet.yml.bak-0.4.63`; no migration; show page validated by the user on the test server)
   - **Show page** (`season-order.js`): old to new; only what you are in the middle of starts open, else the next season to watch (decision). A mini group is one block after the card it starts in.
   - **Rules changed** (user 12-30): R2.13, R2.13a, R2.14, R2.16. Banshee S4 set back to planned by hand.
   - **R2.10 bug fixed:** `followed_sql` never saw skipped parts, minis and specials (it read `episode.season_id`, not the spans).
