@@ -10,6 +10,14 @@ Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` headin
 - The helper answers only this computer and only your Starfleet's pages, and plays only its files. Before, any website or device
   could send it an address.
 - Settings shows whether the helper runs, its version, and when there is a newer one.
+- An episode seen past 90% is marked watched also when you start the next one. A mark that cannot be sent is kept and sent later.
+- Completed, paused or dropped picked on a show goes to the season you are watching, not to the last one.
+- Dropping or skipping a show stops all of it: every season you have not started is skipped, earlier ones too. Before, only the
+  last one was, and the others stayed planned.
+- A season in parts stays skipped or dropped. It went back to planned at once, because its parts were left planned.
+- Watching set on a season in parts goes to the part you are at, not to every unfinished part.
+- New shows and films: the Sonarr and Radarr quality profile is set by name, so one made again is still found. A missing one is
+  named, with those that exist.
 
 ## v0.4.67 — 2026-12-30
 - Settings has a link to the latest Android app, with its version and the day it was published. In the app it opens the phone's

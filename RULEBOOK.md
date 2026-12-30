@@ -492,6 +492,8 @@ An episode can be unaired but watched (pre-air showing, leak…).
   - `[user 2026-12-30]` **Watching** goes to the season in progress (watching or paused), otherwise
     to the next planned one, never to a later one: you watch one season at a time. With neither, the
     last season as before (R2.13b (2)).
+  - `[user 2026-12-30]` **Completed, paused and dropped** go to the season in progress too (watching
+    or paused) when there is one: S1 watched, S2–S4 planned, completed picked on the show completes S1.
 - **R2.13b Skipped picked on the show** `[clarified 2026-09-28, Q-W]`: R2.13a applies
   (the last non-skipped season becomes skipped), **but the show as a whole is
   dropped** — the one exception to "a show has the status of its last non-skipped
@@ -530,6 +532,10 @@ An episode can be unaired but watched (pre-air showing, leak…).
   what turns them skipped, R2.16). Same end state as skipped picked on the show (R2.13b);
   the show-level "dropped" ends under R2.13b (c). A last season that is *not* completed is
   unchanged: the pick goes on that season (R2.13a).
+- **R2.13d** `[user 2026-12-30]` **Dropping or skipping a show stops all of it:** besides the season the
+  pick goes on, every season you have not started becomes skipped, earlier ones too, with their
+  parts, and so do the specials LCARS planned. A season or special still being watched is dropped.
+  Completed and paused ones keep their status. Nothing of a dropped or skipped show stays open.
 - **R2.14** Season planned + one episode set watched → season watching. This is
   the **only** automatic path to watching (R2.6). `[clarified 2026-09-27, Q-B]`
   `[decided 2026-10-06]` **Season 0 is exempt** (specials, OVAs, films of a series: the levels of
@@ -587,6 +593,9 @@ An episode can be unaired but watched (pre-air showing, leak…).
   - Status set on the TVDB season cascades to its parts, **except a part already
     completed stays completed**. E.g. S2 set dropped: part 1 completed → stays
     completed, part 2 → dropped; part 1 not completed → both dropped.
+  - `[user 2026-12-30]` **Watching** set on the TVDB season goes to **one** part: the one in
+    progress, else the first not finished. The others keep their status, or become planned when the
+    season had been paused, dropped or skipped.
   - Status of the TVDB season from its parts: part 1 completed + part 2 planned →
     season **watching** → show watching (R2.13).
 
@@ -1062,3 +1071,5 @@ Asked 2026-09-27. Answers move into the rules above and are logged in §10.
 - 2026-12-27 — R1.0b (a date its source has withdrawn is removed).
 - 2026-12-28 — R1.11d (a part keeps its episodes when the numbers move).
 - 2026-12-30 — R2.13 (a season watched with only planned ones after it: the show reads watching), R2.13a (watching picked on the show goes to the season you are at), R2.14 (a watch taken back gives the season its status back), R2.16 (skipping a season always asks about the later ones).
+- 2026-12-30 — R2.13a (completed, paused and dropped picked on the show go to the season in progress), R2.18 (watching set on a season goes to the part you are at).
+- 2026-12-30 — R2.13d (dropping or skipping a show skips every season not started, with its parts).
