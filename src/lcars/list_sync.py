@@ -189,6 +189,8 @@ def review_differences(conn, season, service: str, ext: int, count, check_status
     # clamped, which is expected and nothing to review.
     total = season["episode_total"]
     expected = min(count, total) if (count is not None and total) else count
+    if season["status"] == base.get("status") == "completed":
+        expected = None  # finished on both: only their counting differs (DxD Hero: 13 and 12)
     if expected is not None and base.get("progress") not in (None, expected):
         differs.append(f"progress {base.get('progress')} (LCARS {count})")
     if differs:

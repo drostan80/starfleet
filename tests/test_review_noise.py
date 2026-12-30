@@ -99,5 +99,11 @@ def test_a_service_clamping_progress_to_the_entrys_own_count_is_not_a_review(con
     assert _count(conn, "list_readback_differs") == 0
     monkeypatch.setattr(list_baseline, "get",
                         lambda *_a: {"status": "completed", "progress": 3})
+    list_sync._read_back(conn, config.get_current(), season, "mal", 200, 9)  # MAL's entry has 3
+    assert _count(conn, "list_readback_differs") == 0  # finished on both
+    conn.execute("UPDATE season SET status = 'watching' WHERE id = 'z-nois01'")
+    season = conn.execute("SELECT * FROM season WHERE id = 'z-nois01'").fetchone()
+    monkeypatch.setattr(list_baseline, "get",
+                        lambda *_a: {"status": "watching", "progress": 3})
     list_sync._read_back(conn, config.get_current(), season, "mal", 200, 9)  # 3 is not the clamp
     assert _count(conn, "list_readback_differs") == 1
