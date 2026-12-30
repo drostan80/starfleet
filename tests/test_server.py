@@ -12994,3 +12994,43 @@ async def test_a_mistaken_mark_taken_back_does_not_leave_the_last_season_watchin
               " confirmed: true, skipLater: false) { id } }", {"id": ids_[1]},
               headers=auth_headers())
     assert await statuses() == ["watching", "skipped", "planned"]
+
+
+@pytest.mark.parametrize("before", ["planned", "skipped"])
+async def test_a_mark_taken_back_is_taken_back_on_the_lists_too(
+    client, migrated_db, monkeypatch, before
+):
+    show = await add_show(client)
+    await _insert_aired_episode_range(migrated_db, show["id"], 1, range(1, 4))
+    season_id = await _create_season(client, show["id"], 1)
+    conn = db.get_connection()
+    conn.execute("UPDATE season SET status = ?, status_set_manually = 1, anilist_id = 501,"
+                 " mal_id = 502 WHERE id = ?", (before, season_id))
+    conn.commit()
+    config.set_current(config.Config(anilist_access_token="tok", mal_access_token="tok"))
+    entry = {"anilist": {}, "mal": {}}  # what each list holds, None once deleted
+
+    def save(service):
+        def write(token, ext, **fields):
+            entry[service] = {**(entry[service] or {}), **fields}
+            return fields
+        return write
+
+    monkeypatch.setattr(anilist_client, "save_media_list_entry", save("anilist"))
+    monkeypatch.setattr(mal_client, "update_my_list_status", save("mal"))
+    monkeypatch.setattr(anilist_client, "fetch_my_list_entry_id", lambda *a: 9)
+    monkeypatch.setattr(anilist_client, "delete_media_list_entry",
+                        lambda *a, **kw: entry.update(anilist=None))
+    monkeypatch.setattr(mal_client, "delete_my_list_status", lambda *a: entry.update(mal=None))
+    w = await gql(client, "mutation($id: ID!) { addWatchEvent(showId: $id, season: 1, episode: 1)"
+                  " { id } }", {"id": show["id"]}, headers=auth_headers())
+    assert entry["anilist"]["status"] == "CURRENT" and entry["anilist"]["progress"] == 1
+    assert entry["mal"]["status"] == "watching"
+    await gql(client, "mutation($id: ID!) { deleteWatchEvent(watchEventId: $id) }",
+              {"id": w["addWatchEvent"]["id"]}, headers=auth_headers())
+    if before == "skipped":
+        assert entry == {"anilist": None, "mal": None}
+    else:
+        assert (entry["anilist"]["status"], entry["anilist"]["progress"]) == ("PLANNING", 0)
+        assert (entry["mal"]["status"], entry["mal"]["num_watched_episodes"]) == (
+            "plan_to_watch", 0)

@@ -4414,6 +4414,9 @@ def resolve_delete_watch_event(_, info, watch_event_id):
             fx = status_rules.after_unwatch(conn, show_id, season, episode, row["watched_at"],
                                             "watch_undone")
             _apply_status_effects(conn, show_id, fx)
+            for level, _old, new in fx.seasons:
+                if new == "skipped":  # that mark put it on the lists: off again (R2.10)
+                    list_sync.delete_if_auto_skipped(conn, level, "planned")
     _push_show_episode_progress(conn, show_id, season)  # write-mirror gap #3, todo.md
     _push_mal_show_episode_progress(conn, show_id, season)  # MAL mirror
     conn.commit()
