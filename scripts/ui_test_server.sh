@@ -38,6 +38,7 @@ JK=$(ssh $TINY 'cat /opt/appdata/lcars/secrets/jellyfin_api_key' | tr -d '[:spac
 MK=$(ssh $TINY 'docker exec lcars python -c "from lcars import config; print(config.load_config().tmdb_api_key or str())"')
 VK=$(ssh $TINY 'docker exec lcars python -c "from lcars import config; print(config.load_config().tvdb_api_key or str())"')
 export LCARS_DB_PATH=$DB LCARS_WEB_ROOT="$(pwd)/ui/src" LCARS_EXTERNAL_WRITES=capture \
+  LCARS_AUTOMATION_FROZEN=0 \
   LCARS_ANILIST_ACCESS_TOKEN= LCARS_MAL_ACCESS_TOKEN= \
   LCARS_SONARR_URL=http://192.168.1.77:8989 LCARS_SONARR_API_KEY="$SK" \
   LCARS_RADARR_URL=http://192.168.1.77:7878 LCARS_RADARR_API_KEY="$RK" \
