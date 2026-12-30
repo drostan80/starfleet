@@ -9,25 +9,25 @@
  * - Month: prev/next step by a month; the grid is whole Mon–Sun weeks around the month
  */
 
-import './score-ask.js?v=9';
+import './score-ask.js?v=10';
 import { getConfig, requireConfig, bootstrapConfig, rewriteHost, applyAppName } from './config.js?v=7';
-import { takeWatchBack } from './unwatch.js?v=11';
-import { gql, fetchEpisodesInRange, addWatchEvent, setStatus, getShowArtAssets } from './api.js?v=45';
-import { openArtPicker } from './art-picker.js?v=22';
-import { airEditable } from './air-edit.js?v=3';
+import { takeWatchBack } from './unwatch.js?v=12';
+import { gql, fetchEpisodesInRange, addWatchEvent, setStatus, getShowArtAssets } from './api.js?v=46';
+import { openArtPicker } from './art-picker.js?v=23';
+import { airEditable } from './air-edit.js?v=4';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_5 as STATUSES, STATUS_LABELS, STATUS_CLASS, STATUS_COLOR,
   STATUS_ICONS, STATUS_ICON_CLASS, withConfirmation,
-} from './status-picker.js?v=3';
+} from './status-picker.js?v=4';
 import { arrIcon, _anilistSvg, _malSvg, _mpvSvg, _jellyfinSvg, _tvdbSvg, _imdbMarkSvg, _tmdbMarkSvg, _downloadSvg, _tvmazeMarkSvg, _anidbMarkSvg, _syoboiSvg, SVC_ICONS } from './icons.js?v=18';
 import { startDownload, isOnDevice, playOffline } from './downloads.js?v=5';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   registerHelpers, buildCardV2, buildBannerRow, buildBannerGroup, buildBannerTile, patchBannerRows,
   markSeasonEnds, detailsOpen, setBannerImage, bannerFor,
-} from './cards-v2.js?v=23';
-import { createSpotlight } from './spotlight.js?v=7';
+} from './cards-v2.js?v=24';
+import { createSpotlight } from './spotlight.js?v=8';
 
 /* ── Constants ────────────────────────────────────────────── */
 

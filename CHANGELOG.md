@@ -3,6 +3,17 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.64 — 2026-12-30
+- Show pages list seasons, parts and films from old to new, so every episode reads in order from top to bottom.
+- Only the season you are in the middle of starts open; with none, the next one to watch. A finished part is closed.
+- Marking an episode by mistake and taking it back no longer leaves its season on watching: it gets its old status back.
+- Watching picked on a show goes to the season you are at, not the last one. A show whose season you are watching reads watching,
+  also when later seasons are planned.
+- Skipping a season asks whether the later ones are skipped too; you can keep them planned.
+- Skipped parts and minis leave the calendar, the backlog and the counts. Only whole seasons did before.
+- Set air dates by hand: a weekly schedule also moves episodes that aired long ago and that you have not watched, so an old show
+  can be given a viewing schedule. Times are always yours, for anime too, and stay the same when the clocks change.
+
 ## v0.4.63 — 2026-12-29
 - Set air dates by hand: click an air date on a show page or the calendar, or "Set manually" in the 🗓 panel. One episode (a new
   date and time, or a shift, with the later ones following if you say so) or a whole season, one a week. "Back to automatic" undoes it.

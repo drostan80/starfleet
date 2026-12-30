@@ -356,6 +356,9 @@ def check_show_status_derived(conn):
         statuses = [s["status"] for s in seasons]
         live = [s for s in statuses if s != "skipped"]
         expected = live[-1] if live else "skipped"
+        at = [s for s in live if s not in ("planned", None)]
+        if expected == "planned" and at and at[-1] == "watching":
+            expected = "watching"  # only planned seasons after the one being watched
         if _has(conn, "show", "skip_picked") and conn.execute(
             "SELECT skip_picked FROM show WHERE id = ?", (r["id"],)
         ).fetchone()[0]:
@@ -369,7 +372,7 @@ def check_show_status_derived(conn):
             bad.append(f"{r['show']}: show {r['status']}, last non-skipped season {expected}")
     return Finding(
         "R2.13",
-        "Show status = its last non-skipped season's status",
+        "Show status = its last non-skipped season's status (or the one being watched)",
         "violation",
         len(bad),
         bad[:SAMPLE_SIZE],
@@ -458,7 +461,8 @@ def check_after_paused_dropped_skipped(conn):
         "  SELECT MAX(season_number) FROM season WHERE show_id = z.show_id"
         "  AND season_number < z.season_number AND season_number > 0)"
         " WHERE sh.tracked = 1 AND prev.status IN ('paused', 'dropped', 'skipped')"
-        "  AND z.status IN ('planned')",
+        "  AND z.status IN ('planned')"
+        "  AND NOT (prev.status = 'skipped' AND z.status_set_manually = 1)",  # you kept it
         fmt=lambda r: f"{r['show']} S{r['p_sn']} {r['p_st']} → S{r['season_number']} {r['status']}",
         note="A violation only when the later season was auto-added; a status you set stands.",
     )

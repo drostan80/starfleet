@@ -17,13 +17,13 @@ import {
   browseSeasonalAnime, browseStudio, searchStudios, browseTmdb,
   searchArrCandidates, addShowWithArr, addShow, skipShow,
   setStatus, setSeasonStatus, setSeasonMapping, placeSeason, fetchShow, fetchAllShows, resolveReviewChoice,
-} from './api.js?v=45';
-import { showBanner } from './calendar.js?v=95';
+} from './api.js?v=46';
+import { showBanner } from './calendar.js?v=96';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_6, STATUS_LABELS as PICKER_LABELS, STATUS_ICON_CLASS, withConfirmation,
-} from './status-picker.js?v=3';
-import { remindKeep } from './keep.js?v=17';
+} from './status-picker.js?v=4';
+import { remindKeep } from './keep.js?v=18';
 import { _anilistSvg, _malSvg, _tvdbSvg, _imdbSvg, _tmdbMarkSvg, _tvmazeMarkSvg, _anidbMarkSvg, _syoboiSvg } from './icons.js?v=18';
 
 // ── Constants ────────────────────────────────────────────
@@ -1558,7 +1558,7 @@ async function onAnimeChipClick(card, item, status) {
   if (item.lcarsSeasonId) {
     card.classList.add('loading');
     try {
-      await withConfirmation((c) => setSeasonStatus(item.lcarsSeasonId, status, c));
+      await withConfirmation((c, later) => setSeasonStatus(item.lcarsSeasonId, status, c, later));
       item.lcarsSeasonStatus = status;
       refreshCard(card, item);
       showBanner(`Season status → ${STATUS_LABELS[status]}`, 'ok');

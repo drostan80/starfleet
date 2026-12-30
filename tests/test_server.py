@@ -12961,3 +12961,36 @@ async def test_a_watch_of_something_lcars_does_not_have_is_refused_by_name(
     count = db.get_connection().execute("SELECT count(*) FROM watch_event").fetchone()[0]
     assert count == 0
     await gql(client, watch, {"id": show["id"], "season": 1, "episode": 1}, headers=auth_headers())
+
+
+async def test_a_mistaken_mark_taken_back_does_not_leave_the_last_season_watching(
+    client, migrated_db
+):
+    """Banshee, 2026-12-30, through the API; and skipLater on setSeasonStatus."""
+    show = await add_show(client)
+    ids_ = []
+    for n in (1, 2, 3):
+        await _insert_aired_episode_range(migrated_db, show["id"], n, range(1, 3))
+        ids_.append(await _create_season(client, show["id"], n))
+    conn = db.get_connection()
+    conn.execute("UPDATE season SET status = 'planned', status_set_manually = 0")
+    conn.commit()
+
+    async def statuses():
+        return [r[0] for r in db.get_connection().execute(
+            "SELECT status FROM season WHERE show_id = ? ORDER BY season_number", (show["id"],))]
+
+    add = ("mutation($id: ID!, $s: Int!)"
+           " { addWatchEvent(showId: $id, season: $s, episode: 1) { id } }")
+    w = await gql(client, add, {"id": show["id"], "s": 3}, headers=auth_headers())
+    assert await statuses() == ["planned", "planned", "watching"]
+    await gql(client, "mutation($id: ID!) { deleteWatchEvent(watchEventId: $id) }",
+              {"id": w["addWatchEvent"]["id"]}, headers=auth_headers())
+    assert await statuses() == ["planned"] * 3
+    await gql(client, add, {"id": show["id"], "s": 1}, headers=auth_headers())
+    assert await statuses() == ["watching", "planned", "planned"]
+    assert (await _show_status(client, show["id"])) == "WATCHING"
+    await gql(client, "mutation($id: ID!) { setSeasonStatus(seasonId: $id, status: SKIPPED,"
+              " confirmed: true, skipLater: false) { id } }", {"id": ids_[1]},
+              headers=auth_headers())
+    assert await statuses() == ["watching", "skipped", "planned"]

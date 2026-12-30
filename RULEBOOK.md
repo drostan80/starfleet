@@ -485,8 +485,13 @@ An episode can be unaired but watched (pre-air showing, leak…).
   seasons (or the only season) are skipped, the show can be set skipped.
   "Last season" = the TVDB season (its status aggregated from its parts, R2.18).
   `[clarified 2026-09-27, Q-H]`
+  - `[user 2026-12-30]` **The season being watched:** when a season is watching and every later
+    non-skipped season is planned, the show reads **watching** (S1 watching, S2–S4 planned).
 - **R2.13a Setting a status on the show** applies it to the **last non-skipped
   season**; the show is then derived per R2.13. `[clarified 2026-09-27, Q-B2]`
+  - `[user 2026-12-30]` **Watching** goes to the season in progress (watching or paused), otherwise
+    to the next planned one, never to a later one: you watch one season at a time. With neither, the
+    last season as before (R2.13b (2)).
 - **R2.13b Skipped picked on the show** `[clarified 2026-09-28, Q-W]`: R2.13a applies
   (the last non-skipped season becomes skipped), **but the show as a whole is
   dropped** — the one exception to "a show has the status of its last non-skipped
@@ -530,6 +535,9 @@ An episode can be unaired but watched (pre-air showing, leak…).
   `[decided 2026-10-06]` **Season 0 is exempt** (specials, OVAs, films of a series: the levels of
   kind `special`): a special can be partly watched and stay planned. `lcars rulecheck` does not
   report it.
+  - `[user 2026-12-30]` **That watch taken back:** when no watched episode is left and LCARS had set
+    watching itself, the season gets back the status it had (planned, or skipped). One you set
+    watching stays.
 - **R2.15** All episodes of a level with an id watched → that level completed —
   also when that level is paused or dropped. `[clarified 2026-09-27, Q-K2]`
   Conversely, a level set completed → all episodes mapped to it watched.
@@ -557,6 +565,9 @@ An episode can be unaired but watched (pre-air showing, leak…).
     A season whose status **you** set planned also becomes skipped, **after a
     warning** in the UI (e.g. "this show has later seasons set as planned — skip
     all of them?"). `[clarified 2026-09-27, Q-J4]`
+  - `[user 2026-12-30]` **Skipping a season always asks** when planned seasons follow it: "Skip the
+    later seasons too?". Kept ones stay planned, on your say, and Sonarr goes on monitoring them.
+    Paused and dropped are unchanged.
   - Example: S1 watched, S2 dropped, S3 skipped → show is **dropped** (R2.13),
     S4 auto-marks **skipped**.
   - **On the Add page too** `[user 2026-12-24]`: an entry AniList links to a show you paused, dropped
@@ -1050,3 +1061,4 @@ Asked 2026-09-27. Answers move into the rules above and are logged in §10.
 - 2026-12-24 — R2.6 (taking a watch back in a completed season asks before it goes back to watching).
 - 2026-12-27 — R1.0b (a date its source has withdrawn is removed).
 - 2026-12-28 — R1.11d (a part keeps its episodes when the numbers move).
+- 2026-12-30 — R2.13 (a season watched with only planned ones after it: the show reads watching), R2.13a (watching picked on the show goes to the season you are at), R2.14 (a watch taken back gives the season its status back), R2.16 (skipping a season always asks about the later ones).

@@ -3711,7 +3711,7 @@ def resolve_set_season_score(_, info, season_id, score):
 
 
 @mutation.field("setSeasonStatus")
-def resolve_set_season_status(_, info, season_id, status=None, confirmed=False):
+def resolve_set_season_status(_, info, season_id, status=None, confirmed=False, skip_later=None):
     """Per-season status — updates season.status and recomputes the
     derived show.status (2.1c).  status=None clears the per-season
     override (falls back to show-level status for derivation).
@@ -3728,7 +3728,8 @@ def resolve_set_season_status(_, info, season_id, status=None, confirmed=False):
     try:
         # RULEBOOK R2.7, R2.15–R2.18 (phase 4): warnings (R3.4, Q-J4) come
         # back as a GraphQLError asking for confirmed: true.
-        fx = status_rules.set_level_status(conn, season_id, status, client, confirmed=confirmed)
+        fx = status_rules.set_level_status(conn, season_id, status, client, confirmed=confirmed,
+                                           skip_later=skip_later)
         # un-skipping one part: its season is followed again, or the part would be on no list
         if status in ("planned", "watching"):
             fx.merge(status_rules.follow_part_again(conn, season_id, client))
@@ -4392,7 +4393,8 @@ def resolve_delete_watch_event(_, info, watch_event_id):
     no episode row to update at all."""
     conn = db.get_connection()
     row = conn.execute(
-        "SELECT show_id, season, episode FROM watch_event WHERE id = ?", (watch_event_id,)
+        "SELECT show_id, season, episode, watched_at FROM watch_event WHERE id = ?",
+        (watch_event_id,)
     ).fetchone()
     if row is None:
         raise GraphQLError(f"no such watch_event: {watch_event_id}")
@@ -4409,6 +4411,9 @@ def resolve_delete_watch_event(_, info, watch_event_id):
                 " WHERE show_id = ? AND season = ? AND episode = ? AND state = 'watched'",
                 (util.now_utc_iso(), show_id, season, episode),
             )
+            fx = status_rules.after_unwatch(conn, show_id, season, episode, row["watched_at"],
+                                            "watch_undone")
+            _apply_status_effects(conn, show_id, fx)
     _push_show_episode_progress(conn, show_id, season)  # write-mirror gap #3, todo.md
     _push_mal_show_episode_progress(conn, show_id, season)  # MAL mirror
     conn.commit()

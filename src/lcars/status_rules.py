@@ -6,16 +6,20 @@ episodes are those whose absolute number falls in its spans (P1); a level
 without spans yet falls back to its TVDB season's episodes.
 
 - R2.13  show status = its last non-skipped TVDB season's status; every
-         season skipped → skipped.
-- R2.13a a status picked on the show applies to that last season.
-- R2.14  planned + an episode watched → watching (the only automatic path).
+         season skipped → skipped; a season watching with only planned ones
+         after it → watching (2026-12-30).
+- R2.13a a status picked on the show applies to that last season; watching to
+         the season you are at (`_season_to_watch`, 2026-12-30).
+- R2.14  planned + an episode watched → watching (the only automatic path);
+         that watch taken back → as it was before (`after_unwatch`).
 - R2.15  every episode of a level watched → completed, also when paused or
          dropped; a level set completed → all its episodes watched (R2.7),
          unaired included, after a warning (R3.4).
 - R2.16  a new season: after completed/watching/planned → planned; after
          paused/dropped/skipped → skipped. Setting a season paused/dropped/
          skipped re-skips later seasons auto-added as planned, and those you
-         set planned after a warning (Q-J4).
+         set planned after a warning (Q-J4); for skipped it always asks, and
+         you may keep them (2026-12-30).
 - R2.18  a TVDB season's status cascades to its parts (a completed part stays
          completed); the season's status follows its parts.
 - R2.19  earlier seasons found late → skipped.
@@ -106,10 +110,19 @@ def last_season(conn, show_id: str):
 # ── R2.10: skipped = not followed ──────────────────────────────────────
 
 
+def _held_sql(alias: str, status: str, kind: str = "<> 'tvdb_season'") -> str:
+    return (
+        "SELECT 1 FROM season z JOIN season_span zs ON zs.season_id = z.id"
+        f" WHERE z.show_id = {alias}.show_id AND z.kind {kind}"
+        f" AND COALESCE(z.status, 'planned') {status}"
+        f" AND {alias}.absolute_number BETWEEN zs.abs_from AND zs.abs_to"
+    )
+
+
 def followed_sql(alias: str = "episode") -> str:
     """SQL condition: the episode isn't in a skipped level (R2.10) — for lists
     (calendar, next-up, backlog), availability and air-date updates. A level is
-    its TVDB season, or the level the episode is placed under (a special, a part).
+    its TVDB season, or a part, mini or special holding the episode.
     A season-0 episode no level holds is not followed once the show is dropped or
     skipped (R2.13c)."""
     return (
@@ -118,6 +131,13 @@ def followed_sql(alias: str = "episode") -> str:
         " AND z.status = 'skipped')"
         f" AND NOT EXISTS (SELECT 1 FROM season z WHERE z.id = {alias}.season_id"
         " AND z.status = 'skipped')"
+        # a part, mini or special holds its episodes by its spans; one that a followed level
+        # holds too stays followed (a film inside a skipped group). A part's span also runs
+        # over the minis aired during it: following the part does not follow them
+        f" AND NOT (EXISTS ({_held_sql(alias, "= 'skipped'", "= 'special'")})"
+        f" AND NOT EXISTS ({_held_sql(alias, "<> 'skipped'", "= 'special'")}))"
+        f" AND NOT (EXISTS ({_held_sql(alias, "= 'skipped'", "= 'part'")})"
+        f" AND NOT EXISTS ({_held_sql(alias, "<> 'skipped'")}))"
         f" AND NOT ({alias}.season = 0 AND {alias}.season_id IS NULL"
         f" AND EXISTS (SELECT 1 FROM show sh WHERE sh.id = {alias}.show_id"
         " AND sh.status IN ('dropped', 'skipped'))))"
@@ -149,11 +169,36 @@ def new_season_status(conn, show_id: str, season_number: int) -> str:
 WATCHED_STATUSES = ("watching", "completed", "paused", "dropped")
 
 
+def _at(seasons) -> object | None:
+    """The last season you have a status on (not planned, not skipped): where you are."""
+    touched = [s for s in seasons if s["status"] in WATCHED_STATUSES]
+    return touched[-1] if touched else None
+
+
+def _season_to_watch(seasons):
+    """Where "watching" picked on the show goes (R2.13a, 2026-12-30): the season in progress
+    (watching or paused), else the next planned one, else the last not skipped; None when
+    that leaves only a finished or dropped season with skipped ones after it (R2.13b (2))."""
+    live = [s for s in seasons if s["status"] != "skipped"]
+    at = _at(live)
+    if at is not None and at["status"] in ("watching", "paused"):
+        return at
+    for s in live:
+        if s["status"] in ("planned", None) and (
+                at is None or s["season_number"] > at["season_number"]):
+            return s
+    return live[-1] if live and live[-1]["id"] == seasons[-1]["id"] else None
+
+
 def derive_show_status(conn, show_id: str) -> str | None:
     seasons = _tvdb_seasons(conn, show_id)
     if not seasons:
         return None
     last = last_season(conn, show_id)
+    if last is not None and last["status"] == "planned":
+        at = _at(seasons)
+        if at is not None and at["status"] == "watching":
+            last = at  # R2.13 (2026-12-30): only planned seasons after the one you watch
     picked = conn.execute(
         "SELECT skip_picked FROM show WHERE id = ?", (show_id,)
     ).fetchone()
@@ -294,6 +339,47 @@ def after_episodes_changed(
     return fx.merge(recompute_show(conn, show_id, changed_by))
 
 
+def after_unwatch(conn, show_id: str, season: int, episode: int, watched_at: str,
+                  changed_by: str) -> Effects:
+    """R2.14 (2026-12-30): a watch taken back. A level LCARS itself moved to watching and that has
+    no watched episode left goes back to the status it had (planned, or skipped); one you set
+    watching stays. Called once the episode is unwatched. `watched_at`: of the deleted watch."""
+    fx = Effects()
+    ended_skip = None
+    for level in conn.execute(
+        "SELECT * FROM season WHERE show_id = ? AND status = 'watching' AND status_set_manually = 0"
+        " ORDER BY kind = 'tvdb_season'", (show_id,)
+    ).fetchall():
+        eps = level_episodes(conn, level)
+        if not any((e["season"], e["episode"]) == (season, episode) for e in eps) or any(
+                e["state"] == "watched" for e in eps):
+            continue
+        before = conn.execute(
+            "SELECT previous_status, new_status, changed_at FROM season_status_change"
+            " WHERE season_id = ? ORDER BY changed_at DESC, rowid DESC LIMIT 1", (level["id"],)
+        ).fetchone()
+        if before is None or before["new_status"] != "watching" or (
+                before["previous_status"] not in ("planned", "skipped")):
+            continue
+        _set(conn, level, before["previous_status"], changed_by, False, fx)
+        conn.execute("UPDATE season SET started_at = NULL WHERE id = ? AND started_at = ?",
+                     (level["id"], watched_at))
+        if before["previous_status"] == "skipped":
+            ended_skip = before["changed_at"]
+    if not fx.seasons:
+        return fx
+    if ended_skip is not None:
+        # that watch had ended the show-level exception (R2.13b (c)): it holds again
+        show = conn.execute(
+            "SELECT previous_status, new_status, changed_at FROM status_change WHERE show_id = ?"
+            " ORDER BY changed_at DESC, rowid DESC LIMIT 1", (show_id,)).fetchone()
+        if (show is not None and show["new_status"] == "watching"
+                and show["previous_status"] == "dropped" and show["changed_at"] >= ended_skip
+                and derive_show_status(conn, show_id) == "completed"):
+            conn.execute("UPDATE show SET skip_picked = 1 WHERE id = ?", (show_id,))
+    return fx.merge(recompute_show(conn, show_id, changed_by))
+
+
 # ── Setting a status ───────────────────────────────────────────────────
 
 
@@ -315,9 +401,11 @@ def _mark_watched(conn, show_id: str, eps, fx: Effects) -> None:
 
 def set_level_status(
     conn, season_id: str, status: str | None, changed_by: str, *,
-    confirmed: bool = False, manual: bool = True,
+    confirmed: bool = False, manual: bool = True, skip_later: bool | None = None,
 ) -> Effects:
-    """A status set on one level (you, or AniList/MAL on your behalf)."""
+    """A status set on one level (you, or AniList/MAL on your behalf). `skip_later`: your
+    answer when a season is skipped and planned ones follow it (R2.16); without it,
+    `confirmed` skips them."""
     season = _season(conn, season_id)
     fx = Effects()
     if season is None:
@@ -335,12 +423,18 @@ def set_level_status(
                 f"setting this season completed will mark {len(unaired)} unaired episode(s)"
                 " watched — pass confirmed: true to proceed"
             )
-    later_planned_by_you = []
+    later = []
     if status in STOP_FOLLOWING and season["kind"] == "tvdb_season" and show_id:
         later = [s for s in _tvdb_seasons(conn, show_id)
                  if s["season_number"] > season["season_number"] and s["status"] == "planned"]
         later_planned_by_you = [s for s in later if s["status_set_manually"]]
-        if later_planned_by_you and not confirmed:
+        if status == "skipped" and later and skip_later is None and not confirmed:
+            names = ", ".join(f"S{s['season_number']}" for s in later)
+            raise NeedsConfirmation(
+                f"{names} after it: planned. Skip the later seasons too?"
+                " — pass confirmed: true to proceed"
+            )
+        if status != "skipped" and later_planned_by_you and not confirmed:
             raise NeedsConfirmation(
                 f"this show has {len(later_planned_by_you)} later season(s) you set planned"
                 " — skip all of them? pass confirmed: true to proceed"
@@ -361,10 +455,12 @@ def set_level_status(
         if status == "completed":
             _mark_watched(conn, show_id, level_episodes(conn, part), fx)
     # R2.16: later seasons stop being followed.
-    if status in STOP_FOLLOWING and season["kind"] == "tvdb_season" and show_id:
-        for later in _tvdb_seasons(conn, show_id):
-            if later["season_number"] > season["season_number"] and later["status"] == "planned":
-                _set(conn, later, "skipped", AUTO, False, fx)
+    if status == "skipped" and skip_later is False:
+        for s in later:  # your say: they stay planned
+            conn.execute("UPDATE season SET status_set_manually = 1 WHERE id = ?", (s["id"],))
+    else:
+        for s in later:
+            _set(conn, s, "skipped", AUTO, False, fx)
     if show_id:
         fx.merge(after_episodes_changed(conn, show_id, changed_by))
     return fx
@@ -413,6 +509,11 @@ def set_show_status(
         # R2.13c: dropping after a completed season leaves it completed; later seasons
         # (untouched, planned) are skipped and the show reads dropped (the R2.13b exception).
         return _skip_show(conn, show_id, changed_by, confirmed=confirmed)
+    if status == "watching" and seasons:
+        target = _season_to_watch(seasons)  # R2.13a: the season you are at, not the last
+        if target is not None:
+            _clear_skip_picked(conn, show_id)
+            return set_level_status(conn, target["id"], status, changed_by, confirmed=confirmed)
     if has_skipped and status in ("completed", "watching", "planned"):
         # R2.13b (2)/(b): these go on the show's last season, skipped or not.
         _clear_skip_picked(conn, show_id)

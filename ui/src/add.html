@@ -961,18 +961,18 @@
 
 <!-- ── Scripts ─────────────────────────────────────────── -->
 <script type="module">
-import { gql, searchArrCandidates, addShowWithArr, addShow, setStatus, softDeleteShow, fetchShow, setSeasonMapping, reconcileSeasonMapping, setSeasonStatus, batchCheckTracked } from './js/api.js?v=45';
+import { gql, searchArrCandidates, addShowWithArr, addShow, setStatus, softDeleteShow, fetchShow, setSeasonMapping, reconcileSeasonMapping, setSeasonStatus, batchCheckTracked } from './js/api.js?v=46';
 import { bootstrapConfig, applyAppName } from './js/config.js?v=7';
-import { showBanner, hideBanner } from './js/calendar.js?v=95';
-import { initSearch } from './js/search.js?v=23';
-import { withConfirmation } from './js/status-picker.js?v=3';
+import { showBanner, hideBanner } from './js/calendar.js?v=96';
+import { initSearch } from './js/search.js?v=24';
+import { withConfirmation } from './js/status-picker.js?v=4';
 import {
   initBrowse, teardownBrowse, setBrowseType, setView, leaveStudio,
   parseSequelError, parseIndividualSeason, confirmSequelAttach, attachSequel,
   parseTvdbCheck, confirmTvdbCheck,
   parseLaterSeasonError, confirmAddSeason1,
   pickCorrectParent, attachSequelToChosenParent, settlePlace,
-} from './js/browse.js?v=58';
+} from './js/browse.js?v=59';
 
 applyAppName();
 await bootstrapConfig();

@@ -239,12 +239,12 @@ export const downloadSeason = async (seasonId, add) => (await gql(
   `mutation DownloadSeason($id: ID!, $add: Boolean) { downloadSeason(seasonId: $id, addToSonarr: $add) { ${SEASON_DOWNLOAD} } }`,
   { id: seasonId, add })).downloadSeason;
 
-export async function setSeasonStatus(seasonId, status, confirmed = false) {
-  const vars = { seasonId, status };
+export async function setSeasonStatus(seasonId, status, confirmed = false, skipLater = undefined) {
+  const vars = { seasonId, status, skipLater };
   if (confirmed) vars.confirmed = true;
   const data = await gql(`
-    mutation SetSeasonStatus($seasonId: ID!, $status: ShowStatus, $confirmed: Boolean) {
-      setSeasonStatus(seasonId: $seasonId, status: $status, confirmed: $confirmed) {
+    mutation SetSeasonStatus($seasonId: ID!, $status: ShowStatus, $confirmed: Boolean, $skipLater: Boolean) {
+      setSeasonStatus(seasonId: $seasonId, status: $status, confirmed: $confirmed, skipLater: $skipLater) {
         id status
       }
     }

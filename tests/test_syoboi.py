@@ -256,6 +256,7 @@ class TestFillAirdateGaps:
         conn.row_factory = sqlite3.Row
         conn.executescript("""
             CREATE TABLE show (id TEXT PRIMARY KEY, status TEXT);
+            CREATE TABLE season_span (season_id TEXT, abs_from REAL, abs_to REAL);
             CREATE TABLE season (
                 id TEXT PRIMARY KEY, show_id TEXT, season_number INTEGER,
                 kind TEXT, status TEXT
@@ -266,6 +267,7 @@ class TestFillAirdateGaps:
             );
             CREATE TABLE episode (
                 id TEXT PRIMARY KEY, show_id TEXT, season INTEGER,
+                absolute_number REAL AS (NULL),
                 episode INTEGER, kind TEXT,
                 air_date_utc TEXT,
                 air_date_source TEXT CHECK (air_date_source IN
@@ -362,6 +364,7 @@ class TestFillAirdateGaps:
         conn.row_factory = sqlite3.Row
         conn.executescript("""
             CREATE TABLE show (id TEXT PRIMARY KEY, status TEXT);
+            CREATE TABLE season_span (season_id TEXT, abs_from REAL, abs_to REAL);
             CREATE TABLE season (
                 id TEXT PRIMARY KEY, show_id TEXT, season_number INTEGER,
                 kind TEXT, status TEXT
@@ -372,6 +375,7 @@ class TestFillAirdateGaps:
             );
             CREATE TABLE episode (
                 id TEXT PRIMARY KEY, show_id TEXT, season INTEGER,
+                absolute_number REAL AS (NULL),
                 episode INTEGER, kind TEXT,
                 air_date_utc TEXT,
                 air_date_source TEXT CHECK (air_date_source IN
@@ -431,6 +435,7 @@ class TestFillAirdateGaps:
         conn.row_factory = sqlite3.Row
         conn.executescript("""
             CREATE TABLE show (id TEXT PRIMARY KEY, status TEXT);
+            CREATE TABLE season_span (season_id TEXT, abs_from REAL, abs_to REAL);
             CREATE TABLE season (
                 id TEXT PRIMARY KEY, show_id TEXT, season_number INTEGER,
                 kind TEXT, status TEXT
@@ -441,6 +446,7 @@ class TestFillAirdateGaps:
             );
             CREATE TABLE episode (
                 id TEXT PRIMARY KEY, show_id TEXT, season INTEGER,
+                absolute_number REAL AS (NULL),
                 episode INTEGER, kind TEXT,
                 air_date_utc TEXT,
                 air_date_source TEXT CHECK (air_date_source IN
@@ -521,6 +527,7 @@ class TestRewireAirdates:
         conn.row_factory = sqlite3.Row
         conn.executescript("""
             CREATE TABLE show (id TEXT PRIMARY KEY, status TEXT);
+            CREATE TABLE season_span (season_id TEXT, abs_from REAL, abs_to REAL);
             CREATE TABLE season (
                 id TEXT PRIMARY KEY, show_id TEXT, season_number INTEGER,
                 kind TEXT, status TEXT
@@ -531,6 +538,7 @@ class TestRewireAirdates:
             );
             CREATE TABLE episode (
                 id TEXT PRIMARY KEY, show_id TEXT, season INTEGER,
+                absolute_number REAL AS (NULL),
                 episode INTEGER, kind TEXT,
                 air_date_utc TEXT,
                 air_date_source TEXT CHECK (air_date_source IN

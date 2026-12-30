@@ -1,9 +1,9 @@
 /* The Statistics page: everything drawn here from one query (`statsPage`). The type buttons at the
  * top apply to the whole page; each chart keeps its own "titles / hours / score" choice. */
 import { bootstrapConfig, applyAppName } from './config.js?v=7';
-import { initSearch } from './search.js?v=23';
-import { gql } from './api.js?v=45';
-import './score-ask.js?v=9';
+import { initSearch } from './search.js?v=24';
+import { gql } from './api.js?v=46';
+import './score-ask.js?v=10';
 
 applyAppName();
 await bootstrapConfig();

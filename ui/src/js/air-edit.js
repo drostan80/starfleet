@@ -1,11 +1,11 @@
 /* "Set manually": the window that dates episodes by hand (user 2026-12-29). Either one episode (a new
  * date and time, or a shift; the episodes after it can follow) or the whole season, one a week.
  * Everything is in the viewer's own time. Nothing is saved before the list below says what will be. */
-import { gql } from './api.js?v=45';
-import { showBanner } from './calendar.js?v=95';
+import { gql } from './api.js?v=46';
+import { showBanner } from './calendar.js?v=96';
 import {
-  toLocal, fromLocal, weekdayOf, nextWeekday, describeShift, shiftPlan, weeklyPlan, warnings,
-} from './air-math.js?v=1';
+  toLocal, fromLocal, weekdayOf, nextWeekday, describeShift, shiftPlan, weeklyPlan, warnings, moveLocal,
+} from './air-math.js?v=2';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -28,7 +28,7 @@ function input(type, label, attrs = {}) {
 const line = (...parts) => { const p = el('div', 'ae-line'); p.append(...parts); return p; };
 
 async function load(showId, season, ids) {
-  const s = (await gql(`query($id: ID!) { show(id: $id) { displayTitle trackingSpace episodes { edges { node {
+  const s = (await gql(`query($id: ID!) { show(id: $id) { displayTitle episodes { edges { node {
     id season episode kind airDateUtc airDateSource airPrecision airLocalDate airedAt state provisional } } } } }`, { id: showId })).show;
   const now = Date.now();
   const nodes = s.episodes.edges.map((x) => x.node);
@@ -40,6 +40,7 @@ async function load(showId, season, ids) {
       return {
         id: e.id, season: e.season, episode: e.episode, manual: e.airDateSource === 'MANUAL', provisional: e.provisional,
         ms: e.airDateUtc && !dayOnly ? Date.parse(e.airDateUtc) : null, day: dayOnly ? e.airLocalDate : null,
+        seen: e.state !== 'UNWATCHED',
         done: e.state !== 'UNWATCHED' || (!!e.airDateUtc && Date.parse(e.airedAt || e.airDateUtc) <= now),
       };
     });
@@ -47,8 +48,8 @@ async function load(showId, season, ids) {
   const end = eps[eps.length - 1], n = end?.season;
   const last = Math.max(...nodes.filter((e) => e.season === n && e.kind === 'REGULAR').map((e) => e.episode));
   const next = n > 0 && end.episode === last
-    ? { id: 'new', season: n, episode: last + 1, manual: false, ms: null, day: null, done: false } : null;
-  return { title: s.displayTitle, japan: s.trackingSpace === 'ANIME', eps, next };
+    ? { id: 'new', season: n, episode: last + 1, manual: false, ms: null, day: null, done: false, seen: false } : null;
+  return { title: s.displayTitle, eps, next };
 }
 
 /** `episodeId`: opened from that episode's date. `episodeIds`: only those (a season card's own);
@@ -73,8 +74,8 @@ export async function openAirEditor({ showId, season, episodeId = null, episodeI
     data = await load(showId, season, episodeIds);
     if (!data.eps.length) throw new Error('This season has no episodes in Starfleet yet, so there is nothing to date.');
   } catch (err) { body.replaceChildren(); fail(err); return; }
-  const { title, japan, eps, next } = data;
-  const nextUp = eps.find((e) => !e.done) || eps[eps.length - 1];
+  const { title, eps, next } = data;
+  const nextUp = eps.find((e) => !e.done) || eps.find((e) => !e.seen) || eps[eps.length - 1];
   const byId = (id) => (id === 'new' ? next : eps.find((e) => e.id === id));
   const epOptions = eps.map((e) => [e.id, `Episode ${e.episode}`]);
 
@@ -113,7 +114,7 @@ export async function openAirEditor({ showId, season, episodeId = null, episodeI
   for (const i of [amount, unit, direction]) {
     i.addEventListener('input', () => {
       if (amount.value === '') return;
-      const to = toLocal(byId(which.value).ms + Number(amount.value) * direction.value * UNITS[unit.value]);
+      const to = toLocal(moveLocal(byId(which.value).ms, Number(amount.value) * direction.value * UNITS[unit.value]));
       date.value = to.date; time.value = to.time; draw();
     });
   }
@@ -144,11 +145,11 @@ export async function openAirEditor({ showId, season, episodeId = null, episodeI
     if (mode === 'all') {
       const ms = fromLocal(from.value, at.value);
       if (ms == null) return from.value ? 'Enter a time.' : 'Enter the date it starts.';
-      plan = weeklyPlan(eps, firstEp.value, ms, japan);
+      plan = weeklyPlan(eps, firstEp.value, ms);
       return '';
     }
     const e = byId(which.value), ms = fromLocal(date.value, time.value);
-    const movable = (e.ms != null || e.day) && eps.slice(eps.indexOf(e) + 1).some((x) => !x.done && (x.ms != null || x.day));
+    const movable = (e.ms != null || e.day) && eps.slice(eps.indexOf(e) + 1).some((x) => !x.seen && (x.ms != null || x.day));
     const moved = ms != null && ms !== e.ms;
     later.hidden = !movable || !moved;
     means.textContent = moved && e.ms != null ? `That is ${describeShift(ms - e.ms)}.` : '';
@@ -168,7 +169,7 @@ export async function openAirEditor({ showId, season, episodeId = null, episodeI
       r.append(el('span', 'ae-n', `E${e.episode}`), el('span', 'ae-was', e === next ? 'new' : current(e)));
       if (plan.has(e.id)) r.append(el('span', 'ae-new', `→ ${show(plan.get(e.id))}`));
       else if (e.manual) r.append(el('span', 'rm-dim', '✎ set by hand'));
-      else if (e.done) r.append(el('span', 'rm-dim', 'aired or watched'));
+      else if (e.done) r.append(el('span', 'rm-dim', e.seen ? 'watched' : 'aired'));
       return r;
     }));
     list.querySelector('.on')?.scrollIntoView({ block: 'nearest' });

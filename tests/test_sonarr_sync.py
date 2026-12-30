@@ -161,3 +161,10 @@ def test_planned_to_watching_leaves_a_download_you_asked_for(conn, monkeypatch):
     fake = _fake(monkeypatch, off)
     sonarr_sync.apply(conn, [("z-sona02", "planned", "watching")])
     assert fake.monitored == [([12, 13], True), ([11], False)]
+
+
+def test_skipping_a_season_leaves_the_later_ones_you_kept(conn, monkeypatch):
+    fake = _fake(monkeypatch, _series())
+    conn.execute("UPDATE season SET status = 'skipped' WHERE season_number IN (1, 3)")
+    sonarr_sync.apply(conn, [("z-sona01", "planned", "skipped")])  # R2.16, 2026-12-30
+    assert fake.updates[-1] == {0: True, 1: False, 2: True, 3: False}

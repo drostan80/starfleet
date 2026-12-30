@@ -23,26 +23,27 @@ import {
   linkShowExternalId, unlinkShowExternalId, refreshShowMetadata,
   setEpisodeNumber, splitSeason, setDisplayTitle, searchAniList,
   amendShowArrLink, linkAniDb,
-} from './api.js?v=45';
+} from './api.js?v=46';
 import {
   fmtEpBadge, availState, showBanner, hideBanner, launchMpv, episodeCtx,
   onStatusChange, airChangeBadge, isDateOnly,
-} from './calendar.js?v=95';
+} from './calendar.js?v=96';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_6, STATUS_LABELS, withConfirmation, STATUS_ICON_CLASS,
-} from './status-picker.js?v=3';
-import { renderKeepBadge, remindKeep } from './keep.js?v=17';
+} from './status-picker.js?v=4';
+import { renderKeepBadge, remindKeep } from './keep.js?v=18';
 import { SVC_ICONS, _mpvSvg, _jellyfinSvg, _downloadSvg } from './icons.js?v=18';
 import { startDownload } from './downloads.js?v=5';
-import { openRemoval } from './remove.js?v=10';
-import { syncPart } from './sync.js?v=5';
-import { ask, askFields, askFor } from './dialog.js?v=1';
+import { openRemoval } from './remove.js?v=11';
+import { syncPart } from './sync.js?v=6';
+import { ask, askFields, askFor } from './dialog.js?v=2';
 import { plainText } from './plain-text.js?v=1';
-import { takeWatchBack } from './unwatch.js?v=11';
-import { openArtPicker } from './art-picker.js?v=22';
-import { openAirEditor, airEditable } from './air-edit.js?v=3';
+import { takeWatchBack } from './unwatch.js?v=12';
+import { openArtPicker } from './art-picker.js?v=23';
+import { openAirEditor, airEditable } from './air-edit.js?v=4';
+import { planCards } from './season-order.js?v=1';
 
 /* ── Constants ───────────────────────────────────────────── */
 
@@ -182,6 +183,21 @@ function noteWatch(ep, watchId) {
   ep.state = watchId ? 'WATCHED' : 'UNWATCHED';
   ep.watchEvents = { edges: watchId ? [{ node: { id: watchId } }] : [] };
   countLabels.forEach(f => f());
+  statusMayMove(ep);
+}
+
+/** A first watch, a last one, or the only one taken back can move a season's status: draw it again. */
+let _drawn = { levels: [], epById: new Map() };
+let _statusTimer = null;
+function statusMayMove(ep) {
+  const moves = _drawn.levels.filter(lv => lv.episodeIds?.includes(ep.id)).some(lv => {
+    const eps = lv.episodeIds.map(id => _drawn.epById.get(id)).filter(Boolean), seen = eps.filter(isSeen).length;
+    if (lv.status === 'WATCHING') return seen === 0 || seen === eps.length;
+    return isSeen(ep) && lv.status !== 'COMPLETED';
+  });
+  if (!moves) return;
+  clearTimeout(_statusTimer); // several in a row: once
+  _statusTimer = setTimeout(() => window.dispatchEvent(new CustomEvent('starfleet:refresh-after-watch')), 400);
 }
 
 function countWatched(episodes) {
@@ -1083,7 +1099,10 @@ function renderHero(show, root, cfg) {
 
   // When show is marked COMPLETED, offer to bulk-mark all episodes as watched
   btnWrap.addEventListener('status-confirmed', async (e) => {
-    if (e.detail.status !== 'COMPLETED') return;
+    if (e.detail.status !== 'COMPLETED') { // it went on one of the seasons: draw them again
+      window.dispatchEvent(new CustomEvent('starfleet:refresh-after-watch'));
+      return;
+    }
     const allEps = show.episodes || [];
     const unwatched = allEps.filter(ep => {
       const isWatched = isSeen(ep);
@@ -1742,87 +1761,28 @@ function levelLabel(level) {
 }
 
 /**
- * PLAN-CODE 8.2 — the show page per level (RULEBOOK R1.10–R1.13b): each
- * level's episodes are exactly the ones its spans hold (Season.episodeIds),
- * nothing guessed here. Newest first; a side piece or film sits at its
- * decimal place (R1.13a); parts and mini sub-seasons are nested under their
- * TVDB season, whose own card keeps only the episodes no sub-level shows.
+ * PLAN-CODE 8.2: a card per level (RULEBOOK R1.10–R1.13b), old to new. The order, and which cards
+ * start open, come from season-order.js.
  */
 function renderLevelOrder(show, section, cfg, targetSeason) {
   const epById = new Map(show.episodes.map(ep => [ep.id, ep]));
-  const levels = show.levels || [];
-  const children = new Map();
-  for (const lv of levels) {
-    if (!lv.parentId) continue;
-    if (!children.has(lv.parentId)) children.set(lv.parentId, []);
-    children.get(lv.parentId).push(lv);
-  }
-  const order = (a, b) => (b.decimalSeasonNumber ?? -1) - (a.decimalSeasonNumber ?? -1);
-  const top = levels.filter(lv => !lv.parentId).sort(order);
-
-  const epsOf = (lv, exclude = new Set()) => (lv.episodeIds || [])
-    .filter(id => !exclude.has(id)).map(id => epById.get(id)).filter(Boolean);
-
-  const tvdbNumbers = top.filter(lv => lv.kind === 'tvdb_season').map(lv => lv.seasonNumber);
-  const effectiveTarget = targetSeason != null && tvdbNumbers.includes(targetSeason)
-    ? targetSeason : null;
-  const newest = top.find(lv => lv.kind === 'tvdb_season' && lv.seasonNumber > 0);
   const scoreSpans = new Map();
-
-  const notParts = lv => new Set((children.get(lv.id) || []).filter(c => c.kind !== 'part').flatMap(c => c.episodeIds || []));
-  const card = (lv, eps, nested, startOpen, extra = {}) => renderSeasonCard(
-    lv.kind === 'tvdb_season' ? lv.seasonNumber : lv.decimalSeasonNumber,
-    lv, eps, show, section, cfg, startOpen,
-    { levelLabel: levelLabel(lv), kind: lv.kind, nested, scoreSpans, allEpisodes: epsOf(lv, notParts(lv)), ...extra },
-  );
-  const absOf = (ep) => ep?.absoluteNumber ?? Infinity;
-
-  const shown = new Set();
-  for (const lv of top) {
-    const subs = (children.get(lv.id) || []).sort(
-      (a, b) => (a.partNumber ?? 0) - (b.partNumber ?? 0) || order(b, a));
-    const parts = subs.filter(c => c.kind === 'part');
-    // A mini group (R1.13b) is nested; a single piece aired inside the
-    // season sits at its air-order place, splitting the season's card (R1.13a).
-    const groups = subs.filter(c => c.kind !== 'part' && /minis$/i.test(c.label || ''));
-    const pieces = subs.filter(c => c.kind !== 'part' && !groups.includes(c))
-      .sort((a, b) => absOf(epById.get(b.episodeIds?.[0])) - absOf(epById.get(a.episodeIds?.[0])));
-    const inSubs = new Set(subs.flatMap(c => c.episodeIds || []));
-    const isTarget = effectiveTarget != null && lv.kind === 'tvdb_season'
-      && lv.seasonNumber === effectiveTarget;
-    const startOpen = isTarget || (effectiveTarget == null && lv === newest);
-
-    // Newest first: season segments above each piece, down to the start.
-    let rest = epsOf(lv, inSubs);  // parts divide the season: nothing listed twice
-    const segments = [];
-    for (const piece of pieces) {
-      const at = absOf(epById.get(piece.episodeIds?.[0]));
-      segments.push({ eps: rest.filter(ep => absOf(ep) > at) });
-      segments.push({ piece });
-      rest = rest.filter(ep => absOf(ep) <= at);
-    }
-    segments.push({ eps: rest });
-    // a season whose parts hold every episode still shows its own card, once
-    const filled = segments.filter(x => x.eps?.length);
-    const seasonSegments = filled.length ? filled : [segments.find(x => x.eps)];
-    let n = 0;
-    for (const seg of segments) {
-      if (seg.piece) {
-        card(seg.piece, epsOf(seg.piece), false, startOpen);
-      } else if (seasonSegments.includes(seg)) {
-        const range = seasonSegments.length > 1 && seg.eps.length
-          ? `(ep ${seg.eps[0].episode}–${seg.eps[seg.eps.length - 1].episode})` : null;
-        card(lv, seg.eps, false, startOpen, { idSuffix: n ? `-split-${n}` : '', rangeLabel: range });
-        n++;
-      }
-    }
-    for (const c of [...parts, ...groups]) card(c, epsOf(c), true, startOpen);
-    for (const id of [lv, ...subs].flatMap(x => x.episodeIds || [])) shown.add(id);
+  _drawn = { levels: show.levels || [], epById };
+  const { cards, orphans } = planCards(show, targetSeason);
+  for (const { level: lv, eps, nested, open, split, range } of cards) {
+    // every episode of the season except those of its minis and films, for the season's own buttons
+    const others = new Set((show.levels || []).filter(c => c.parentId === lv.id && c.kind !== 'part').flatMap(c => c.episodeIds || []));
+    const allEpisodes = (lv.episodeIds || []).filter(id => !others.has(id)).map(id => epById.get(id)).filter(Boolean);
+    renderSeasonCard(
+      lv.kind === 'tvdb_season' ? lv.seasonNumber : lv.decimalSeasonNumber,
+      lv, eps, show, section, cfg, open,
+      { levelLabel: levelLabel(lv), kind: lv.kind, nested, scoreSpans, allEpisodes,
+        idSuffix: split ? `-split-${split}` : '', rangeLabel: range ?? null },
+    );
   }
 
   // Anything no level holds is a data fault (R1.13b says every episode has
   // one) — shown rather than hidden, so it can be fixed.
-  const orphans = show.episodes.filter(ep => !shown.has(ep.id));
   if (orphans.length) {
     renderSeasonCard(-1, null, orphans, show, section, cfg, false, {
       levelLabel: `Not in any level (${orphans.length})`, kind: 'orphans',
@@ -2676,7 +2636,7 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
         if (newStatus === seasonData.status) return;
         try {
           if (!(await withConfirmation(
-            (confirmed) => setSeasonStatus(seasonData.id, newStatus, confirmed)))) return;
+            (confirmed, skipLater) => setSeasonStatus(seasonData.id, newStatus, confirmed, skipLater)))) return;
           seasonData.status = newStatus;
           refreshStatusBtn(wrap, newStatus, STATUSES_6);
           showBanner(`${label} → ${STATUS_LABELS[newStatus]}`, 'info');

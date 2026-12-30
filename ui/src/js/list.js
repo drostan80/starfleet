@@ -1,14 +1,14 @@
 /* The List page: every tracked show and season from one query (`listPage`), filtered, sorted and
  * counted here. Views of your own are kept on the server (filter presets); the last filters, per browser. */
-import { ask } from './dialog.js?v=1';
+import { ask } from './dialog.js?v=2';
 import { bootstrapConfig, getConfig, applyAppName } from './config.js?v=7';
-import { initSearch } from './search.js?v=23';
-import { gql, setStatus, setSeasonStatus, setScore, setSeasonScore, fetchBacklog, fetchRecentGrabs } from './api.js?v=45';
-import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=95';
+import { initSearch } from './search.js?v=24';
+import { gql, setStatus, setSeasonStatus, setScore, setSeasonScore, fetchBacklog, fetchRecentGrabs } from './api.js?v=46';
+import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=96';
 import { parseScore, wheelScore } from './score-input.js?v=1';
-import { attachInfo } from './cards-v2.js?v=23';
-import { buildStatusBtn, refreshStatusBtn, withConfirmation, STATUS_LABELS, STATUS_COLOR } from './status-picker.js?v=3';
-import { loadIndividualSeasons } from './individual-seasons.js?v=19';
+import { attachInfo } from './cards-v2.js?v=24';
+import { buildStatusBtn, refreshStatusBtn, withConfirmation, STATUS_LABELS, STATUS_COLOR } from './status-picker.js?v=4';
+import { loadIndividualSeasons } from './individual-seasons.js?v=20';
 import { startDownload } from './downloads.js?v=5';
 import { _downloadSvg } from './icons.js?v=18';
 
@@ -177,7 +177,7 @@ function result() {
 
 /* ── Changing things ── */
 const say = (msg, kind = 'ok') => { showBanner(msg, kind); clearTimeout(say.t); if (kind === 'ok') say.t = setTimeout(hideBanner, 3500); };
-const send = (i, status, confirmed) => (i.season ? setSeasonStatus(i.season.id, status, confirmed) : setStatus(i.show.id, status, confirmed));
+const send = (i, status, confirmed, later) => (i.season ? setSeasonStatus(i.season.id, status, confirmed, later) : setStatus(i.show.id, status, confirmed));
 const nameOf = (i) => (i.sub ? `${i.title} · ${i.sub}` : i.title);
 /** After a change, everything is read again: a season's status moves its show's, and the other way round. */
 let lastPick = null;
@@ -194,7 +194,7 @@ async function changeStatus(i, status, wrap = null) {
 }
 async function sendStatus(i, status, wrap) {
   try {
-    await withConfirmation((c) => send(i, status, c));
+    await withConfirmation((c, later) => send(i, status, c, later));
     await reload();
     const now = ITEMS[i.season ? 'season' : 'show'].find((x) => x.key === i.key)?.status ?? status;
     say(now === status ? `${nameOf(i)} → ${STATUS_LABELS[status]}` : `${nameOf(i)}: saved, but it reads ${STATUS_LABELS[now]} because of its other seasons`);

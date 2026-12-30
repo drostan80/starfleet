@@ -5,7 +5,8 @@ A season status change drives Sonarr's monitoring for that TVDB season:
   aired ones not; a season that was planned or watching already keeps its aired ones as
   they are ("Download season" may be fetching them, R2.12a);
 - paused / dropped / skipped → that season **and every later one** unmonitored
-  (R5.8); earlier seasons are untouched;
+  (R5.8); earlier seasons are untouched; after a skipped one, a later season you kept
+  planned or are watching is untouched too (R2.16, 2026-12-30);
 - completed → nothing (R5.7).
 Only a TVDB season (and its parts) touches Sonarr (user 2026-12-18, the Apothecary
 Diaries bug): a **mini**, special, mini group or individual season never does, so a skipped
@@ -96,7 +97,10 @@ def _apply_monitoring(conn, changes: list[tuple[str, str | None, str]]) -> None:
         if tvdb is None:
             continue
         try:
-            _apply_show(cfg, int(tvdb[0]), actions, {n for s, n in followed if s == show_id})
+            live = {r[0] for r in conn.execute(
+                "SELECT season_number FROM season WHERE show_id = ? AND kind = 'tvdb_season'"
+                " AND status IN ('planned', 'watching')", (show_id,))}
+            _apply_show(cfg, int(tvdb[0]), actions, {n for s, n in followed if s == show_id}, live)
             service_health.record_success(conn, "sonarr")
         except sonarr_client.SonarrError as e:
             service_health.record_failure(conn, "sonarr", str(e))
@@ -105,15 +109,19 @@ def _apply_monitoring(conn, changes: list[tuple[str, str | None, str]]) -> None:
             )
 
 
-def _apply_show(cfg, tvdb_id: int, actions: list[tuple[int, str]], followed: set[int]) -> None:
+def _apply_show(cfg, tvdb_id: int, actions: list[tuple[int, str]], followed: set[int],
+                live: set[int] = frozenset()) -> None:
+    """`live`: the seasons planned or watching now; skipping an earlier one leaves them."""
     with sonarr_client.SonarrClient(cfg.sonarr_url, cfg.sonarr_api_key) as client:
         series = client.series_by_tvdb_id(tvdb_id)
         if series is None:
             return  # not in Sonarr: never added from here (R5.9)
-        monitor, stop_from = set(), None
+        monitor, stop_from, skipped = set(), None, set()
         for number, status in actions:
             if status in MONITOR:
                 monitor.add(number)
+            elif status == "skipped":
+                skipped.add(number)
             else:
                 stop_from = number if stop_from is None else min(stop_from, number)
         # A season set planned/watching in the same change wins over the
@@ -126,7 +134,10 @@ def _apply_show(cfg, tvdb_id: int, actions: list[tuple[int, str]], followed: set
                 if n in followed and entry.get("monitored"):
                     kept.add(n)
                 entry["monitored"] = True
-            elif stop_from is not None and n is not None and n >= stop_from:
+            elif n is None:
+                continue
+            elif (stop_from is not None and n >= stop_from) or n in skipped or (
+                    skipped and n >= min(skipped) and n not in live):
                 entry["monitored"] = False
         if monitor:
             series["monitored"] = True

@@ -117,11 +117,11 @@ def _js(code, zone):
 
 
 EPS = """const eps = [
-  {id:'a',episode:1,ms:u('2027-03-13T12:00Z'),day:null,done:false},
-  {id:'b',episode:2,ms:u('2027-03-20T12:00Z'),day:null,done:true},
-  {id:'c',episode:3,ms:u('2027-03-27T12:00Z'),day:null,done:false},
-  {id:'d',episode:4,ms:null,day:'2027-04-03',done:false},
-  {id:'e',episode:5,ms:null,day:null,done:false}];
+  {id:'a',episode:1,ms:u('2027-03-13T12:00Z'),day:null,done:false,seen:false},
+  {id:'b',episode:2,ms:u('2027-03-20T12:00Z'),day:null,done:true,seen:true},
+  {id:'c',episode:3,ms:u('2027-03-27T12:00Z'),day:null,done:false,seen:false},
+  {id:'d',episode:4,ms:null,day:'2027-04-03',done:false,seen:false},
+  {id:'e',episode:5,ms:null,day:null,done:false,seen:false}];
 """
 
 
@@ -136,15 +136,35 @@ def test_a_shift_moves_later_episodes_but_not_aired_or_undated_ones():
     assert r[2] == "6 days, 23 h 30 min earlier"
 
 
-def test_a_weekly_season_keeps_japans_clock_for_anime_and_the_viewers_otherwise():
-    # Paris goes to summer time on 2027-03-28
-    r = _js(EPS + """const s = u('2027-03-13T12:00Z');
-      console.log(JSON.stringify([
-        iso(m.weeklyPlan(eps,'a',s,true)), iso(m.weeklyPlan(eps,'a',s,false))]))""",
-            "Europe/Paris")
-    assert r[0] == ["a 2027-03-13T12:00:00.000Z", "c 2027-03-27T12:00:00.000Z",
-                    "d 2027-04-03T12:00:00.000Z", "e 2027-04-10T12:00:00.000Z"]
-    assert r[1][2:] == ["d 2027-04-03T11:00:00.000Z", "e 2027-04-10T11:00:00.000Z"]
+def test_a_weekly_season_keeps_the_viewers_time_anime_too():
+    # Paris goes to summer time on 2027-03-28; 13:00 there stays 13:00 (user 2026-12-30)
+    r = _js(EPS + """console.log(JSON.stringify(
+        iso(m.weeklyPlan(eps,'a',u('2027-03-13T12:00Z')))))""", "Europe/Paris")
+    assert r == ["a 2027-03-13T12:00:00.000Z", "c 2027-03-27T12:00:00.000Z",
+                 "d 2027-04-03T11:00:00.000Z", "e 2027-04-10T11:00:00.000Z"]
+
+
+def test_an_old_show_gets_a_schedule_from_the_first_episode_not_watched():
+    """Escaflowne, aired in 1996, 6 of 26 watched: every Tuesday 12:30 from episode 7."""
+    r = _js("""const eps = Array.from({length: 26}, (_, i) => ({id: 'e' + (i + 1), episode: i + 1,
+        ms: null, day: m.addDays('1996-04-02', 7 * i), done: true, seen: i < 6}));
+      const s = m.fromLocal('2027-01-05', '12:30');
+      const p = m.weeklyPlan(eps, 'e7', s), q = m.shiftPlan(eps, 'e7', s, true);
+      const at = (x) => [...x].map(([k, v]) => [k, m.toLocal(v).date, m.toLocal(v).time]);
+      console.log(JSON.stringify([at(p), at(q)]))""", "Europe/Dublin")
+    for plan in r:
+        assert [e for e, _, _ in plan] == [f"e{n}" for n in range(7, 27)]
+        assert {t for _, _, t in plan} == {"12:30"}
+        assert (plan[0][1], plan[1][1], plan[-1][1]) == ("2027-01-05", "2027-01-12", "2027-05-18")
+
+
+def test_a_shift_keeps_the_viewers_time_over_the_clock_change():
+    r = _js("""const e = (id, at) => (
+        {id, episode: 1, ms: u(at), day: null, done: false, seen: false});
+      const eps = [e('a', '2027-03-16T12:30Z'), e('b', '2027-03-23T12:30Z')];
+      console.log(JSON.stringify([iso(m.shiftPlan(eps, 'a', u('2027-03-23T12:30Z'), true)),
+        m.toLocal(m.moveLocal(eps[1].ms, 7 * 86400000)).time]))""", "Europe/Dublin")
+    assert r == [["a 2027-03-23T12:30:00.000Z", "b 2027-03-30T11:30:00.000Z"], "12:30"]
 
 
 def test_slips_are_named_and_dates_are_read_in_local_time():

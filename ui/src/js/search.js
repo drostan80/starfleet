@@ -6,9 +6,9 @@
  * Usage: import { initSearch } from './search.js'; initSearch();
  */
 
-import { gql } from './api.js?v=45';
+import { gql } from './api.js?v=46';
 import './shortcuts.js?v=1'; // l, + and d, on every page
-import './sync-state.js?v=7'; // every page with a search has the bar it shows in
+import './sync-state.js?v=8'; // every page with a search has the bar it shows in
 
 /* ── State ────────────────────────────────────────────────── */
 

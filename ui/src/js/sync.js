@@ -5,10 +5,10 @@
  * a link to change it there by hand.
  * The words come from the server (sync_status.py).
  */
-import { gql } from './api.js?v=45';
+import { gql } from './api.js?v=46';
 import { rewriteHost } from './config.js?v=7';
 import { SVC_ICONS, _jellyfinSvg } from './icons.js?v=18';
-import { ask } from './dialog.js?v=1';
+import { ask } from './dialog.js?v=2';
 
 const ROW = 'key service seasonId showId title level here there state note warning url readAt live canUpdate canFollow';
 const NAME = { anilist: 'AniList', mal: 'MAL', sonarr: 'Sonarr', radarr: 'Radarr', jellyfin: 'Jellyfin' };

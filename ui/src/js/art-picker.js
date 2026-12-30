@@ -5,8 +5,8 @@
  * Extracted to avoid circular dependency between show.js and calendar.js.
  */
 
-import { ask } from './dialog.js?v=1';
-import { fetchShowArt, selectArtAsset, addManualArtUrl, deleteArtAsset } from './api.js?v=45';
+import { ask } from './dialog.js?v=2';
+import { fetchShowArt, selectArtAsset, addManualArtUrl, deleteArtAsset } from './api.js?v=46';
 
 /* ── Helpers ─────────────────────────────────────────────── */
 

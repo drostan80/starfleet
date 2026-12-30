@@ -3,7 +3,7 @@
  * (LCARS saves at once and tells them in the background, list_queue.py). Nothing shows when
  * a change goes through within a few seconds, which is the normal case.
  */
-import { gql } from './api.js?v=45';
+import { gql } from './api.js?v=46';
 
 const WHAT = { status: 'status', progress: 'episodes watched', score: 'score', started_at: 'start date', completed_at: 'end date', delete: 'removal', repeat: 'rewatch' };
 const NAME = { anilist: 'AniList', mal: 'MAL' };

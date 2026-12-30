@@ -10,9 +10,9 @@
  * Choosing a picture here never touches the art LCARS has selected: there, a background and the
  * show's banner are one choice, so it would replace the banner on every page.
  */
-import { gql, fetchEpisodesInRange, setScore, setSeasonScore } from './api.js?v=45';
-import { buildBar } from './cards-v2.js?v=23';
-import { getKeep, setKeep } from './keep.js?v=17';
+import { gql, fetchEpisodesInRange, setScore, setSeasonScore } from './api.js?v=46';
+import { buildBar } from './cards-v2.js?v=24';
+import { getKeep, setKeep } from './keep.js?v=18';
 import { parseScore, wheelScore } from './score-input.js?v=1';
 import { plainText } from './plain-text.js?v=1';
 

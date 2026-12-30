@@ -6,7 +6,7 @@
  * all share the same widget.
  */
 
-import { ask } from './dialog.js?v=1';
+import { ask, askWhich } from './dialog.js?v=2';
 
 /* ── Shared palette ─────────────────────────────────────── */
 
@@ -191,7 +191,8 @@ export function refreshStatusBtn(wrap, newStatus, statuses = STATUSES_5) {
  * progress dropped…) with a message ending in "confirmed: true". Show that
  * warning; on OK, send it again confirmed. Declining throws, so the caller
  * leaves its UI as it was.
- * @param {(confirmed: boolean) => Promise<any>} send
+ * Skipping a season that has planned ones after it asks which you want (R2.16): `skipLater`.
+ * @param {(confirmed: boolean, skipLater?: boolean) => Promise<any>} send
  */
 export async function withConfirmation(send) {
   try {
@@ -199,6 +200,12 @@ export async function withConfirmation(send) {
   } catch (err) {
     if (!err.message?.includes('confirmed: true')) throw err;
     const warning = err.message.replace(/\s*[—-]?\s*pass confirmed: true to proceed\.?/i, '');
+    if (/Skip the later seasons too\?/.test(warning)) {
+      const later = await askWhich(warning.replace(/\s*Skip the later.*$/, ''), { title: 'Skip the later seasons too?', yes: 'Skip them too', other: 'Keep them planned' });
+      if (later === null) throw new Error('Not changed (cancelled)');
+      await send(true, later === 'yes');
+      return true;
+    }
     if (!await ask(warning, { title: 'Are you sure?', yes: 'Continue' })) throw new Error('Not changed (cancelled)');
     await send(true);
   }

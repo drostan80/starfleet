@@ -2330,8 +2330,10 @@ type Mutation {
   """Per-season status. Updates season.status and recomputes the derived show.status.
   Pass status: null to clear (falls back to show-level status for derivation).
   Setting COMPLETED on a season that's still airing (has unaired or undated episodes)
-  requires confirmed: true — same guard as setStatus on the show level."""
-  setSeasonStatus(seasonId: ID!, status: ShowStatus, confirmed: Boolean = false): Season!
+  requires confirmed: true — same guard as setStatus on the show level.
+  Setting SKIPPED with planned seasons after it asks: skipLater true skips them too, false keeps
+  them planned (confirmed: true alone skips them)."""
+  setSeasonStatus(seasonId: ID!, status: ShowStatus, confirmed: Boolean = false, skipLater: Boolean): Season!
   """The "Download season" button (R2.12a): Sonarr monitors the whole TVDB season and searches its aired
   episodes without a file. A season that is paused, dropped or skipped becomes PLANNED first.
   A show Sonarr lacks is added only with addToSonarr: true."""

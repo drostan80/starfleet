@@ -449,3 +449,133 @@ def test_a_level_you_set_completed_stays_completed(conn):
     _eps(conn, 1, 1, state="watched")
     status_rules.after_episodes_changed(conn, "s-stat01")
     assert _status(conn, "z-s10000") == "completed"
+
+
+# ── 2026-12-30: one season at a time ───────────────────────────────────
+
+
+def _four(conn, *statuses, eps=2):
+    for n, st in enumerate(statuses, 1):
+        _season(conn, f"z-s{n}0000", n, st)
+        _eps(conn, n, eps)
+        conn.execute("UPDATE season SET list_sync = 0 WHERE id = ?", (f"z-s{n}0000",))
+
+
+def _all(conn):
+    return [r[0] for r in conn.execute(
+        "SELECT status FROM season WHERE kind = 'tvdb_season' ORDER BY season_number")]
+
+
+def _unwatch(conn, season, episode, at=NOW):
+    conn.execute("UPDATE episode SET state = 'unwatched' WHERE season = ? AND episode = ?",
+                 (season, episode))
+    return status_rules.after_unwatch(conn, "s-stat01", season, episode, at, "watch_undone")
+
+
+def test_a_watch_taken_back_gives_the_season_its_status_back(conn):
+    """Banshee: S4E1 marked by mistake and unmarked, then S1E1."""
+    _four(conn, "planned", "planned", "planned", "planned")
+    _watch(conn, 4, 1)
+    status_rules.after_episodes_changed(conn, "s-stat01")
+    assert _all(conn) == ["planned", "planned", "planned", "watching"]
+    conn.execute("UPDATE season SET started_at = ? WHERE id = 'z-s40000'", (NOW,))
+    _unwatch(conn, 4, 1)
+    assert _all(conn) == ["planned"] * 4 and _show(conn) == "planned"
+    assert conn.execute("SELECT started_at FROM season WHERE id = 'z-s40000'").fetchone()[0] is None
+    _watch(conn, 1, 1)
+    status_rules.after_episodes_changed(conn, "s-stat01")
+    assert _all(conn) == ["watching", "planned", "planned", "planned"]
+    assert _show(conn) == "watching"
+
+
+def test_a_watch_taken_back_leaves_a_season_with_other_watches_or_that_you_set(conn):
+    _four(conn, "planned", "planned")
+    _watch(conn, 1, 1)
+    _watch(conn, 1, 2)
+    conn.execute("UPDATE season SET episode_total = 9")  # not complete
+    status_rules.after_episodes_changed(conn, "s-stat01")
+    _unwatch(conn, 1, 2)
+    assert _all(conn)[0] == "watching"
+    status_rules.set_level_status(conn, "z-s10000", "watching", "web")  # yours now
+    _unwatch(conn, 1, 1)
+    assert _all(conn)[0] == "watching"
+
+
+def test_a_watch_taken_back_in_a_skipped_season_of_a_dropped_show(conn):
+    _four(conn, "completed", "skipped", "skipped")
+    conn.execute("UPDATE show SET skip_picked = 1, status = 'dropped'")
+    _watch(conn, 2, 1)
+    status_rules.watched_in_skipped_season(conn, "s-stat01", 2, "web")
+    status_rules.after_episodes_changed(conn, "s-stat01")
+    assert _show(conn) == "watching"
+    _unwatch(conn, 2, 1)
+    assert _all(conn) == ["completed", "skipped", "skipped"]
+    assert _show(conn) == "dropped"  # not completed: the exception holds again
+
+
+@pytest.mark.parametrize("before, after, show", [
+    (["planned"] * 3, ["watching", "planned", "planned"], "watching"),
+    (["completed", "planned", "planned"], ["completed", "watching", "planned"], "watching"),
+    (["skipped", "planned", "planned"], ["skipped", "watching", "planned"], "watching"),
+    (["watching", "planned", "planned"], ["watching", "planned", "planned"], "watching"),
+    (["completed", "paused", "skipped"], ["completed", "watching", "skipped"], "watching"),
+    (["watching", "paused", "paused"], ["watching", "paused", "watching"], "watching"),
+    # nothing left to start: as before, the show's last season (R2.13b (2))
+    (["completed", "skipped", "skipped"], ["completed", "skipped", "watching"], "watching"),
+])
+def test_watching_picked_on_the_show_goes_to_the_season_you_are_at(conn, before, after, show):
+    _four(conn, *before)
+    status_rules.set_show_status(conn, "s-stat01", "watching", "web", confirmed=True)
+    assert (_all(conn), _show(conn)) == (after, show)
+
+
+@pytest.mark.parametrize("seasons, show", [
+    (["watching", "planned", "planned"], "watching"),
+    (["watching", "planned", "skipped"], "watching"),
+    (["completed", "planned", "planned"], "planned"),  # between two seasons
+    (["watching", "completed"], "completed"),
+    (["watching", "paused", "planned"], "planned"),
+    (["watching", "dropped"], "dropped"),
+])
+def test_show_reads_watching_when_only_planned_seasons_follow(conn, seasons, show):
+    _four(conn, *seasons)
+    assert status_rules.derive_show_status(conn, "s-stat01") == show
+
+
+def test_skipping_a_season_asks_about_the_later_ones(conn):
+    _four(conn, "planned", "planned", "planned")
+    with pytest.raises(status_rules.NeedsConfirmation, match="S2, S3 .*Skip the later seasons too"):
+        status_rules.set_level_status(conn, "z-s10000", "skipped", "web")
+    assert _all(conn) == ["planned"] * 3
+    status_rules.set_level_status(conn, "z-s10000", "skipped", "web", skip_later=False)
+    assert _all(conn) == ["skipped", "planned", "planned"]
+    status_rules.set_level_status(conn, "z-s20000", "skipped", "web", skip_later=True)
+    assert _all(conn) == ["skipped"] * 3
+
+
+def test_skipping_the_last_season_asks_nothing(conn):
+    _four(conn, "watching", "planned")
+    status_rules.set_level_status(conn, "z-s20000", "skipped", "web")
+    assert (_all(conn), _show(conn)) == (["watching", "skipped"], "watching")
+
+
+def test_episodes_of_a_skipped_part_or_mini_group_are_not_followed(conn):
+    _season(conn, "z-s10000", 1, "watching")
+    _season(conn, "z-p10000", 1, "watching", kind="part", parent="z-s10000")
+    _season(conn, "z-p20000", 1, "skipped", kind="part", parent="z-s10000", part=2)
+    _eps(conn, 1, 4, start_abs=1)
+    _span(conn, "z-p10000", 1, 2)
+    _span(conn, "z-p20000", 3, 4)
+    _season(conn, "z-m10000", None, "skipped", kind="special", parent="z-s10000")
+    _season(conn, "z-f10000", None, "planned", kind="special", part=2)
+    _span(conn, "z-m10000", 1.1, 1.3)
+    _span(conn, "z-f10000", 1.3, 1.3)  # a film you follow inside the skipped group
+    for n, a in ((1, 1.1), (2, 1.2), (3, 1.3)):
+        conn.execute(
+            "INSERT INTO episode (id, show_id, season, episode, kind, state, absolute_number,"
+            " created_at, updated_at)"
+            " VALUES (?, 's-stat01', 0, ?, 'special', 'unwatched', ?, ?, ?)",
+            (f"e-0{n:05d}", n, a, NOW, NOW))
+    followed = [tuple(r) for r in conn.execute(
+        f"SELECT season, episode FROM episode WHERE {status_rules.followed_sql()} ORDER BY 1, 2")]
+    assert followed == [(0, 3), (1, 1), (1, 2)]
