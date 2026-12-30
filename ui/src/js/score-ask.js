@@ -3,8 +3,8 @@
  * change it, says when the files are deleted, and offers to keep them. One title at a time; LCARS
  * remembers which cards were answered, so no other device asks again.
  * Imported for its effect by the pages that use calendar.js. */
-import { gql, setScore, setSeasonScore } from './api.js?v=46';
-import { getKeep, setKeep } from './keep.js?v=18';
+import { gql, setScore, setSeasonScore } from './api.js?v=47';
+import { getKeep, setKeep } from './keep.js?v=19';
 import { parseScore, wheelScore } from './score-input.js?v=1';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };

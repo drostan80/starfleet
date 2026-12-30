@@ -171,14 +171,21 @@
       min-height: 20px;
     }
 
-    /* IDs row */
-    .cand-ids {
-      font-family: var(--font-mono);
-      font-size: 9.5px;
-      color: var(--faint);
-      padding: 0 12px 6px;
-      letter-spacing: 0.02em;
+    /* cover on the left, the words beside it */
+    .cand-main { display: flex; gap: 12px; padding: 12px 12px 8px; }
+    .cand-poster {
+      flex: none; width: 84px; height: 126px; border-radius: 5px; overflow: hidden;
+      background: var(--surface-3); color: var(--faint); font-size: 11px;
+      display: flex; align-items: center; justify-content: center; text-align: center;
     }
+    .cand-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .cand-words { flex: 1; min-width: 0; }
+    .cand-words .cand-header { padding: 0 0 6px; }
+    .cand-words .cand-overview { padding: 0 0 8px; -webkit-line-clamp: 4; }
+    /* where it was found: a link to its page there */
+    .cand-found { font-family: var(--font-ui); font-size: 12px; color: var(--muted); }
+    .cand-found a { color: var(--accent); text-decoration: none; font-weight: 600; }
+    .cand-found a:hover { text-decoration: underline; }
 
     /* Status chips row */
     .cand-chips {
@@ -961,10 +968,10 @@
 
 <!-- ── Scripts ─────────────────────────────────────────── -->
 <script type="module">
-import { gql, searchArrCandidates, addShowWithArr, addShow, setStatus, softDeleteShow, fetchShow, setSeasonMapping, reconcileSeasonMapping, setSeasonStatus, batchCheckTracked } from './js/api.js?v=46';
+import { gql, searchArrCandidates, addShowWithArr, addShow, setStatus, softDeleteShow, fetchShow, setSeasonMapping, reconcileSeasonMapping, setSeasonStatus, batchCheckTracked } from './js/api.js?v=47';
 import { bootstrapConfig, applyAppName } from './js/config.js?v=7';
-import { showBanner, hideBanner } from './js/calendar.js?v=99';
-import { initSearch } from './js/search.js?v=24';
+import { showBanner, hideBanner } from './js/calendar.js?v=100';
+import { initSearch } from './js/search.js?v=25';
 import { withConfirmation } from './js/status-picker.js?v=4';
 import {
   initBrowse, teardownBrowse, setBrowseType, setView, leaveStudio,
@@ -972,7 +979,7 @@ import {
   parseTvdbCheck, confirmTvdbCheck,
   parseLaterSeasonError, confirmAddSeason1,
   pickCorrectParent, attachSequelToChosenParent, settlePlace,
-} from './js/browse.js?v=62';
+} from './js/browse.js?v=63';
 
 applyAppName();
 await bootstrapConfig();
@@ -1099,6 +1106,30 @@ document.getElementById('add-search-btn').addEventListener('click', doSearch);
 const STATUSES = ['PLANNED', 'WATCHING', 'PAUSED', 'COMPLETED', 'DROPPED'];
 const STATUS_LABELS = { PLANNED: 'Plan', WATCHING: 'Watch', PAUSED: 'Pause', COMPLETED: 'Done', DROPPED: 'Drop' };
 
+/** A card needs a small picture, not the full one. */
+function smallPoster(url) {
+  return url.replace('image.tmdb.org/t/p/original/', 'image.tmdb.org/t/p/w185/')
+    .replace(/(artworks\.thetvdb\.com\/banners\/v4\/.+)(\.\w+)$/, '$1_t$2');
+}
+
+/** "Found on TheTVDB, through Sonarr": the site is a link to this very entry. */
+function foundLine(cand) {
+  const line = document.createElement('div');
+  line.className = 'cand-found';
+  const tvdb = cand.foundOn === 'tvdb', id = tvdb ? cand.tvdbId : cand.tmdbId;
+  const site = document.createElement(id ? 'a' : 'span');
+  site.textContent = tvdb ? 'TheTVDB' : 'TMDB';
+  if (id) {
+    Object.assign(site, { target: '_blank', rel: 'noopener noreferrer', title: `Open it there (ID ${id})`,
+      href: tvdb ? `https://thetvdb.com/dereferrer/series/${id}` : `https://www.themoviedb.org/movie/${id}` });
+    site.textContent += ' ↗';
+  }
+  line.append('Found on ', site);
+  const by = { sonarr: 'Sonarr', radarr: 'Radarr' }[cand.foundBy];
+  if (by) line.append(`, through ${by}`);
+  return line;
+}
+
 function renderCandidates(cands) {
   resultsEl.innerHTML = '';
 
@@ -1117,35 +1148,25 @@ function renderCandidates(cands) {
     spinner.className = 'cand-spinner';
     card.appendChild(spinner);
 
-    // Header: title + year
-    const header = document.createElement('div');
-    header.className = 'cand-header';
-    const titleSpan = document.createElement('span');
-    titleSpan.className = 'cand-title';
-    titleSpan.textContent = cand.title;
-    header.appendChild(titleSpan);
-    if (cand.year) {
-      const yearSpan = document.createElement('span');
-      yearSpan.className = 'cand-year';
-      yearSpan.textContent = cand.year;
-      header.appendChild(yearSpan);
+    // Cover, then title, year, what it is about, and where it was found
+    const make = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; if (text != null) n.textContent = text; return n; };
+    const main = make('div', 'cand-main'), words = make('div', 'cand-words');
+    const poster = make('div', 'cand-poster', 'No cover');
+    if (cand.posterUrl) {
+      const img = make('img', '');
+      Object.assign(img, { alt: '', loading: 'lazy', src: smallPoster(cand.posterUrl) });
+      img.addEventListener('error', () => {
+        if (img.src !== cand.posterUrl) img.src = cand.posterUrl; // no small one: the full picture
+        else img.replaceWith('No cover');
+      });
+      poster.replaceChildren(img);
     }
-    card.appendChild(header);
-
-    // Overview
-    const overview = document.createElement('div');
-    overview.className = 'cand-overview';
-    overview.textContent = cand.overview || '';
-    card.appendChild(overview);
-
-    // IDs
-    const idsRow = document.createElement('div');
-    idsRow.className = 'cand-ids';
-    const idParts = [];
-    if (cand.tvdbId) idParts.push(`tvdb:${cand.tvdbId}`);
-    if (cand.tmdbId) idParts.push(`tmdb:${cand.tmdbId}`);
-    idsRow.textContent = idParts.join(' · ');
-    card.appendChild(idsRow);
+    const header = make('div', 'cand-header');
+    header.append(make('span', 'cand-title', cand.title));
+    if (cand.year) header.append(make('span', 'cand-year', cand.year));
+    words.append(header, make('div', 'cand-overview', cand.overview || ''), foundLine(cand));
+    main.append(poster, words);
+    card.appendChild(main);
 
     // Season-of link
     const seasonLink = document.createElement('div');

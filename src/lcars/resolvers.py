@@ -1423,6 +1423,9 @@ async def resolve_search_arr_candidates(_, info, media_shape, title, original_ti
             "tvdb_id": r.get("tvdbId"),
             "tmdb_id": r.get("tmdbId"),
             "overview": r.get("overview"),
+            "poster_url": shows.poster_of(r),
+            "found_on": "tvdb" if media_shape == "episodic" else "tmdb",
+            "found_by": r.get("foundBy") or ("sonarr" if media_shape == "episodic" else "radarr"),
         }
         for r in results
     ]

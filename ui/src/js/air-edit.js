@@ -1,8 +1,8 @@
 /* "Set manually": the window that dates episodes by hand (user 2026-12-29). Either one episode (a new
  * date and time, or a shift; the episodes after it can follow) or the whole season, one a week.
  * Everything is in the viewer's own time. Nothing is saved before the list below says what will be. */
-import { gql } from './api.js?v=46';
-import { showBanner } from './calendar.js?v=99';
+import { gql } from './api.js?v=47';
+import { showBanner } from './calendar.js?v=100';
 import {
   toLocal, fromLocal, weekdayOf, nextWeekday, describeShift, shiftPlan, weeklyPlan, warnings, moveLocal,
 } from './air-math.js?v=2';

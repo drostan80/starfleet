@@ -1575,6 +1575,12 @@ type ArrCandidate {
   tvdbId: Int
   tmdbId: Int
   overview: String
+  "The cover, when the service has one."
+  posterUrl: String
+  "The database the entry comes from: tvdb or tmdb."
+  foundOn: String!
+  "Who answered: sonarr or radarr, or tvdb when only TheTVDB's own search has it."
+  foundBy: String!
 }
 
 "searchAniList result — one AniList media entry matching the search query. idMal piggybacks on AniList's own data so the picker can fill both AniList and MAL IDs at once. When AniList is down, results come from MAL (anilistId will be null)."

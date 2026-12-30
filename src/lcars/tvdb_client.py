@@ -118,6 +118,8 @@ class TvdbClient:
                 "tvdbId": int(r["tvdb_id"]),
                 "overview": (r.get("overviews") or {}).get("eng") or r.get("overview"),
                 "alternateTitles": [{"title": n} for n in names if n],
+                "remotePoster": r.get("image_url"),
+                "foundBy": "tvdb",
             })
         return out
 

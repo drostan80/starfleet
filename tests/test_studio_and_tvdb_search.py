@@ -174,3 +174,17 @@ def test_an_episode_opens_its_own_entry(conn):  # noqa: F811
     assert entry("e-queue3") == {"anilist_id": 44, "mal_id": 55}  # the smallest that holds it
     conn.execute("UPDATE season SET anilist_id = NULL, mal_id = NULL")
     assert entry("e-queue2") is None
+
+
+def test_a_search_result_says_its_cover_and_where_it_was_found():
+    from lcars import shows
+
+    tvdb = "https://artworks.thetvdb.com/a.jpg"
+    assert shows.poster_of({"remotePoster": tvdb, "images": []}) == tvdb
+    assert shows.poster_of({"images": [
+        {"coverType": "banner", "remoteUrl": "https://x/b.jpg"},
+        {"coverType": "poster", "remoteUrl": tvdb, "url": "/MediaCover/7/poster.jpg"}]}) == tvdb
+    local = {"coverType": "poster", "url": "/MediaCover/7/p.jpg"}  # behind Radarr's key
+    assert shows.poster_of({"images": [local]}) is None
+    assert shows.poster_of({"remotePoster": "javascript:alert(1)"}) is None
+    assert shows.poster_of({}) is None

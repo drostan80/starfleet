@@ -23,26 +23,26 @@ import {
   linkShowExternalId, unlinkShowExternalId, refreshShowMetadata,
   setEpisodeNumber, splitSeason, setDisplayTitle, searchAniList,
   amendShowArrLink, linkAniDb, gql,
-} from './api.js?v=46';
+} from './api.js?v=47';
 import {
   fmtEpBadge, availState, showBanner, hideBanner, launchMpv, episodeCtx,
   onStatusChange, airChangeBadge, isDateOnly,
-} from './calendar.js?v=99';
+} from './calendar.js?v=100';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_6, STATUS_LABELS, withConfirmation, STATUS_ICON_CLASS,
 } from './status-picker.js?v=4';
-import { renderKeepBadge, remindKeep } from './keep.js?v=18';
+import { renderKeepBadge, remindKeep } from './keep.js?v=19';
 import { SVC_ICONS, _mpvSvg, _jellyfinSvg, _downloadSvg } from './icons.js?v=18';
 import { startDownload } from './downloads.js?v=6';
-import { openRemoval } from './remove.js?v=11';
-import { syncPart } from './sync.js?v=6';
+import { openRemoval } from './remove.js?v=12';
+import { syncPart } from './sync.js?v=7';
 import { ask, askFields, askFor } from './dialog.js?v=2';
 import { plainText } from './plain-text.js?v=1';
-import { takeWatchBack } from './unwatch.js?v=15';
-import { openArtPicker } from './art-picker.js?v=23';
-import { openAirEditor, airEditable } from './air-edit.js?v=7';
+import { takeWatchBack } from './unwatch.js?v=16';
+import { openArtPicker } from './art-picker.js?v=24';
+import { openAirEditor, airEditable } from './air-edit.js?v=8';
 import { planCards } from './season-order.js?v=1';
 import { finder, searchLink, SEARCHED } from './ext-search.js?v=1';
 

@@ -1116,6 +1116,14 @@ def skip_show(conn, input: dict) -> str:
 # annoying-to-clean-up failure mode, worse than a blocked add.
 
 
+def poster_of(candidate: dict) -> str | None:
+    """The cover of a search result, at its own site (Sonarr's and Radarr's copies need a key)."""
+    url = candidate.get("remotePoster") or next(
+        (i.get("remoteUrl") for i in candidate.get("images") or []
+         if i.get("coverType") == "poster"), None)
+    return url if url and url.startswith("https://") else None
+
+
 def _lookup_arr(conn, media_shape: str, term: str) -> list[dict]:
     """Read-only Sonarr/Radarr search — the actual HTTP-calling core
     both `_resolve_arr_candidate` (below, single-result, write-path)
