@@ -171,8 +171,7 @@ The 3 completed shows holding an unreleased S2 as COMPLETED (A-Rank Party, The F
 📝 **Quality profile by name (user 12-24, idea kept):** adding a film failed because the setting held Radarr's profile number 7, which Radarr no longer had (now 10 = Regular Quality, changed on tiny; backup `lcars.ini.bak-20261224-radarr-profile`). A profile made again in Radarr/Sonarr gets a new number. Store the profile by name, or choose it from Radarr's / Sonarr's own list in Settings, and say so when it no longer exists. Same for the two Sonarr profiles (anime 9, TV 4).
 
 📝 **From the same review, kept as notes (user 12-24: "9 to 12 keep in notes"):**
-- **9. Safer mpv helper** (`ui/mpv-helper.py`): it takes requests from any website or device, and mpv can read the address as an option. Accept only Starfleet, only http(s) addresses, and pass the address after `--`. The copy on the PC then needs replacing.
-- **9b. Install the mpv helper from the website** (user 2026-12-30: to do, not started; do it together with 9). An "mpv helper" section in Settings, next to Android App: a **Copy install command** button (one line to paste in a terminal: checks mpv, downloads the helper, starts it with the computer, tests it; run again = update; a second command removes it), and whether the helper answers, its version, and if a newer one exists. A browser cannot install it by itself. The helper has to report a version. Linux today; Windows needs another way to follow mpv (it uses a Unix socket). To ask first: which computers (Linux only, Windows, Mac), and command or double-click file.
+- ✅ **9 and 9b, the mpv helper 2.0** (user 2026-12-30): `ui/src/mpv/` (`mpv-helper.py`, `install.sh`), installed from Settings. Once the PC runs 2.0, delete the old copy `ui/mpv-helper.py` (its old service starts it from the repository).
 - **10. Safer backup:** the nightly job copies the database while it is in use, onto one drive. Use SQLite's own snapshot, check it, keep a copy elsewhere, and test a restore.
 - **11. Sync status page:** last run, errors and waiting changes for AniList, MAL, Sonarr and Jellyfin (the "waiting to sync" mark covers only the changes waiting for AniList / MAL).
 - **12. Quick scoring:** go through completed seasons without a score one by one (1,351 on 12-24).
@@ -233,6 +232,8 @@ Priority order (user 2026-10-10):
 - ✅ Findings (no change): the 12:40 outage coincided with a Memory Alpha pass of 74 items (the user's own date import); Rayearth ep 1's file arrived ~21 h early from a ToonsHub streaming rip.
 
 ## Parked ideas
+
+- **The mpv helper on Windows and Mac** (user 2026-12-30: least concern; the app stays personal and they use neither). It follows mpv through a Unix socket and starts with systemd: both would need another way there.
 
 - **Data clean-up, parked by the user 2026-12-24 ("busy work for another time"; don't raise it unprompted):**
   - Two films are in the library twice: `s-jqjdd4` / `s-ex27n7` and `s-eczfj9` / `s-2kt1ef`.

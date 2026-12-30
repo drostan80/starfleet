@@ -92,7 +92,8 @@
     }
     .pw-msg.ok { display: block; color: var(--st-watching); }
     .pw-msg.err { display: block; color: #ef4444; }
-  </style>
+      .mpv-cmd { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 12px; user-select: all; }
+</style>
   <script src="js/design.js?v=11"></script>
 </head>
 <body>
@@ -124,11 +125,8 @@
              placeholder="http://localhost:19450"
              spellcheck="false">
       <span class="field-hint">
-        URL of <code>mpv-helper.py</code> running on this machine. Clicking ▶
-        on an available episode will stream it via mpv. Leave blank if you
-        don't use local playback.
-        <a href="https://github.com/drostan80/starfleet/blob/main/ui/mpv-helper.py" target="_blank" rel="noopener"
-           style="color:var(--accent)">See mpv-helper.py</a>.
+        Leave blank: ▶ then uses the helper on this computer (see
+        <a href="#mpv-section" style="color:var(--accent)">mpv Helper</a> below).
       </span>
     </div>
 
@@ -233,6 +231,28 @@
       Open the downloaded file on the phone or tablet and choose Update, without removing the old app:
       your login and downloads stay. The version you have is in Android's Settings → Apps → Starfleet.
     </span>
+  </div>
+
+  <!-- ── mpv helper: plays ▶ in mpv on this computer (not in the app) ── -->
+  <div class="settings-section" id="mpv-section">
+    <h2>mpv Helper <span class="device-only">(this computer only)</span></h2>
+    <p id="mpv-state" role="status">Looking for it…</p>
+    <p class="field-hint">
+      ▶ plays an episode in mpv: straight from the network share when this computer has it connected,
+      else streamed from the server. To install or update it on Linux, paste this line in a terminal:
+    </p>
+    <pre class="mpv-cmd"><code id="mpv-install"></code></pre>
+    <div class="settings-actions">
+      <button type="button" class="btn-primary" data-copy="mpv-install">Copy install command</button>
+      <span class="field-hint" id="mpv-copied" role="status"></span>
+    </div>
+    <details class="field-hint">
+      <summary>Remove it, or name the share's folder yourself</summary>
+      <p>To remove the helper from this computer:</p>
+      <pre class="mpv-cmd"><code id="mpv-remove"></code></pre>
+      <p>The share is found by itself. If it is not, add <code>--media</code> and the folder that holds
+        <code>anime</code> and <code>Series</code> to the end of the install command.</p>
+    </details>
   </div>
 
   <!-- ── Change Password ─────────────────────────────── -->
@@ -353,6 +373,52 @@
     } catch { /* ignore */ }
   }
   init();
+
+  // ── mpv helper ──────────────────────────────────────────
+  if (window.Capacitor?.isNativePlatform?.()) document.getElementById('mpv-section').remove();
+  else {
+    const here = location.origin, script = `curl -fsSL ${here}/ui/mpv/install.sh | sh -s --`;
+    document.getElementById('mpv-install').textContent = `${script} ${here}`;
+    document.getElementById('mpv-remove').textContent = `${script} --remove`;
+    document.querySelector('[data-copy]').addEventListener('click', async () => {
+      const code = document.getElementById('mpv-install'), said = document.getElementById('mpv-copied');
+      let ok = false;
+      try { await navigator.clipboard.writeText(code.textContent); ok = true; } catch {
+        // a plain http address has no clipboard: select the line and copy it the old way
+        const range = document.createRange(); range.selectNodeContents(code);
+        const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+        try { ok = document.execCommand('copy'); } catch { /* it stays selected */ }
+      }
+      said.textContent = ok ? 'Copied. Paste it in a terminal.' : 'Press Ctrl+C: the line is selected.';
+      if (ok) for (let i = 0; i < 40; i++) { // until it is installed
+        await new Promise((r) => setTimeout(r, 3000));
+        if (await mpvState()) { said.textContent = ''; break; }
+      }
+    });
+    const latest = fetch('mpv/mpv-helper.py', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : ''))
+      .then((t) => /^VERSION = "([\d.]+)"/m.exec(t)?.[1] ?? null, () => null);
+    /** Says how the helper on this computer is; true when it is there and up to date. */
+    const mpvState = async () => {
+      const line = document.getElementById('mpv-state'), url = (getConfig()?.mpv_helper_url || 'http://localhost:19450').replace(/\/$/, '');
+      const say = (text, colour) => { line.textContent = text; line.style.color = `var(--st-${colour})`; };
+      let r;
+      try { r = await fetch(`${url}/status`, { signal: AbortSignal.timeout(4000) }); }
+      catch {
+        // the helper before 2.0 cannot answer that, but something is there
+        const old = await fetch(url, { mode: 'no-cors', signal: AbortSignal.timeout(2000) }).then(() => true, () => false);
+        say(old ? 'An old version is running. Run the command below to update it.' : 'Not running on this computer.', 'paused');
+        return false;
+      }
+      if (r.status === 403) { say('Installed, but for another address of Starfleet. Run the command below to add this one.', 'paused'); return false; }
+      if (!r.ok) { say('An old version is running. Run the command below to update it.', 'paused'); return false; }
+      const s = await r.json(), newest = await latest;
+      if (!s.mpv) { say('The helper is running, but mpv is not installed.', 'dropped'); return false; }
+      if (newest && newest !== s.version) { say(`Running, version ${s.version}. Version ${newest} is available: run the command below.`, 'paused'); return false; }
+      say(`Running, version ${s.version}. ${s.share ? `Plays from the share: ${s.share}` : 'It looks for the share at the first play.'}`, 'watching');
+      return true;
+    };
+    mpvState();
+  }
 
   // ── Android app ─────────────────────────────────────────
   // version.json is written by scripts/publish_apk.sh with the APK; without it, just the link.

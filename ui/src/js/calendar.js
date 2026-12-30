@@ -11,10 +11,10 @@
 
 import './score-ask.js?v=10';
 import { getConfig, requireConfig, bootstrapConfig, rewriteHost, applyAppName } from './config.js?v=7';
-import { takeWatchBack } from './unwatch.js?v=13';
+import { takeWatchBack } from './unwatch.js?v=14';
 import { gql, fetchEpisodesInRange, addWatchEvent, setStatus, getShowArtAssets } from './api.js?v=46';
 import { openArtPicker } from './art-picker.js?v=23';
-import { airEditable } from './air-edit.js?v=5';
+import { airEditable } from './air-edit.js?v=6';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_5 as STATUSES, STATUS_LABELS, STATUS_CLASS, STATUS_COLOR,
@@ -696,6 +696,10 @@ export async function launchMpv(filePath, cfg, ctx = null) {
     if (!res.ok) {
       // Helper returns 502 + JSON when mpv exits immediately (bad URL, auth, …)
       const body = await res.json().catch(() => ({}));
+      if (body.error === 'origin') { // the helper plays only for the addresses it was installed from
+        showBanner('The mpv helper does not know this address of Starfleet: run its install command from Settings here', 'error');
+        return;
+      }
       if (body.error === 'mpv_failed') {
         showBanner('No mpv output — try Jellyfin', 'error');
         return;
@@ -714,7 +718,7 @@ export async function launchMpv(filePath, cfg, ctx = null) {
     const isNetErr = err instanceof TypeError;
     showBanner(
       isNetErr
-        ? 'mpv helper not running — start mpv-helper.py on this machine'
+        ? 'The mpv helper is not running on this computer: see Settings, mpv Helper'
         : `mpv error: ${err.message}`,
       'error',
     );

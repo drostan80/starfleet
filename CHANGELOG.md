@@ -3,6 +3,14 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.68 — 2026-12-30
+- mpv helper 2.0, installed from Settings, mpv Helper: copy one line, paste it in a terminal (Linux). Run it again to update.
+- ▶ plays the file straight from the network share when this computer has it connected, else it streams as before. The share is
+  found by itself; one that does not answer within 2 seconds is left aside.
+- The helper answers only this computer and only your Starfleet's pages, and plays only its files. Before, any website or device
+  could send it an address.
+- Settings shows whether the helper runs, its version, and when there is a newer one.
+
 ## v0.4.67 — 2026-12-30
 - Settings has a link to the latest Android app, with its version and the day it was published. In the app it opens the phone's
   browser, which downloads it.
