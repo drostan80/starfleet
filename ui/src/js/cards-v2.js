@@ -323,11 +323,12 @@ export function buildCardV2(ep, cfg, { plain = false } = {}) {
 
 /* ── The banner row (1D planner) ────────────────────── */
 
-export function setBannerImage(box, url, cfg, show) {
+export function setBannerImage(box, url, cfg, show, lazy = false) {
   box.querySelector('img.bn-img')?.remove();
   const img = document.createElement('img');
   img.className = 'bn-img';
   img.alt = '';
+  if (lazy) img.loading = 'lazy';
   img.src = url;
   img.onerror = () => {
     img.remove();

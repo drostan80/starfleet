@@ -5,15 +5,16 @@
  * Left: the show's background art over the whole pane (one at random each time; never a
  * banner or a poster) and on it the episode, the show, and a band with the season's other episodes.
  * Right: every episode by date, as banners, with no last day; the past loads as you scroll up.
- * The days are set apart, today always among them, and it opens on today (user, 2026-12-30).
+ * The days are set apart, today always among them, and it opens on today (user, 2026-12-30): the
+ * three weeks before and after are shown first, the rest is read behind them.
  * calendar.js owns the filters and the helpers (`H`).
  *
  * Choosing a picture here never touches the art LCARS has selected: there, a background and the
  * show's banner are one choice, so it would replace the banner on every page.
  */
-import { gql, fetchEpisodesInRange, setScore, setSeasonScore } from './api.js?v=47';
-import { buildBar } from './cards-v2.js?v=24';
-import { getKeep, setKeep } from './keep.js?v=19';
+import { gql, fetchEpisodesInRange, setScore, setSeasonScore } from './api.js?v=48';
+import { buildBar } from './cards-v2.js?v=25';
+import { getKeep, setKeep } from './keep.js?v=20';
 import { parseScore, wheelScore } from './score-input.js?v=1';
 import { plainText } from './plain-text.js?v=1';
 
@@ -22,8 +23,8 @@ const FAR = '2100-01-01T00:00:00Z';   // later than any known air date
 const FLOOR = Date.UTC(1950, 0, 1);   // earlier than any
 const NEXT_DAYS = 60;                 // the next one to watch aired within this many days: older files
                                       // are shows put aside, not what you follow now
-const FIRST_BACK = NEXT_DAYS, BACK = 60; // days of past: at first, and each time you scroll up
-const RECENT = 60;                    // a silent refresh reads again from this many days ago
+const AROUND = 21;                    // shown first: this many days before and after today
+const BACK = 60;                      // days of past read each time you scroll up
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -98,7 +99,9 @@ export function createSpotlight(H) {
   let root, pane, stage, tools, body;  // the view's own elements: the pane, its art, the art's buttons,
   let list, earlier;                   // what is written over it; the list and its first button
   let loaded = new Map();              // episode id → episode, everything read so far
-  let from = 0;                        // the past is read back to here (ms)
+  let from = null;                     // the past is read back to here (ms); null: nothing read yet
+  let filling = null;                  // the promise of what is read behind the first weeks
+  let refreshing = false, again = false; // one refresh at a time; `again`: something changed meanwhile
   let rows = [];                       // [{ key, day, eps }] as drawn; `day`: its local midnight (ms)
   let sel = null;                      // { showId, epId }
   let detail = null;                   // fetchDetail() of the selected show
@@ -114,7 +117,8 @@ export function createSpotlight(H) {
 
   /* ── The list ── */
 
-  const near = (days) => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() - days * DAY; };
+  /** The midnight that starts the day this many days ago (by the calendar: a day can have 23 hours). */
+  const near = (days) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - days); return d.getTime(); };
 
   const midnight = (ms) => new Date(ms).setHours(0, 0, 0, 0);
   /** "Today, Wed 30 Dec": the heading over a day's episodes. */
@@ -144,6 +148,14 @@ export function createSpotlight(H) {
 
   async function read(start, end) {
     return fetchEpisodesInRange(new Date(start).toISOString(), end === FAR ? FAR : new Date(end).toISOString());
+  }
+
+  /** Reads a stretch and puts it in place of what was held for it, also when you left the view meanwhile. */
+  async function take(start, end) {
+    const got = await read(start, end), to = end === FAR ? Infinity : end;
+    for (const [id, ep] of loaded) { const t = timeOf(ep) ?? 0; if (t >= start && t < to) loaded.delete(id); }
+    for (const ep of got) loaded.set(ep.id, ep);
+    return got.length;
   }
 
   /** The shown episodes in order; one show's episodes airing at the same moment share a banner. */
@@ -190,7 +202,8 @@ export function createSpotlight(H) {
     const box = el('div', 'spot-banner bn-banner');
     box.dataset.showId = ep.show.id;
     const url = H.bannerFor(ep);
-    if (url) H.setBannerImage(box, url, H.cfg(), ep.show);
+    // far from today: its picture is loaded once you scroll there
+    if (url) H.setBannerImage(box, url, H.cfg(), ep.show, Math.abs(row.day - near(0)) > 3 * DAY);
     shot.append(box);
     const ready = fileOf(main) ? main : row.eps.find(fileOf);
     if (ready) {
@@ -232,7 +245,7 @@ export function createSpotlight(H) {
     arrange();
     seen.disconnect();
     list.replaceChildren(earlier, ...buildItems());
-    if (!rows.length) list.append(el('p', 'spot-none', 'Nothing here with these filters.'));
+    if (!rows.length) list.append(el('p', 'spot-none', filling ? 'Loading…' : 'Nothing here with these filters.'));
     earlier.hidden = from <= FLOOR;
     earlier.textContent = `Earlier than ${H.fmtShortDate(new Date(from))}`;
     list.querySelectorAll('.spot-row').forEach((r) => seen.observe(r));
@@ -294,6 +307,7 @@ export function createSpotlight(H) {
 
   /** The past, a stretch at a time. An empty stretch is followed by a longer one. */
   function readBack() {
+    if (filling) return filling; // more of the past is on its way
     if (!readingBack && from > FLOOR) readingBack = readStretch().finally(() => { readingBack = null; });
     return readingBack;
   }
@@ -304,12 +318,11 @@ export function createSpotlight(H) {
     try {
       const before = rows.length;
       for (let days = BACK, tries = 0; from > FLOOR && rows.length === before && tries < 4; tries++) {
-        const start = Math.max(FLOOR, from - days * DAY);
-        const got = await read(start, from);
-        if (here !== root) return;
-        for (const ep of got) loaded.set(ep.id, ep);
+        const start = Math.max(FLOOR, midnight(from - days * DAY));
+        const got = await take(start, from);
         from = start;
-        if (!got.length) days *= 6;
+        if (here !== root) return;
+        if (!got) days *= 6;
         drawList();
       }
     } catch (err) {
@@ -802,7 +815,14 @@ export function createSpotlight(H) {
 
   /** The next one to watch: the earliest unseen episode with a file, of what you are watching (the last
    *  NEXT_DAYS days). In the middle of the list. None: the next to air. */
-  function goNext() {
+  async function goNext() {
+    if (filling) {  // it may be older than the weeks shown so far
+      const here = root, mine = turn;
+      H.showBanner('Loading…', 'loading');
+      await filling;
+      H.hideBanner();
+      if (here !== root || mine !== turn) return; // you went elsewhere meanwhile
+    }
     const since = near(NEXT_DAYS);
     const fits = (ep) => unwatched(ep) && fileOf(ep) && timeOf(ep) >= since && (ep.season !== 0 || isMovie(ep))
       && (ep.seasonEntity?.status || ep.show.status) === 'WATCHING';
@@ -824,33 +844,54 @@ export function createSpotlight(H) {
     centre(todayBox);
   }
 
-  /** Reads and draws; `silent` keeps everything you were looking at. True once it is shown. */
+  /** Reads and draws; `silent` keeps everything you were looking at. True once it is shown.
+   *  At first the weeks around today, then the rest. Coming back to the view: what it held, at once,
+   *  then what changed. */
   async function render(silent = false) {
-    const container = document.getElementById('calendar');
     const opening = !root?.isConnected;
+    if (refreshing && !opening) { again = true; return false; }
     if (opening) {
-      mount(container);
-      loaded = new Map();
+      mount(document.getElementById('calendar'));
       sel = null;
       detail = null;
-      from = near(FIRST_BACK);
+      // only the days a refresh reads again are kept
+      for (const [id, ep] of loaded) if ((timeOf(ep) ?? 0) < near(NEXT_DAYS)) loaded.delete(id);
+      if (from !== null) from = Math.max(from, near(NEXT_DAYS));
     }
-    const here = root;
-    if (!silent) H.showBanner('Loading…', 'loading');
+    const here = root, gone = () => here !== root || !here.isConnected; // another view was picked meanwhile
+    const start = near(AROUND), end = near(-AROUND), back = near(NEXT_DAYS);
+    const first = from === null;
+    refreshing = true;
+    again = false;
     try {
-      const start = silent && !opening ? Math.max(from, near(RECENT)) : from;
-      const got = await read(start, FAR);
-      if (here !== root || !root.isConnected) return false; // another view was picked meanwhile
-      for (const [id, ep] of loaded) if ((timeOf(ep) ?? 0) >= start) loaded.delete(id);
-      for (const ep of got) loaded.set(ep.id, ep);
-      if (!silent) H.hideBanner();
-      drawList();
+      if (first) {
+        H.showBanner('Loading…', 'loading');
+        await take(start, end);
+        from = start;
+        if (gone()) return false;
+        H.hideBanner();
+      }
+      const rest = first ? Promise.all([take(back, start), take(end, FAR)]) : take(back, FAR);
+      const read = rest.then(() => { from = Math.min(from, back); });
+      if (first) {
+        filling = read.then(() => { filling = null; if (!gone()) drawList(); }, () => { filling = null; });
+      }
+      if (opening) { drawList(); goNow(); }
+      await read;
+      if (first) await filling;
+      if (gone()) return false;
+      if (!first) drawList();
       if (!sel) goNow();
-      else await refreshDetail();
+      else if (!opening) await refreshDetail();
       return true;
     } catch (err) {
-      H.showBanner(`Failed to load: ${err.message}`, 'error');
+      if (!gone()) H.showBanner(`Failed to load: ${err.message}`, 'error');
       return false;
+    } finally {
+      if (here === root) {
+        refreshing = false;
+        if (again && here?.isConnected) render(true);
+      }
     }
   }
 
@@ -884,5 +925,5 @@ export function createSpotlight(H) {
     scrollToRow(row.key, true);
   }
 
-  return { render, drawList, goNow, goNext, move, close: () => { turn++; root = null; } };
+  return { render, drawList, goNow, goNext, move, close: () => { turn++; root = null; refreshing = false; } };
 }
