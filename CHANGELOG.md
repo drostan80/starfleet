@@ -3,6 +3,13 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.69 — 2026-12-30
+- Dropping or skipping a show, or skipping a season, takes its planned seasons off AniList and MAL too. They stayed there as
+  planned. A season with an episode watched or a score is left on the lists.
+- Sync no longer calls it a difference when MAL shows a dropped or watching show as planned before it airs: MAL allows nothing else
+  until then.
+- No more review when AniList or MAL counts a finished season's episodes differently.
+
 ## v0.4.68 — 2026-12-30
 - mpv helper 2.0, installed from Settings, mpv Helper: copy one line, paste it in a terminal (Linux). Run it again to update.
 - ▶ plays the file straight from the network share when this computer has it connected, else it streams as before. The share is
