@@ -34,6 +34,7 @@ class AppSettingsPlugin : Plugin() {
             put("autoDownloadEnabled", p.getBoolean("auto_download_enabled", true))
             put("autoDeleteWatchedHours", p.getFloat("auto_delete_watched_hours", 0f).toDouble())
             put("autoDownloadGrabDays", LcarsClient.grabWindowDays(context))
+            put("autoDownloadAtOnce", p.getInt(DownloadQueue.AT_ONCE_PREF, DownloadQueue.AT_ONCE_DEFAULT))
         }
         call.resolve(result)
     }
@@ -71,6 +72,14 @@ class AppSettingsPlugin : Plugin() {
                     .coerceIn(1, LcarsClient.GRAB_WINDOW_MAX_DAYS),
             )
         }
+        val atOnce = call.data.has("autoDownloadAtOnce")
+        if (atOnce) {
+            editor.putInt(
+                DownloadQueue.AT_ONCE_PREF,
+                (call.getInt("autoDownloadAtOnce") ?: DownloadQueue.AT_ONCE_DEFAULT)
+                    .coerceIn(1, DownloadQueue.AT_ONCE_MAX),
+            )
+        }
         if (call.data.has("autoDownloadEnabled")) {
             editor.putBoolean(
                 "auto_download_enabled",
@@ -82,6 +91,7 @@ class AppSettingsPlugin : Plugin() {
         if (autoDownloadChanged) {
             AutoDownloadWorker.schedule(context)
         }
+        if (atOnce) AutoDownloadWorker.next(context) // more places: used now
         call.resolve()
     }
 

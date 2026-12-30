@@ -3,6 +3,13 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.66 — 2026-12-30
+- Android app 1.1 (install it again from the same address): auto-download takes two at a time, earliest air date first; the next
+  starts when one finishes or fails, with the app closed too. How many at once is in Settings, App Downloads (1 to 5).
+- A failed download goes to the back and is tried again; after three failures it rests a few hours. Before, it was never retried.
+- Downloads page in the app: the waiting list in order, progress, and Try again on a failed one. One you delete stays deleted.
+- The app no longer keeps sending a watch the server has refused for good.
+
 ## v0.4.65 — 2026-12-30
 - Show page, adding or changing a service's ID: every service has a link to its own search, and TMDB, TVDB, IMDb, AniList, MAL,
   AniDB and TVmaze list what they have under any of the show's titles. Each match opens its page, to check it is the same show,

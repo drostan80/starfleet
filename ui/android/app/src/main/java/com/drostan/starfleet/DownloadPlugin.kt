@@ -1,13 +1,9 @@
 package com.drostan.starfleet
 
 import android.app.DownloadManager
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.net.Uri
 import android.os.Environment
-import androidx.core.content.ContextCompat
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -49,6 +45,8 @@ class DownloadPlugin : Plugin() {
             episodeNum: Int?,
             showTitle: String,
             label: String,
+            auto: Boolean = false,
+            tries: Int = 0,
         ): Long? {
             val prefs = context.getSharedPreferences("starfleet", Context.MODE_PRIVATE)
             val serverUrl = prefs.getString("server_url", null) ?: return null
@@ -74,6 +72,7 @@ class DownloadPlugin : Plugin() {
             val dmId = dm.enqueue(request)
             DownloadDatabase(context).insertPending(
                 episodeId, filePath, showId, season, episodeNum, showTitle, label, dmId, Instant.now().toString(),
+                auto, tries,
             )
             return dmId
         }
@@ -119,45 +118,10 @@ class DownloadPlugin : Plugin() {
     }
 
     private lateinit var db: DownloadDatabase
-    private var receiver: BroadcastReceiver? = null
 
+    /** What finished meanwhile is told by DownloadDoneReceiver (in the manifest). */
     override fun load() {
         db = DownloadDatabase(context)
-        receiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context, intent: Intent) {
-                val dmId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
-                if (dmId == -1L) return
-                val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                dm.query(DownloadManager.Query().setFilterById(dmId)).use { c ->
-                    if (!c.moveToFirst()) return@use
-                    when (c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
-                        DownloadManager.STATUS_SUCCESSFUL -> {
-                            val localUri = c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI)) ?: ""
-                            val size = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-                            db.markComplete(dmId, localUri, size)
-                        }
-                        DownloadManager.STATUS_FAILED -> db.markFailed(dmId)
-                    }
-                }
-            }
-        }
-        // RECEIVER_EXPORTED, not RECEIVER_NOT_EXPORTED: this broadcast comes
-        // from DownloadManager, a system service running under a different
-        // UID than this app — "not exported" blocks exactly that cross-UID
-        // delivery. Confirmed the hard way: with NOT_EXPORTED, even a
-        // manually-fired `adb shell am broadcast -p <pkg>` targeted directly
-        // at this package never reached onReceive, despite `dumpsys activity
-        // broadcasts` showing the filter genuinely registered. Safe to widen:
-        // onReceive re-queries DownloadManager itself for the real status by
-        // id rather than trusting anything else in the broadcast, so a
-        // spoofed broadcast from another app can at most trigger a redundant
-        // (but accurate) re-check, never inject fake data.
-        ContextCompat.registerReceiver(
-            context,
-            receiver,
-            IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-            ContextCompat.RECEIVER_EXPORTED,
-        )
     }
 
     @PluginMethod
@@ -185,6 +149,7 @@ class DownloadPlugin : Plugin() {
 
     @PluginMethod
     fun listDownloads(call: PluginCall) {
+        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val arr = JSArray()
         for (row in db.listAll()) {
             arr.put(JSObject().apply {
@@ -197,9 +162,54 @@ class DownloadPlugin : Plugin() {
                 put("downloadedAt", row.downloadedAt)
                 put("watched", row.watched)
                 put("status", row.status)
+                put("tries", row.tries)
+                put("auto", row.auto)
+                if (row.status == "pending") percent(dm, row.dmId)?.let { put("percent", it) }
             })
         }
         call.resolve(JSObject().apply { put("downloads", arr) })
+    }
+
+    private fun percent(dm: DownloadManager, dmId: Long?): Int? {
+        if (dmId == null) return null
+        dm.query(DownloadManager.Query().setFilterById(dmId)).use { c ->
+            if (!c.moveToFirst()) return null
+            val total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+            val done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+            return if (total > 0) (100 * done / total).toInt() else 0
+        }
+    }
+
+    /** What the auto-download will start next, in order (as of its last check). */
+    @PluginMethod
+    fun getQueue(call: PluginCall) {
+        val arr = JSArray()
+        for (q in db.listQueue()) {
+            arr.put(JSObject().apply {
+                put("episodeId", q.episodeId)
+                put("showTitle", q.showTitle)
+                put("label", q.label)
+                put("airAt", q.airAt)
+                put("tries", q.tries)
+            })
+        }
+        call.resolve(JSObject().apply { put("queue", arr) })
+    }
+
+    /** "Try again" on a failed one: right away, like any download you start yourself. */
+    @PluginMethod
+    fun retryDownload(call: PluginCall) {
+        val row = call.getString("episodeId")?.let { db.get(it) }
+        if (row == null || row.status != "failed") {
+            call.reject("no failed download with this episodeId")
+            return
+        }
+        cancelAndDeleteFile(context, row)
+        val dmId = enqueue(
+            context, row.filePath, row.episodeId, row.showId, row.season, row.episode,
+            row.showTitle ?: "", row.label ?: "",
+        )
+        if (dmId == null) call.reject("no server configured") else call.resolve()
     }
 
     /** "Check now" on the Downloads page: one auto-download / auto-delete run (Wi-Fi only). */
@@ -228,15 +238,19 @@ class DownloadPlugin : Plugin() {
             call.reject("episodeId is required")
             return
         }
-        cancelAndDeleteFile(context, db.get(episodeId))
-        db.delete(episodeId)
+        // The row stays, as "removed": without it the auto-download would fetch the file again
+        val row = db.get(episodeId)
+        db.markRemoved(episodeId)
+        cancelAndDeleteFile(context, row)
+        AutoDownloadWorker.next(context) // its place is free
         call.resolve()
     }
 
     @PluginMethod
     fun deleteAllDownloads(call: PluginCall) {
-        for (row in db.listAll()) cancelAndDeleteFile(context, row)
-        db.deleteAll()
+        val rows = db.listAll()
+        db.removeAll()
+        for (row in rows) cancelAndDeleteFile(context, row)
         call.resolve()
     }
 

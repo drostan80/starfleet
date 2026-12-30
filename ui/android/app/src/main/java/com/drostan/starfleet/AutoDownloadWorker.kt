@@ -2,12 +2,14 @@ package com.drostan.starfleet
 
 import android.app.DownloadManager
 import android.content.Context
+import android.os.Build
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -41,6 +43,7 @@ class AutoDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
     companion object {
         private const val WORK_NAME = "auto_download"
         private const val NOW_NAME = "auto_download_now"
+        private const val NEXT_NAME = "auto_download_next"
         private const val INTERVAL_MINUTES = 30L
 
         /**
@@ -69,6 +72,51 @@ class AutoDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(NOW_NAME, ExistingWorkPolicy.KEEP, request)
             return true
+        }
+
+        /**
+         * Reconciles any "pending" row against DownloadManager's own record by
+         * dm_id. DownloadManager keeps its own record whatever happens to the
+         * app; DownloadDoneReceiver calls this, and every check does too. Confirmed live: a file that
+         * genuinely finished (present on disk) stayed "pending" in our index
+         * after the app process was killed mid-download-cycle, until this
+         * reconciliation caught it back up on the next tick.
+         */
+        fun reconcilePending(context: Context, db: DownloadDatabase) {
+            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            for (row in db.listAll().filter { it.status == "pending" && it.dmId != null }) {
+                dm.query(DownloadManager.Query().setFilterById(row.dmId!!)).use { c ->
+                    if (!c.moveToFirst()) { // gone from DownloadManager: cancelled in the phone's own list
+                        db.markFailed(row.dmId, cancelled = true)
+                        return@use
+                    }
+                    when (c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
+                        DownloadManager.STATUS_SUCCESSFUL -> {
+                            val localUri = c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI)) ?: ""
+                            val size = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                            db.markComplete(row.dmId, localUri, size)
+                        }
+                        DownloadManager.STATUS_FAILED -> db.markFailed(row.dmId)
+                    }
+                }
+            }
+        }
+
+        /**
+         * One finished or failed (2026-12-30): a check to start the next. Queued behind a running
+         * one, never dropped: that one may have counted the places before this one was free.
+         */
+        fun next(context: Context) {
+            if (!isEnabled(context)) return
+            val request = OneTimeWorkRequestBuilder<AutoDownloadWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build())
+                .apply {
+                    // before Android 12 this needs a notification of its own: the plain kind there
+                    if (Build.VERSION.SDK_INT >= 31) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                }
+                .build()
+            WorkManager.getInstance(context)
+                .enqueueUniqueWork(NEXT_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
         }
 
         /**
@@ -141,52 +189,41 @@ class AutoDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
         // Running only for the auto-delete (see schedule()): nothing to download.
         val autoDownload = applicationContext.getSharedPreferences("starfleet", Context.MODE_PRIVATE)
             .getBoolean("auto_download_enabled", true)
-        if (!autoDownload) return Result.success()
+        if (!autoDownload) {
+            db.setQueue(emptyList())
+            return Result.success()
+        }
 
-        val backlog = LcarsClient.fetchBacklog(applicationContext) +
-            LcarsClient.fetchGrabbedMovies(applicationContext)
-        val existingIds = db.listAll().map { it.episodeId }.toSet()
-        for (ep in backlog) {
-            if (ep.id in existingIds) continue
+        // The server is away: the queue stays as it is, and WorkManager asks again in a while.
+        val backlog = LcarsClient.fetchBacklog(applicationContext) ?: return Result.retry()
+        val rows = db.listAll().associateBy { it.episodeId }
+        val plan = DownloadQueue.plan(
+            backlog + LcarsClient.fetchGrabbedMovies(applicationContext),
+            rows.mapValues { (_, r) -> DownloadQueue.Known(r.status, r.auto, r.tries, r.failedAt) },
+            applicationContext.getSharedPreferences("starfleet", Context.MODE_PRIVATE)
+                .getInt(DownloadQueue.AT_ONCE_PREF, DownloadQueue.AT_ONCE_DEFAULT),
+            java.time.Instant.now(),
+        )
+        for ((wanted, tries) in plan.start) {
+            val ep = wanted.episode
+            // what a failed try left behind would make DownloadManager rename the new file
+            rows[ep.id]?.let { DownloadPlugin.cancelAndDeleteFile(applicationContext, it) }
             DownloadPlugin.enqueue(
-                applicationContext,
-                ep.filePath,
-                ep.id,
-                ep.showId,
-                ep.season,
-                ep.episode,
-                ep.showTitle,
-                ep.title ?: "",
+                applicationContext, ep.filePath, ep.id, ep.showId, ep.season, ep.episode,
+                ep.showTitle, label(ep), auto = true, tries = tries,
             )
         }
+        db.setQueue(plan.waiting.map { (w, tries) ->
+            QueueRow(w.episode.id, w.episode.showTitle, label(w.episode), w.airAt, tries)
+        })
+        android.util.Log.d("AutoDownloadWorker", "started ${plan.start.size}, waiting ${plan.waiting.size}")
 
         return Result.success()
     }
 
-    /**
-     * Reconciles any "pending" row against DownloadManager's own record by
-     * dm_id — the completion receiver (DownloadPlugin) only fires while
-     * the app process is alive; DownloadManager itself keeps going and
-     * keeps its own record regardless. Confirmed live: a file that
-     * genuinely finished (present on disk) stayed "pending" in our index
-     * after the app process was killed mid-download-cycle, until this
-     * reconciliation caught it back up on the next tick.
-     */
-    private fun reconcilePending(context: Context, db: DownloadDatabase) {
-        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        for (row in db.listAll().filter { it.status == "pending" && it.dmId != null }) {
-            dm.query(DownloadManager.Query().setFilterById(row.dmId!!)).use { c ->
-                if (!c.moveToFirst()) return@use
-                when (c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
-                    DownloadManager.STATUS_SUCCESSFUL -> {
-                        val localUri = c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI)) ?: ""
-                        val size = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-                        db.markComplete(row.dmId, localUri, size)
-                    }
-                    DownloadManager.STATUS_FAILED -> db.markFailed(row.dmId)
-                }
-            }
-        }
+    private fun label(ep: BacklogEpisode): String {
+        if (ep.season == null || ep.episode == null) return ep.title ?: ""
+        return listOfNotNull("S${ep.season} E${ep.episode}", ep.title).joinToString(" — ")
     }
 
     /**

@@ -2,7 +2,7 @@
  * date and time, or a shift; the episodes after it can follow) or the whole season, one a week.
  * Everything is in the viewer's own time. Nothing is saved before the list below says what will be. */
 import { gql } from './api.js?v=46';
-import { showBanner } from './calendar.js?v=96';
+import { showBanner } from './calendar.js?v=97';
 import {
   toLocal, fromLocal, weekdayOf, nextWeekday, describeShift, shiftPlan, weeklyPlan, warnings, moveLocal,
 } from './air-math.js?v=2';

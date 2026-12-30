@@ -173,6 +173,8 @@ export async function getDownloads() {
       startedAt: d.downloadedAt,
       status: d.status,
       sizeBytes: d.sizeBytes,
+      tries: d.tries,
+      percent: d.percent,
       watched: d.watched,
     }));
   }
@@ -188,6 +190,14 @@ export async function checkNow() {
   const { started } = await window.Capacitor.Plugins.Download.checkNow();
   return !!started;
 }
+
+/** Android: what the auto-download starts next, in order; null in an app without the queue. */
+export async function getQueue() {
+  if (!isNative()) return null;
+  try { return (await window.Capacitor.Plugins.Download.getQueue()).queue; } catch { return null; }
+}
+/** Android: a failed download again, right away. */
+export const retryDownload = (episodeId) => window.Capacitor.Plugins.Download.retryDownload({ episodeId });
 
 /**
  * Get count of entries.

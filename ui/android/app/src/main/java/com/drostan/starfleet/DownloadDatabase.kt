@@ -31,8 +31,13 @@ class DownloadDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
         // independent of the existing size-based eviction in
         // AutoDownloadWorker.evict(). Dropping and recreating on upgrade is
         // fine — this is a re-downloadable local cache, not data of record.
-        private const val DB_VERSION = 3
+        // v4 (2026-12-30): tries/failed_at/auto and the queue. Columns are added, the table is kept:
+        // dropping it would forget the files on the phone and fetch them all again.
+        private const val DB_VERSION = 4
         const val TABLE = "downloads"
+        const val QUEUE = "download_queue"
+        private const val CREATE_QUEUE = "CREATE TABLE $QUEUE (position INTEGER PRIMARY KEY," +
+            " episode_id TEXT NOT NULL, show_title TEXT, label TEXT, air_at TEXT, tries INTEGER NOT NULL)"
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -52,15 +57,27 @@ class DownloadDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
                 watched INTEGER NOT NULL DEFAULT 0,
                 watched_at TEXT,
                 dm_id INTEGER,
-                status TEXT NOT NULL DEFAULT 'pending'
+                status TEXT NOT NULL DEFAULT 'pending',
+                tries INTEGER NOT NULL DEFAULT 0,
+                failed_at TEXT,
+                auto INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
+        db.execSQL(CREATE_QUEUE)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS $TABLE")
-        onCreate(db)
+        if (oldVersion < 3) {
+            db.execSQL("DROP TABLE IF EXISTS $TABLE")
+            onCreate(db)
+            return
+        }
+        db.execSQL("ALTER TABLE $TABLE ADD COLUMN tries INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE $TABLE ADD COLUMN failed_at TEXT")
+        db.execSQL("ALTER TABLE $TABLE ADD COLUMN auto INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("UPDATE $TABLE SET auto = 1 WHERE status = 'pending'")
+        db.execSQL(CREATE_QUEUE)
     }
 
     fun insertPending(
@@ -73,6 +90,8 @@ class DownloadDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
         label: String,
         dmId: Long,
         downloadedAt: String,
+        auto: Boolean = false,
+        tries: Int = 0,
     ) {
         val values = ContentValues().apply {
             put("episode_id", episodeId)
@@ -85,6 +104,8 @@ class DownloadDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
             put("dm_id", dmId)
             put("downloaded_at", downloadedAt)
             put("status", "pending")
+            put("auto", if (auto) 1 else 0)
+            put("tries", tries)
         }
         writableDatabase.insertWithOnConflict(TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -95,12 +116,70 @@ class DownloadDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
             put("size_bytes", sizeBytes)
             put("status", "complete")
         }
-        writableDatabase.update(TABLE, values, "dm_id = ?", arrayOf(dmId.toString()))
+        writableDatabase.update(TABLE, values, "dm_id = ? AND status = 'pending'", arrayOf(dmId.toString()))
     }
 
-    fun markFailed(dmId: Long) {
-        val values = ContentValues().apply { put("status", "failed") }
-        writableDatabase.update(TABLE, values, "dm_id = ?", arrayOf(dmId.toString()))
+    /** Counted once, however many times it is noticed. `cancelled`: stopped in the phone's own
+     * download list, so not tried again at once. */
+    fun markFailed(dmId: Long, cancelled: Boolean = false) {
+        writableDatabase.execSQL(
+            "UPDATE $TABLE SET status = 'failed', failed_at = ?, tries = MAX(tries + 1, ?)" +
+                " WHERE dm_id = ? AND status = 'pending'",
+            arrayOf<Any>(java.time.Instant.now().toString(), if (cancelled) DownloadQueue.MAX_TRIES else 0, dmId),
+        )
+    }
+
+    /** You took it off this phone: kept as a row so it is not downloaded again. */
+    fun markRemoved(episodeId: String) {
+        val values = ContentValues().apply {
+            put("status", "removed")
+            putNull("local_uri")
+            putNull("size_bytes")
+        }
+        writableDatabase.update(TABLE, values, "episode_id = ?", arrayOf(episodeId))
+    }
+
+    /** "Clear all": the same for every row; those deleted long ago (past any look-back) are forgotten. */
+    fun removeAll() {
+        val old = java.time.Instant.now().minusSeconds((LcarsClient.GRAB_WINDOW_MAX_DAYS + 1) * 86400L).toString()
+        writableDatabase.delete(TABLE, "status IN ('evicted', 'removed') AND downloaded_at < ?", arrayOf(old))
+        writableDatabase.execSQL(
+            "UPDATE $TABLE SET status = 'removed', local_uri = NULL, size_bytes = NULL WHERE status <> 'evicted'")
+    }
+
+    fun setQueue(rows: List<QueueRow>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(QUEUE, null, null)
+            rows.forEachIndexed { i, q ->
+                db.insert(QUEUE, null, ContentValues().apply {
+                    put("position", i)
+                    put("episode_id", q.episodeId)
+                    put("show_title", q.showTitle)
+                    put("label", q.label)
+                    put("air_at", q.airAt)
+                    put("tries", q.tries)
+                })
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun listQueue(): List<QueueRow> {
+        val rows = mutableListOf<QueueRow>()
+        writableDatabase.query(QUEUE, null, null, null, null, null, "position").use { c ->
+            while (c.moveToNext()) rows.add(QueueRow(
+                c.getString(c.getColumnIndexOrThrow("episode_id")),
+                c.getStringOrNull("show_title") ?: "",
+                c.getStringOrNull("label") ?: "",
+                c.getStringOrNull("air_at"),
+                c.getInt(c.getColumnIndexOrThrow("tries")),
+            ))
+        }
+        return rows
     }
 
     /**
@@ -163,14 +242,11 @@ class DownloadDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
         return rows
     }
 
-    fun delete(episodeId: String) {
-        writableDatabase.delete(TABLE, "episode_id = ?", arrayOf(episodeId))
-    }
-
-    fun deleteAll() {
-        writableDatabase.delete(TABLE, null, null)
-    }
 }
+
+data class QueueRow(
+    val episodeId: String, val showTitle: String, val label: String, val airAt: String?, val tries: Int,
+)
 
 data class DownloadRow(
     val episodeId: String,
@@ -187,6 +263,9 @@ data class DownloadRow(
     val watchedAt: String?,
     val dmId: Long?,
     val status: String,
+    val tries: Int = 0,
+    val failedAt: String? = null,
+    val auto: Boolean = false,
 ) {
     companion object {
         fun from(c: android.database.Cursor): DownloadRow = DownloadRow(
@@ -204,6 +283,9 @@ data class DownloadRow(
             watchedAt = c.getStringOrNull("watched_at"),
             dmId = c.getLongOrNull("dm_id"),
             status = c.getString(c.getColumnIndexOrThrow("status")),
+            tries = c.getInt(c.getColumnIndexOrThrow("tries")),
+            failedAt = c.getStringOrNull("failed_at"),
+            auto = c.getInt(c.getColumnIndexOrThrow("auto")) != 0,
         )
     }
 }

@@ -27,7 +27,7 @@ import {
 import {
   fmtEpBadge, availState, showBanner, hideBanner, launchMpv, episodeCtx,
   onStatusChange, airChangeBadge, isDateOnly,
-} from './calendar.js?v=96';
+} from './calendar.js?v=97';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   buildStatusBtn, refreshStatusBtn,
@@ -35,14 +35,14 @@ import {
 } from './status-picker.js?v=4';
 import { renderKeepBadge, remindKeep } from './keep.js?v=18';
 import { SVC_ICONS, _mpvSvg, _jellyfinSvg, _downloadSvg } from './icons.js?v=18';
-import { startDownload } from './downloads.js?v=5';
+import { startDownload } from './downloads.js?v=6';
 import { openRemoval } from './remove.js?v=11';
 import { syncPart } from './sync.js?v=6';
 import { ask, askFields, askFor } from './dialog.js?v=2';
 import { plainText } from './plain-text.js?v=1';
-import { takeWatchBack } from './unwatch.js?v=12';
+import { takeWatchBack } from './unwatch.js?v=13';
 import { openArtPicker } from './art-picker.js?v=23';
-import { openAirEditor, airEditable } from './air-edit.js?v=4';
+import { openAirEditor, airEditable } from './air-edit.js?v=5';
 import { planCards } from './season-order.js?v=1';
 import { finder, searchLink, SEARCHED } from './ext-search.js?v=1';
 

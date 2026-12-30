@@ -80,7 +80,7 @@ object LcarsClient {
         query Backlog(${'$'}first: Int, ${'$'}days: Int) {
           backlog(first: ${'$'}first, includePlanned: true, grabbedWithinDays: ${'$'}days) {
             edges { node {
-              id season episode title
+              id season episode title airDateUtc
               filePathSonarr filePathRadarr availableLocally
               show { id displayTitle }
             } }
@@ -95,8 +95,9 @@ object LcarsClient {
      * download (availableLocally — meaning Sonarr/Radarr already have the
      * file server-side, not that it's on this device); everything else in
      * the backlog is "airing/tracked but no file yet", nothing to enqueue.
+     * Null: the server did not answer (nothing is started, the queue stays as it was).
      */
-    fun fetchBacklog(context: Context, first: Int = 100): List<BacklogEpisode> {
+    fun fetchBacklog(context: Context, first: Int = 500): List<DownloadQueue.Wanted>? {
         val json = try {
             graphql(
                 context,
@@ -105,11 +106,11 @@ object LcarsClient {
             )
         } catch (e: Exception) {
             null
-        } ?: return emptyList()
+        } ?: return null
 
         val edges = json.optJSONObject("data")?.optJSONObject("backlog")?.optJSONArray("edges")
-            ?: return emptyList()
-        val result = mutableListOf<BacklogEpisode>()
+            ?: return null
+        val result = mutableListOf<DownloadQueue.Wanted>()
         for (i in 0 until edges.length()) {
             val node = edges.getJSONObject(i).getJSONObject("node")
             if (!node.optBoolean("availableLocally", false)) continue
@@ -117,7 +118,7 @@ object LcarsClient {
                 ?: node.optStringOrNull("filePathRadarr")
                 ?: continue
             val show = node.getJSONObject("show")
-            result.add(
+            result.add(DownloadQueue.Wanted(
                 BacklogEpisode(
                     id = node.getString("id"),
                     showId = show.getString("id"),
@@ -126,15 +127,16 @@ object LcarsClient {
                     episode = if (node.isNull("episode")) null else node.getInt("episode"),
                     title = node.optStringOrNull("title"),
                     filePath = filePath,
-                )
-            )
+                ),
+                node.optStringOrNull("airDateUtc"),
+            ))
         }
         return result
     }
 
     private const val GRABBED_MOVIES_QUERY = """
         query GrabbedMovies(${'$'}days: Int!) {
-          grabbedMovies(withinDays: ${'$'}days) { id displayTitle filePathRadarr }
+          grabbedMovies(withinDays: ${'$'}days) { id displayTitle filePathRadarr releaseDate }
         }
     """
 
@@ -143,18 +145,18 @@ object LcarsClient {
      * has no episode: its download is keyed by the film's (show) id, season/episode stay null (a
      * VLC watch then reports a film watch). An older server without `grabbedMovies` = none.
      */
-    fun fetchGrabbedMovies(context: Context): List<BacklogEpisode> {
+    fun fetchGrabbedMovies(context: Context): List<DownloadQueue.Wanted> {
         val json = try {
             graphql(context, GRABBED_MOVIES_QUERY, JSONObject().put("days", grabWindowDays(context)))
         } catch (e: Exception) {
             null
         } ?: return emptyList()
         val films = json.optJSONObject("data")?.optJSONArray("grabbedMovies") ?: return emptyList()
-        val result = mutableListOf<BacklogEpisode>()
+        val result = mutableListOf<DownloadQueue.Wanted>()
         for (i in 0 until films.length()) {
             val film = films.getJSONObject(i)
             val filePath = film.optStringOrNull("filePathRadarr") ?: continue
-            result.add(
+            result.add(DownloadQueue.Wanted(
                 BacklogEpisode(
                     id = film.getString("id"),
                     showId = film.getString("id"),
@@ -163,8 +165,9 @@ object LcarsClient {
                     episode = null,
                     title = "Film",  // the Downloads page's label
                     filePath = filePath,
-                )
-            )
+                ),
+                film.optStringOrNull("releaseDate"),
+            ))
         }
         return result
     }

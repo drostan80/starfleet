@@ -108,6 +108,13 @@
     .dl-check-note { font-size: 11px; color: var(--muted); font-family: var(--font-mono); margin: -12px 0 14px; }
     .dl-check-note:empty { display: none; }
 
+    .dl-queue { margin: 14px 0 22px; }
+    .dl-queue-title { color: var(--muted); font-size: 13px; margin: 0 2px 8px; }
+    .dl-queue ol { list-style: none; margin: 0; padding: 0; }
+    .dl-queue li { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 13px; }
+    .dl-queue li span:last-child { color: var(--muted); font-size: 12px; }
+    .dl-failed { color: var(--st-dropped); }
+
     @media (max-width: 600px) {
       .dl-page { padding: 16px 12px; }
       .dl-entry { grid-template-columns: 1fr; gap: 8px; }
@@ -154,7 +161,7 @@
   import { ask } from './js/dialog.js?v=2';
   import './js/shortcuts.js?v=1';  // l, + and d
   import './js/auto-refresh.js?v=1';  // page auto-refresh (every so often, and after a watch elsewhere)
-  import { getDownloads, retriggerDownload, purgeDownload, purgeAll, playOffline, checkNow } from './js/downloads.js?v=5';
+  import { getDownloads, retriggerDownload, purgeDownload, purgeAll, playOffline, checkNow, getQueue, retryDownload } from './js/downloads.js?v=6';
   applyAppName();
   const isNative = window.Capacitor?.isNativePlatform?.();
 
@@ -171,12 +178,15 @@
 
   async function render() {
     const all = await getDownloads();
-    const entries = all.filter((e) => e.status !== 'evicted');
-    const deleted = all.filter((e) => e.status === 'evicted');
+    const gone = (e) => e.status === 'evicted' || e.status === 'removed';
+    const order = { pending: 0, failed: 1 }; // on their way, then failed, then what is here
+    const entries = all.filter((e) => !gone(e)).sort((a, b) => (order[a.status] ?? 2) - (order[b.status] ?? 2));
+    const deleted = all.filter(gone);
+    const queue = (await getQueue()) || [];
     const content = document.getElementById('dl-content');
     const clearBtn = document.getElementById('dl-clear-all');
 
-    if (!entries.length && !deleted.length) {
+    if (!entries.length && !deleted.length && !queue.length) {
       clearBtn.hidden = true;
       content.innerHTML = `
         <div class="dl-empty">
@@ -189,7 +199,7 @@
 
     clearBtn.hidden = false;
     content.innerHTML = '';
-    if (!entries.length) {
+    if (!entries.length && !queue.length) {
       content.innerHTML = `<div class="dl-empty">Nothing stored on this phone right now.</div>`;
     }
     const list = document.createElement('div');
@@ -202,7 +212,7 @@
       const info = document.createElement('div');
       info.className = 'dl-info';
       const statusLine = isNative
-        ? `<div class="dl-timestamp">${e.status}${e.sizeBytes ? ' · ' + (e.sizeBytes / 1e6).toFixed(0) + ' MB' : ''}</div>`
+        ? `<div class="dl-timestamp${e.status === 'failed' ? ' dl-failed' : ''}">${statusText(e)}${e.sizeBytes ? ' · ' + (e.sizeBytes / 1e6).toFixed(0) + ' MB' : ''}</div>`
         : '';
       info.innerHTML = `
         <div class="dl-show-title">${esc(e.showTitle)}</div>
@@ -223,6 +233,16 @@
         playBtn.textContent = '▶ Play';
         playBtn.addEventListener('click', () => playOffline(e.id, `${e.showTitle} — ${e.label}`));
         actions.appendChild(playBtn);
+      } else if (isNative && e.status === 'failed' && e.tries != null) {
+        const again = document.createElement('button');
+        again.className = 'dl-action-btn retry';
+        again.textContent = '↻ Try again';
+        again.addEventListener('click', async () => {
+          again.disabled = true;
+          try { await retryDownload(e.id); } catch (err) { console.warn('retry failed', err); }
+          render();
+        });
+        actions.appendChild(again);
       } else if (!isNative) {
         const retryBtn = document.createElement('button');
         retryBtn.className = 'dl-action-btn retry';
@@ -250,7 +270,27 @@
     }
 
     if (entries.length) content.appendChild(list);
+    if (queue.length) { // after those on their way, before what is stored
+      const stored = entries.findIndex((e) => (order[e.status] ?? 2) === 2);
+      list.insertBefore(queueSection(queue), stored < 0 ? null : list.children[stored]);
+      if (!entries.length) content.appendChild(list);
+    }
     if (deleted.length) content.appendChild(deletedSection(deleted));
+  }
+
+  function statusText(e) {
+    if (e.status === 'pending') return e.percent ? `downloading · ${e.percent}%` : 'downloading';
+    if (e.status !== 'failed' || !e.tries) return e.status;
+    return e.tries < 3 ? `failed (${e.tries} of 3 tries), goes again after the others` : 'failed 3 times, goes again in a few hours';
+  }
+
+  function queueSection(rows) {
+    const box = document.createElement('div');
+    box.className = 'dl-queue';
+    const when = (at) => (!at ? 'no air date' : new Date(at).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', ...(at.length === 10 && { timeZone: 'UTC' }) }));
+    box.innerHTML = `<div class="dl-queue-title">Waiting (${rows.length}), earliest air date first</div><ol>${rows.map((q) =>
+      `<li><strong>${esc(q.showTitle)}</strong><span>${esc(q.label)}</span><span>${esc(q.tries ? `failed ${q.tries}×, tried again last` : when(q.airAt))}</span></li>`).join('')}</ol>`;
+    return box;
   }
 
   // Collapsed by default; the open/closed choice is kept while the page is open.
@@ -268,7 +308,7 @@
         <div class="dl-info">
           <div class="dl-show-title">${esc(e.showTitle)}</div>
           <div class="dl-ep-label">${esc(e.label)}</div>
-          <div class="dl-timestamp">deleted · ${e.watched ? 'watched' : 'space limit'} · downloaded ${relativeTime(e.startedAt)}</div>
+          <div class="dl-timestamp">deleted · ${e.status === 'removed' ? 'by you' : e.watched ? 'watched' : 'space limit'} · downloaded ${relativeTime(e.startedAt)}</div>
         </div>`;
       box.appendChild(entry);
     }

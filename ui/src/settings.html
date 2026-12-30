@@ -192,6 +192,14 @@
         automatically (1–30, default 3). Older ones can still be downloaded by hand.
       </span>
     </div>
+    <div class="field-group" id="app-at-once-group">
+      <label for="app-at-once">Auto-downloads at one time</label>
+      <input type="number" id="app-at-once" min="1" max="5" step="1" placeholder="2">
+      <span class="field-hint">
+        The next one starts when one finishes or fails, earliest air date first (1–5,
+        default 2). Downloads you start yourself begin right away, on top of these.
+      </span>
+    </div>
     <div class="field-group field-checkbox">
       <label><input type="checkbox" id="app-wifi-only-toggle"> Wi-Fi only</label>
       <span class="field-hint">Applies to both auto-download and manual downloads.</span>
@@ -347,6 +355,7 @@
     const storageLimit   = document.getElementById('app-storage-limit');
     const autoDeleteHrs  = document.getElementById('app-auto-delete-hours');
     const grabDays       = document.getElementById('app-grab-days');
+    const atOnce         = document.getElementById('app-at-once');
 
     async function initAppSettings() {
       try {
@@ -358,6 +367,8 @@
         // An app build older than 2026-11-11 has no grab window: hide the field there.
         if (typeof s.autoDownloadGrabDays === 'number') grabDays.value = s.autoDownloadGrabDays;
         else document.getElementById('app-grab-days-group').style.display = 'none';
+        if (typeof s.autoDownloadAtOnce === 'number') atOnce.value = s.autoDownloadAtOnce;
+        else document.getElementById('app-at-once-group').style.display = 'none'; // an app before the queue
         section.style.display = '';
       } catch (e) {
         console.warn('[starfleet] AppSettings.getSettings failed:', e);
@@ -382,6 +393,12 @@
       const value = Math.min(30, Math.max(1, parseInt(grabDays.value, 10) || 3));
       grabDays.value = value;
       window.Capacitor.Plugins.AppSettings.updateSettings({ autoDownloadGrabDays: value })
+        .catch(e => console.warn('[starfleet] AppSettings.updateSettings failed:', e));
+    });
+    atOnce.addEventListener('change', () => {
+      const value = Math.min(5, Math.max(1, parseInt(atOnce.value, 10) || 2));
+      atOnce.value = value;
+      window.Capacitor.Plugins.AppSettings.updateSettings({ autoDownloadAtOnce: value })
         .catch(e => console.warn('[starfleet] AppSettings.updateSettings failed:', e));
     });
     autoDeleteHrs.addEventListener('change', () => {
