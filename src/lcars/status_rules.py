@@ -207,6 +207,16 @@ def _season_to_watch(seasons):
     return live[-1] if live and live[-1]["id"] == seasons[-1]["id"] else None
 
 
+def _part_to_watch(parts):
+    """The part "watching" picked on its season goes to (R2.18, 2026-12-30): the one in progress,
+    else the first not finished; a skipped one only when nothing else is left."""
+    for wanted in (("watching",), ("paused",), ("planned", None, "dropped"), ("skipped",)):
+        for part in parts:
+            if part["status"] in wanted:
+                return part
+    return None
+
+
 def derive_show_status(conn, show_id: str) -> str | None:
     seasons = _tvdb_seasons(conn, show_id)
     if not seasons:
@@ -462,11 +472,15 @@ def set_level_status(
         _clear_skip_picked(conn, show_id)
     if status == "completed":
         _mark_watched(conn, show_id, level_episodes(conn, season), fx)  # R2.7
-    # R2.18: cascade to parts, a completed part stays completed.
-    for part in conn.execute(
-        "SELECT * FROM season WHERE parent_id = ? AND kind = 'part'", (season_id,)
-    ).fetchall():
+    # R2.18: cascade to parts, a completed part stays completed; watching goes to one part.
+    parts = _parts(conn, season_id)
+    at = _part_to_watch(parts) if status == "watching" else None
+    for part in parts:
         if part["status"] == "completed" and status != "completed":
+            continue
+        if at is not None and part["id"] != at["id"]:
+            if season["status"] in STOP_FOLLOWING and part["status"] in STOP_FOLLOWING:
+                _set(conn, part, "planned", changed_by, False, fx)  # the season is followed again
             continue
         _set(conn, part, status, changed_by, manual, fx)
         if status == "completed":
