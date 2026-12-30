@@ -29,6 +29,7 @@ import asyncio
 import logging
 
 from lcars import (
+    arr_profile,
     config,
     events,
     ids,
@@ -1315,10 +1316,13 @@ def _ensure_in_arr(conn, input: dict, candidate: dict) -> dict:
                 root_folder = (
                     cfg.sonarr_anime_root_folder if is_anime else cfg.sonarr_tv_root_folder
                 )
-                quality_profile_id = (
+                quality_profile_id = arr_profile.profile_id(
+                    client,
+                    cfg.sonarr_anime_quality_profile if is_anime else cfg.sonarr_tv_quality_profile,
                     cfg.sonarr_anime_quality_profile_id
                     if is_anime
-                    else cfg.sonarr_tv_quality_profile_id
+                    else cfg.sonarr_tv_quality_profile_id,
+                    "Sonarr",
                 )
                 if not (root_folder and quality_profile_id):
                     raise ShowInputError(
@@ -1349,6 +1353,8 @@ def _ensure_in_arr(conn, input: dict, candidate: dict) -> dict:
         except sonarr_client.SonarrError as e:
             service_health.record_failure(conn, "sonarr", str(e))
             raise ShowInputError(f"couldn't add to Sonarr: {e}") from e
+        except arr_profile.ProfileError as e:
+            raise ShowInputError(str(e)) from e
         return {
             "sonarr_created": True,
             "matched_title": created.get("title"),
@@ -1368,7 +1374,9 @@ def _ensure_in_arr(conn, input: dict, candidate: dict) -> dict:
                     "tmdb_id": existing["tmdbId"],
                     "title_slug": existing.get("titleSlug"),
                 }
-            if not (cfg.radarr_root_folder and cfg.radarr_quality_profile_id):
+            quality_profile_id = arr_profile.profile_id(
+                client, cfg.radarr_quality_profile, cfg.radarr_quality_profile_id, "Radarr")
+            if not (cfg.radarr_root_folder and quality_profile_id):
                 raise ShowInputError(
                     "Radarr add defaults aren't fully configured — see config.py's"
                     " radarr_root_folder/radarr_quality_profile_id"
@@ -1376,7 +1384,7 @@ def _ensure_in_arr(conn, input: dict, candidate: dict) -> dict:
             payload = {
                 "title": candidate["title"],
                 "tmdbId": candidate["tmdbId"],
-                "qualityProfileId": cfg.radarr_quality_profile_id,
+                "qualityProfileId": quality_profile_id,
                 "titleSlug": candidate.get("titleSlug"),
                 "images": candidate.get("images", []),
                 "rootFolderPath": cfg.radarr_root_folder,
@@ -1391,6 +1399,8 @@ def _ensure_in_arr(conn, input: dict, candidate: dict) -> dict:
     except radarr_client.RadarrError as e:
         service_health.record_failure(conn, "radarr", str(e))
         raise ShowInputError(f"couldn't add to Radarr: {e}") from e
+    except arr_profile.ProfileError as e:
+        raise ShowInputError(str(e)) from e
     return {
         "radarr_created": True,
         "matched_title": created.get("title"),

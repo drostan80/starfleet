@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import time
 
-from lcars import sonarr_client, util
+from lcars import arr_profile, sonarr_client, util
 
 READ_SECONDS = 90.0  # how long a newly added show may take to list its episodes
 
@@ -54,7 +54,13 @@ def look(cfg, tvdb_id: int, number: int) -> dict | None:
 def _add(client, cfg, tvdb_id: int, anime: bool) -> dict:
     """The show in Sonarr with nothing monitored, once Sonarr has read its episodes."""
     folder = cfg.sonarr_anime_root_folder if anime else cfg.sonarr_tv_root_folder
-    profile = cfg.sonarr_anime_quality_profile_id if anime else cfg.sonarr_tv_quality_profile_id
+    try:
+        profile = arr_profile.profile_id(
+            client, cfg.sonarr_anime_quality_profile if anime else cfg.sonarr_tv_quality_profile,
+            cfg.sonarr_anime_quality_profile_id if anime else cfg.sonarr_tv_quality_profile_id,
+            "Sonarr")
+    except arr_profile.ProfileError as e:
+        raise DownloadError(str(e)) from e
     if not (folder and profile):
         raise DownloadError("LCARS has no Sonarr folder or quality set for new shows")
     found = [c for c in client.lookup_series(f"tvdb:{tvdb_id}") if c.get("tvdbId") == tvdb_id]

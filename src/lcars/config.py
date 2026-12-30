@@ -148,9 +148,13 @@ class Config:
     # radarr_url already get), never a hard failure.
     sonarr_anime_root_folder: str | None = None
     sonarr_tv_root_folder: str | None = None
+    # by name (arr_profile.py); an _id is the old way
+    sonarr_anime_quality_profile: str | None = None
     sonarr_anime_quality_profile_id: int | None = None
+    sonarr_tv_quality_profile: str | None = None
     sonarr_tv_quality_profile_id: int | None = None
     radarr_root_folder: str | None = None
+    radarr_quality_profile: str | None = None
     radarr_quality_profile_id: int | None = None
     # A.9 — client_id/secret are Data/aniq's existing registered AniList
     # app's credentials (reused, confirmed, not a new registration);
@@ -279,13 +283,22 @@ def load_config(config_path: Path = CONFIG_PATH) -> Config:
                 "sonarr_anime_root_folder", fallback=None
             )
             cfg.sonarr_tv_root_folder = parser["lcars"].get("sonarr_tv_root_folder", fallback=None)
+            cfg.sonarr_anime_quality_profile = parser["lcars"].get(
+                "sonarr_anime_quality_profile", fallback=None
+            )
             cfg.sonarr_anime_quality_profile_id = parser["lcars"].getint(
                 "sonarr_anime_quality_profile_id", fallback=None
+            )
+            cfg.sonarr_tv_quality_profile = parser["lcars"].get(
+                "sonarr_tv_quality_profile", fallback=None
             )
             cfg.sonarr_tv_quality_profile_id = parser["lcars"].getint(
                 "sonarr_tv_quality_profile_id", fallback=None
             )
             cfg.radarr_root_folder = parser["lcars"].get("radarr_root_folder", fallback=None)
+            cfg.radarr_quality_profile = parser["lcars"].get(
+                "radarr_quality_profile", fallback=None
+            )
             cfg.radarr_quality_profile_id = parser["lcars"].getint(
                 "radarr_quality_profile_id", fallback=None
             )
