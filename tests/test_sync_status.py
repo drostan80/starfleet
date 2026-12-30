@@ -420,3 +420,21 @@ def test_a_dropped_show_seen_to_the_end_stays_dropped(conn, held, lists):  # noq
     assert _follow(conn)["ok"]
     assert _state(conn) == (["watched"] * 3, ["completed"])
     assert conn.execute("SELECT status FROM show").fetchone()[0] == "dropped"
+
+
+@pytest.mark.parametrize("unaired, watched, state", [
+    (True, False, "same"), (False, False, "different"), (True, True, "different")])
+def test_mal_keeps_an_unaired_show_on_planned(
+    conn, held, monkeypatch, unaired, watched, state  # noqa: F811
+):
+    """Shouzen, dropped before it airs: MAL answers yes and still says plan to watch."""
+    conn.execute("UPDATE season SET status = 'dropped' WHERE id = 'z-queue1'")
+    if watched:
+        _watch(conn, 1)
+    conn.commit()
+    monkeypatch.setattr(mal_client, "fetch_my_list", lambda token: [
+        {"mal_id": 22, "status": "plan_to_watch", "num_watched_episodes": 0, "episodes": None,
+         "updated_at": None, "unaired": unaired}])
+    row = _rows(conn, refresh=True)["mal"]
+    assert row["state"] == state
+    assert ("until it airs" in (row["note"] or "")) == (state == "same")

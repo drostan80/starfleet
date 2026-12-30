@@ -95,6 +95,7 @@ def _fetch(service: str, token: str) -> dict[int, dict]:
     return {e["mal_id"]: {
         "status": list_baseline.MAL_TO_STATUS.get(e["status"]),
         "progress": e.get("num_watched_episodes") or 0, "total": e.get("episodes"),
+        "unaired": e.get("unaired", False),
         "updated_at": e.get("updated_at")} for e in mal_client.fetch_my_list(token)}
 
 
@@ -224,6 +225,9 @@ def _list_row(conn, level, service: str, ext: int, title: str, film: bool, queue
         there = min(there, total) if there is not None and total else there
         differs = (status and held["status"] not in (None, level["status"])) or (
             expected is not None and there not in (None, expected))
+        if differs and held.get("unaired") and held["status"] == "planned" and not expected:
+            differs = False  # an update is accepted and changes nothing (2026-12-30)
+            notes.append(f"{name} keeps a show on Planned until it airs.")
         state = "different" if differs else "same"
         warn = []
         if differs and expected is not None and (there or 0) > expected:

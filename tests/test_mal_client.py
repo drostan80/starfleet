@@ -241,7 +241,7 @@ def test_fetch_my_list_maps_fields():
     payload = {
         "data": [
             {
-                "node": {"id": 1, "num_episodes": 12},
+                "node": {"id": 1, "num_episodes": 12, "status": "not_yet_aired"},
                 "list_status": {"status": "watching", "score": 7, "num_episodes_watched": 5},
             },
             {
@@ -255,9 +255,9 @@ def test_fetch_my_list_maps_fields():
     result = mal_client.fetch_my_list("tok", client=fake)
     assert result == [
         {"mal_id": 1, "status": "watching", "score": 7, "num_watched_episodes": 5,
-         "updated_at": None, "episodes": 12},
+         "updated_at": None, "episodes": 12, "unaired": True},
         {"mal_id": 2, "status": "completed", "score": 0, "num_watched_episodes": 24,
-         "updated_at": None, "episodes": None},
+         "updated_at": None, "episodes": None, "unaired": False},
     ]
 
 
