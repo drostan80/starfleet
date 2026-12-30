@@ -6,7 +6,10 @@ Rules live in RULEBOOK.md (absolute); items marked "decision" below are open to 
 
 ## State
 
-- **Prod (tiny): v0.4.65 LIVE** (deployed 2026-12-30 ~09:41 UTC; tag `v0.4.65`; 2,330 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.65`; compose backup `starfleet.yml.bak-0.4.64`; no migration)
+- **Prod (tiny): v0.4.66 LIVE** (deployed 2026-12-30; tag `v0.4.66`; 2,330 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.66`; compose backup `starfleet.yml.bak-0.4.65`; no migration)
+  - 📱 **App 1.1 published** (versionCode 2, same key `0cdaa11c…`, SHA-256 `d5059056…`; previous kept as `starfleet.apk.bak-20261230-pre-1.1`). Auto-download queue (`DownloadQueue.kt`, `DownloadDoneReceiver.kt`): two at a time (setting 1-5), earliest air date first, failed ones to the back, 3 tries then 6 h rest (decisions). Also carries the refused-watch fix of 12-23.
+  - Tested on the test phone (debug build, fake server, app closed). 🧪 To check: the user's phone and tablet after installing 1.1, with real files.
+- (previous) **v0.4.65** (deployed 2026-12-30 ~09:41 UTC; tag `v0.4.65`; 2,330 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.65`; compose backup `starfleet.yml.bak-0.4.64`; no migration)
   - **ID editor on the show page** (`ext-search.js`): matches as links to check, from all the show's titles and its other IDs; a search link for every service. User: matches must always be links, as an anime and a drama can share a name.
   - Not confirmed: the AniDB and Syoboi search links (both refuse automated requests, so untested from here).
 - (previous) **v0.4.64** (deployed 2026-12-30 08:38 UTC; tag `v0.4.64`; 2,318 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.64`; compose backup `starfleet.yml.bak-0.4.63`; no migration; show page validated by the user on the test server)
