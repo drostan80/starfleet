@@ -3,6 +3,10 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.67 — 2026-12-30
+- Settings has a link to the latest Android app, with its version and the day it was published. In the app it opens the phone's
+  browser, which downloads it.
+
 ## v0.4.66 — 2026-12-30
 - Android app 1.1 (install it again from the same address): auto-download takes two at a time, earliest air date first; the next
   starts when one finishes or fails, with the app closed too. How many at once is in Settings, App Downloads (1 to 5).

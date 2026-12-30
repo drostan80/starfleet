@@ -224,6 +224,17 @@
     </div>
   </div>
 
+  <!-- ── Android app: the latest one, served beside this page ── -->
+  <div class="settings-section">
+    <h2>Android App</h2>
+    <p><a href="apk/starfleet.apk" id="apk-link" download>Download the latest app</a></p>
+    <span class="field-hint" id="apk-version"></span>
+    <span class="field-hint">
+      Open the downloaded file on the phone or tablet and choose Update, without removing the old app:
+      your login and downloads stay. The version you have is in Android's Settings → Apps → Starfleet.
+    </span>
+  </div>
+
   <!-- ── Change Password ─────────────────────────────── -->
   <div class="settings-section">
     <h2>Change Password</h2>
@@ -342,6 +353,26 @@
     } catch { /* ignore */ }
   }
   init();
+
+  // ── Android app ─────────────────────────────────────────
+  // version.json is written by scripts/publish_apk.sh with the APK; without it, just the link.
+  const apkLink = document.getElementById('apk-link');
+  fetch('apk/version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((v) => {
+    if (!v?.version) return;
+    apkLink.textContent = `Download the latest app (version ${v.version})`;
+    const day = new Date(v.published);
+    if (!Number.isNaN(day.getTime())) {
+      document.getElementById('apk-version').textContent =
+        `Published ${day.toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })}.`;
+    }
+  }).catch(() => {});
+  // The app's own window cannot download a file: the phone's browser does.
+  apkLink.addEventListener('click', (e) => {
+    if (!window.Capacitor?.isNativePlatform?.()) return;
+    e.preventDefault();
+    window.Capacitor.Plugins.AppSettings.openExternal({ url: apkLink.href })
+      .catch((err) => console.warn('[starfleet] openExternal failed:', err));
+  });
 
   // ── App Downloads (Android native only) ─────────────────
   // 2026-09-20 (user request): reachable from inside the app, not just
