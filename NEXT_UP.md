@@ -6,7 +6,10 @@ Rules live in RULEBOOK.md (absolute); items marked "decision" below are open to 
 
 ## State
 
-- **Prod (tiny): v0.4.71 LIVE** (deployed 2026-12-30; tag `v0.4.71`; 2,396 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.71`; compose backup `starfleet.yml.bak-0.4.70`; no migration)
+- **Prod (tiny): v0.4.72 LIVE** (deployed 2026-12-31; tag `v0.4.72`; 2,397 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261231-pre-0.4.72`; compose backup `starfleet.yml.bak-0.4.71`; no migration)
+  - List: "Recently added" / "Added longest ago" sorts (`added` = `created_at` of the show, or of the season with Seasons on) and the "Latest adds" view. Calendar, Month: buttons for the months before and after at the bottom. Spotlight: day headings in the Watching green, today in the accent.
+  - ✅ mpv helper 2.0 runs on the user's PC; the old copy `ui/mpv-helper.py` is deleted.
+- (previous) **v0.4.71** (deployed 2026-12-30; tag `v0.4.71`; 2,396 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.71`; compose backup `starfleet.yml.bak-0.4.70`; no migration)
   - Calendar: shows come once per request (`showsById`), not with every episode. Spotlight: 21 days each side of today first (user's choice), the rest behind; kept between views. Add page: the season does not wait for the TheTVDB icons (`laterLinks`); bigger search cards in twin boxes.
   - Leviathan and the other doubtful planned shows: the user said "leave it be" (12-30).
 - (previous) **v0.4.70** (deployed 2026-12-30; tag `v0.4.70`; 2,395 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.70`; compose backup `starfleet.yml.bak-0.4.69`; no migration)
@@ -22,7 +25,6 @@ Rules live in RULEBOOK.md (absolute); items marked "decision" below are open to 
   - **Dropped shows repaired** (`scripts/repair_drops_20261230.py`, snapshot `lcars.db.bak-20261230-pre-drop-repair`): 34 shows dropped with nothing left planned, High School DxD completed (S3 and S4 marked watched 12-30). Found on the way: a season in parts could not stay skipped from the show (Bungo Stray Dogs, 12-28); a drop reached only the last season. The 187 copies hold no drop of My Hero Academia or Turkey!: LCARS had planned their later seasons after a finished S1 (R2.16).
   - 85 "planned" entries of the seasons skipped in that repair removed from AniList (43) and MAL (42), R2.10; both lists exported first (`/db/lists-export-20261230-pre-skipped-removal.json`).
   - ✅ The gap that left them there is fixed in v0.4.69 (`list_sync.delete_if_auto_skipped`).
-  - 🧪 For the user: run the mpv helper's install command from Settings on the PC; then delete `ui/mpv-helper.py`.
 - (previous) **v0.4.67** (deployed 2026-12-30; tag `v0.4.67`; 2,330 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.67`; compose backup `starfleet.yml.bak-0.4.66`; no migration)
   - Settings, "Android App": link to the latest APK with version and date, from `/ui/apk/version.json`. **Publish an app with `scripts/publish_apk.sh`** (raise versionCode / versionName first). Next app version: report its own version, so Settings can say "update available".
 - (previous) **v0.4.66** (deployed 2026-12-30; tag `v0.4.66`; 2,330 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.66`; compose backup `starfleet.yml.bak-0.4.65`; no migration)
@@ -188,7 +190,7 @@ The 3 completed shows holding an unreleased S2 as COMPLETED (A-Rank Party, The F
 ✅ **Quality profile by name** (user 2026-12-30): `sonarr_anime_quality_profile`, `sonarr_tv_quality_profile`, `radarr_quality_profile` in `lcars.ini` (`arr_profile.py`); the `_id` settings still work without a name.
 
 📝 **From the same review, kept as notes (user 12-24: "9 to 12 keep in notes"):**
-- ✅ **9 and 9b, the mpv helper 2.0** (user 2026-12-30): `ui/src/mpv/` (`mpv-helper.py`, `install.sh`), installed from Settings. Once the PC runs 2.0, delete the old copy `ui/mpv-helper.py` (its old service starts it from the repository).
+- ✅ **9 and 9b, the mpv helper 2.0** (user 2026-12-30): `ui/src/mpv/` (`mpv-helper.py`, `install.sh`), installed from Settings. The PC runs 2.0 and the old copy is deleted (12-31).
 - ⏸ **10. Safer backup** (user 2026-12-30: another time, once there is a remote place for the copy): the nightly job copies the database while it is in use, onto one drive. Use SQLite's own snapshot, check it, keep a copy elsewhere, and test a restore.
 - ✅ **11. Sync status page:** exists (Reviews, Sync tab, v0.4.60).
 - ⏸ **12. Quick scoring** of completed seasons without a score (1,351 on 12-24): not needed now (user 2026-12-30).
