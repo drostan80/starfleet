@@ -6,7 +6,9 @@ Rules live in RULEBOOK.md (absolute); items marked "decision" below are open to 
 
 ## State
 
-- **Prod (tiny): v0.4.72 LIVE** (deployed 2026-12-31; tag `v0.4.72`; 2,397 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261231-pre-0.4.72`; compose backup `starfleet.yml.bak-0.4.71`; no migration)
+- **Prod (tiny): v0.4.73 LIVE** (deployed 2026-12-31; tag `v0.4.73`; 2,397 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261231-pre-0.4.73`; compose backup `starfleet.yml.bak-0.4.72`; no migration)
+  - Add page, Discover and Everything: an entry TheTVDB does not have yet (an individual season, no show page) also gets "Open in Starfleet", to the individual seasons on the List page.
+- (previous) **v0.4.72** (deployed 2026-12-31; tag `v0.4.72`; 2,397 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261231-pre-0.4.72`; compose backup `starfleet.yml.bak-0.4.71`; no migration)
   - List: "Recently added" / "Added longest ago" sorts (`added` = `created_at` of the show, or of the season with Seasons on) and the "Latest adds" view. Calendar, Month: buttons for the months before and after at the bottom. Spotlight: day headings in the Watching green, today in the accent.
   - ✅ mpv helper 2.0 runs on the user's PC; the old copy `ui/mpv-helper.py` is deleted.
 - (previous) **v0.4.71** (deployed 2026-12-30; tag `v0.4.71`; 2,396 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261230-pre-0.4.71`; compose backup `starfleet.yml.bak-0.4.70`; no migration)
