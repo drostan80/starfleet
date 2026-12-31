@@ -3,6 +3,11 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.72 — 2026-12-31
+
+- List: sort by the date a show was added to Starfleet (Recently added, Added longest ago), and a "Latest adds" view. With
+  Seasons on, a new season of an old show counts from the day that season was added.
+
 ## v0.4.71 — 2026-12-30
 
 - Calendar views load faster: each show's details are sent once, not again with every episode.

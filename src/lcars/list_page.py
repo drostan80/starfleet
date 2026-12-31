@@ -193,7 +193,7 @@ def build(conn) -> dict:
                 "first": e["first"] if e else None, "last": e["last"] if e else None,
                 "airing": bool(e and e["airing"]),
                 "poster": posters.get((sid, z["id"])) or posters.get((sid, None)),
-                "done": (z["completed_at"] or "")[:10] or None,
+                "done": (z["completed_at"] or "")[:10] or None, "added": z["created_at"],
                 "lw": last.get((sid, z["season_number"])),
                 "ext": list(season_links.get(z["id"], {}).values()),
                 "next": next_season.get((sid, z["season_number"])),
@@ -240,7 +240,7 @@ def build(conn) -> dict:
             "next": ([sid, None, None, s["file_path_radarr"]]
                      if ready_film and s["file_path_radarr"] else None) if movie
             else next_show.get(sid),
-            "first": first, "last": final, "years": sorted(years),
+            "first": first, "last": final, "years": sorted(years), "added": s["created_at"],
             "airing": bool(first and first >= recent) if movie
             else any(e["airing"] for e in eps),
             "done": max((x["done"] for x in seasons if x["done"]), default=None),

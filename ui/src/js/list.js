@@ -36,11 +36,11 @@ let YEARS = [], GENRES = [], STUDIOS = [];
 
 const showItem = (s) => ({ key: s.id, show: s, season: null, title: s.title, status: s.status, ext: s.ext,
   score: s.score ?? avg(s.seasons.map((x) => x.score).filter((x) => x != null)),
-  poster: s.poster, first: s.first, last: s.last, years: s.years, total: s.total, watched: s.watched, here: s.here, ready: s.ready, due: s.due, next: s.next, lw: s.lw, done: s.done, airing: s.airing });
+  poster: s.poster, first: s.first, last: s.last, years: s.years, total: s.total, watched: s.watched, here: s.here, ready: s.ready, due: s.due, next: s.next, lw: s.lw, done: s.done, added: s.added, airing: s.airing });
 const seasonItem = (s, x) => ({ key: x.id, show: s, season: x, title: s.title, sub: `Season ${x.n}`, status: x.status,
   ext: [...s.ext.filter((e) => !seasonal(e)), ...x.ext], // AniList and MAL: this season's own entry
   score: x.score, poster: x.poster || s.poster, first: x.first, last: x.last, years: x.first ? range(+x.first.slice(0, 4), +x.last.slice(0, 4)) : [],
-  total: x.total, watched: x.watched, here: x.here, ready: x.ready, due: x.due, next: x.next, lw: x.lw, done: x.done, airing: x.airing });
+  total: x.total, watched: x.watched, here: x.here, ready: x.ready, due: x.due, next: x.next, lw: x.lw, done: x.done, added: x.added, airing: x.airing });
 
 let raw = '';
 /** Takes a `listPage` answer; false when nothing changed since the last one. */
@@ -102,6 +102,7 @@ const byTitle = (a, b) => a.title.localeCompare(b.title) || (a.season?.n ?? 0) -
 const SORTS = {
   'title-asc': ['Title A → Z', byTitle], 'title-desc': ['Title Z → A', (a, b) => byTitle(b, a)],
   'air-desc': ['Air date, newest', by((i) => i.last, -1)], 'air-asc': ['Air date, oldest', by((i) => i.first, 1)],
+  'added-desc': ['Recently added', by((i) => i.added, -1)], 'added-asc': ['Added longest ago', by((i) => i.added, 1)],
   'lw-desc': ['Recently watched', by((i) => i.lw, -1)], 'lw-asc': ['Watched longest ago', by((i) => i.lw, 1)],
   'done-desc': ['Recently completed', by((i) => i.done, -1)], 'done-asc': ['Completed longest ago', by((i) => i.done, 1)],
   'score-desc': ['Score, highest', by((i) => i.score, -1)], 'score-asc': ['Score, lowest', by((i) => i.score, 1)],
@@ -116,6 +117,7 @@ const BASE = { special: null, reason: null, types: TYPES, air: ['airing', 'aired
 const PRESETS = [ // the first one is what the page opens on
   { id: 'backlog', name: 'Backlog', f: { special: 'backlog', statuses: ALL, sort: 'todo-desc' } },
   { id: 'all', name: 'Everything', f: {} },
+  { id: 'added', name: 'Latest adds', f: { statuses: ALL, sort: 'added-desc' } },
   { id: 'ready', name: 'Ready to start', f: { special: 'ready', statuses: ['PLANNED'], sort: 'air-desc' } },
   { id: 'watching', name: 'Watching', f: { statuses: ['WATCHING'], sort: 'lw-desc' } },
   { id: 'planned', name: 'Planned', f: { statuses: ['PLANNED'], sort: 'air-desc' } },

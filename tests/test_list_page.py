@@ -312,3 +312,13 @@ def test_a_service_that_fails_leaves_the_film_for_next_time(conn, sources, monke
         _film(conn, f"s-00000{n}", str(100 + n))
     assert film_dates.fill(conn) == {"filled": 0, "remaining": 4}
     assert conn.execute("SELECT COUNT(release_checked_at) FROM show").fetchone()[0] == 0
+
+
+def test_when_a_show_and_a_season_were_added(conn):
+    """The "Recently added" sort: a season has its own day, a new one can join an old show."""
+    _show(conn, created_at="2026-08-11T10:00:00Z")
+    _season(conn, "z-000001", 1, created_at="2026-08-11T10:00:00Z")
+    _season(conn, "z-000002", 2, created_at="2026-12-29T09:00:00Z")
+    s = _one(conn)
+    assert s["added"] == "2026-08-11T10:00:00Z"
+    assert [z["added"] for z in s["seasons"]] == ["2026-08-11T10:00:00Z", "2026-12-29T09:00:00Z"]
