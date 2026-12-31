@@ -4,11 +4,11 @@ import { ask } from './dialog.js?v=2';
 import { bootstrapConfig, getConfig, applyAppName } from './config.js?v=7';
 import { initSearch } from './search.js?v=26';
 import { gql, setStatus, setSeasonStatus, setScore, setSeasonScore, fetchBacklog, fetchRecentGrabs } from './api.js?v=48';
-import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=101';
+import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=102';
 import { parseScore, wheelScore } from './score-input.js?v=1';
 import { attachInfo } from './cards-v2.js?v=25';
 import { buildStatusBtn, refreshStatusBtn, withConfirmation, STATUS_LABELS, STATUS_COLOR } from './status-picker.js?v=4';
-import { loadIndividualSeasons } from './individual-seasons.js?v=25';
+import { loadIndividualSeasons } from './individual-seasons.js?v=26';
 import { startDownload } from './downloads.js?v=6';
 import { _downloadSvg } from './icons.js?v=18';
 

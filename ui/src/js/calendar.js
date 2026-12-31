@@ -11,10 +11,10 @@
 
 import './score-ask.js?v=12';
 import { getConfig, requireConfig, bootstrapConfig, rewriteHost, applyAppName } from './config.js?v=7';
-import { takeWatchBack } from './unwatch.js?v=17';
+import { takeWatchBack } from './unwatch.js?v=18';
 import { gql, fetchEpisodesInRange, addWatchEvent, setStatus, getShowArtAssets } from './api.js?v=48';
 import { openArtPicker } from './art-picker.js?v=25';
-import { airEditable } from './air-edit.js?v=9';
+import { airEditable } from './air-edit.js?v=10';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_5 as STATUSES, STATUS_LABELS, STATUS_CLASS, STATUS_COLOR,
@@ -1235,6 +1235,25 @@ function renderPlanner(dayGroups, todayStr, cfg) {
 /** Set when the Month view is opened (or Today is pressed in it): the next render scrolls this week's row to the middle. */
 let _centerMonthOnToday = false;
 
+/** Under the month: the month before and the month after, each opened at its top. */
+function monthEndNav() {
+  const nav = document.createElement('nav');
+  nav.className = 'month-end-nav';
+  nav.setAttribute('aria-label', 'Other months');
+  for (const delta of [-1, 1]) {
+    const to = new Date(state.anchor.getFullYear(), state.anchor.getMonth() + delta, 1);
+    const year = to.getFullYear() === new Date().getFullYear() ? '' : ` ${to.getFullYear()}`;
+    const name = `${MONTH_NAMES_FULL[to.getMonth()]}${year}`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'today-btn';
+    btn.textContent = delta < 0 ? `‹ ${name}` : `${name} ›`;
+    btn.addEventListener('click', () => { window.scrollTo(0, 0); navigatePeriod(delta); });
+    nav.appendChild(btn);
+  }
+  return nav;
+}
+
 /** Month layout — a grid of whole Monday–Sunday weeks, one banner tile per show airing a day. */
 function renderMonth(dayGroups, todayStr, cfg) {
   const calendar = document.getElementById('calendar');
@@ -1299,7 +1318,7 @@ function renderMonth(dayGroups, todayStr, cfg) {
     cell.appendChild(body);
     grid.appendChild(cell);
   }
-  calendar.appendChild(grid);
+  calendar.append(grid, monthEndNav());
 
   if (_centerMonthOnToday) {
     _centerMonthOnToday = false;

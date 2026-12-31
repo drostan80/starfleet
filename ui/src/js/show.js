@@ -27,7 +27,7 @@ import {
 import {
   fmtEpBadge, availState, showBanner, hideBanner, launchMpv, episodeCtx,
   onStatusChange, airChangeBadge, isDateOnly,
-} from './calendar.js?v=101';
+} from './calendar.js?v=102';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   buildStatusBtn, refreshStatusBtn,
@@ -40,9 +40,9 @@ import { openRemoval } from './remove.js?v=13';
 import { syncPart } from './sync.js?v=8';
 import { ask, askFields, askFor } from './dialog.js?v=2';
 import { plainText } from './plain-text.js?v=1';
-import { takeWatchBack } from './unwatch.js?v=17';
+import { takeWatchBack } from './unwatch.js?v=18';
 import { openArtPicker } from './art-picker.js?v=25';
-import { openAirEditor, airEditable } from './air-edit.js?v=9';
+import { openAirEditor, airEditable } from './air-edit.js?v=10';
 import { planCards } from './season-order.js?v=1';
 import { finder, searchLink, SEARCHED } from './ext-search.js?v=1';
 

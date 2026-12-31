@@ -7,6 +7,7 @@ Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` headin
 
 - List: sort by the date a show was added to Starfleet (Recently added, Added longest ago), and a "Latest adds" view. With
   Seasons on, a new season of an old show counts from the day that season was added.
+- Calendar, Month view: buttons for the month before and the month after at the bottom of the page.
 
 ## v0.4.71 — 2026-12-30
 

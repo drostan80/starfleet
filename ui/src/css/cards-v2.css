@@ -310,6 +310,8 @@ html { --strip-w: 26px; }
   gap: 8px;
   overflow-x: auto;
 }
+.month-end-nav { display: flex; justify-content: space-between; gap: 12px; padding: 4px 36px 16px 0; }
+.month-end-nav .today-btn { height: auto; min-height: 40px; padding: 8px 18px; font-size: 14px; }
 .month-cell {
   display: flex;
   flex-direction: column;
