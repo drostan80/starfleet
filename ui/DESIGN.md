@@ -38,7 +38,7 @@ Until A0 ships, the four values are typed once into Settings and shared via
 `web_setting`. localStorage key: `starfleet_config`.
 
 ### Video playback (Phase 1 only)
-**Settled and built**: a small local helper daemon (`ui/mpv-helper.py`),
+**Settled and built**: a small local helper daemon (`ui/src/mpv/mpv-helper.py`),
 not a custom URI scheme. The client strips the `/data` prefix from
 `filePathSonarr`/`filePathRadarr`, builds a `/files/...` URL, and POSTs it
 to the helper's `/play` endpoint; the helper launches mpv against that URL
@@ -46,7 +46,7 @@ to the helper's `/play` endpoint; the helper launches mpv against that URL
 `{showId, season, episode, token, lcarsBase}` when known — the helper
 watches playback via mpv's own JSON IPC socket and reports `addWatchEvent`
 back to LCARS at ≥90% watched, the same threshold §8's Android plan uses
-for VLC. See `launchMpv()` in `calendar.js` and `ui/mpv-helper.py` itself.
+for VLC. See `launchMpv()` in `calendar.js` and `ui/src/mpv/mpv-helper.py` itself.
 
 ---
 
