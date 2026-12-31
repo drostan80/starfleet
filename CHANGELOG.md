@@ -3,6 +3,11 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.73 — 2026-12-31
+
+- Add page, Discover and Everything: "Open in Starfleet" is also on what TheTVDB does not have yet. It has no page of its own, so
+  the link opens the individual seasons on the List page.
+
 ## v0.4.72 — 2026-12-31
 
 - List: sort by the date a show was added to Starfleet (Recently added, Added longest ago), and a "Latest adds" view. With

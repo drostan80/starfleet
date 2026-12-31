@@ -1439,7 +1439,7 @@ function createAnimeCard(item) {
   spinner.className = 'cand-spinner';
   card.appendChild(spinner);
 
-  showPageLink(body, pageOf(item));
+  itemLink(body, item);
   card.appendChild(body);
   return card;
 }
@@ -1531,7 +1531,7 @@ function createTmdbCard(item) {
   spinner.className = 'cand-spinner';
   card.appendChild(spinner);
 
-  showPageLink(body, pageOf(item));
+  itemLink(body, item);
   card.appendChild(body);
   return card;
 }
@@ -1994,18 +1994,24 @@ async function onTmdbChipClick(card, item, status) {
   }
 }
 
-/** "Open in Starfleet" on a card, once the show is there (user 2026-12-30); without one, none. */
-export function showPageLink(host, showId) {
+/** "Open in Starfleet" on a card, once the show is there (user 2026-12-30); without one, none. An entry
+ *  TheTVDB does not have yet has no show page: `waiting` opens its place on the List page (user 2026-12-31). */
+export function showPageLink(host, showId, waiting = false) {
   host.querySelector('.sf-open')?.remove();
-  if (!showId) return;
+  if (!showId && !waiting) return;
   const a = document.createElement('a');
   a.className = 'sf-open';
-  a.href = `show.html?id=${encodeURIComponent(showId)}`;
+  a.href = showId ? `show.html?id=${encodeURIComponent(showId)}` : 'list.html#individual-seasons';
+  if (!showId) a.title = 'TheTVDB does not have it yet, so it has no page of its own: this opens the list of what is waiting';
   a.textContent = 'Open in Starfleet →';
   a.addEventListener('click', (e) => e.stopPropagation());
   host.appendChild(a);
 }
-const pageOf = (item) => (!item.removed && effectiveStatus(item) !== 'NOT_IN_LCARS' ? item.lcarsShowId : null);
+/** The link on an item's card: its show, or the waiting list for a season with no show. */
+function itemLink(host, item) {
+  const here = !item.removed && effectiveStatus(item) !== 'NOT_IN_LCARS';
+  showPageLink(host, here ? item.lcarsShowId : null, here && !!item.lcarsSeasonId);
+}
 
 function refreshCard(card, item) {
   const eff = effectiveStatus(item);
@@ -2026,7 +2032,7 @@ function refreshCard(card, item) {
     if (item.inReview || item.removed) card.classList.add('tracked');
     countDiscover();
   }
-  showPageLink(card.querySelector('.browse-body') || card, pageOf(item));
+  itemLink(card.querySelector('.browse-body') || card, item);
   // Re-apply filters in case status changed visibility
   applyFilters();
 }
