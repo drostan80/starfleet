@@ -3,7 +3,7 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
-## v0.4.74 — unreleased
+## v0.4.74 — 2027-01-01
 
 - Stats, Activity: click a day to see what was watched and when. A click outside, or Escape, closes it.
 - A watch's date and time can be corrected there, or on the List page's table by a click on "Last watched". When it is the first or
