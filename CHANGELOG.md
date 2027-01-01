@@ -3,6 +3,16 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.74 — unreleased
+
+- Stats, Activity: click a day to see what was watched and when. A click outside, or Escape, closes it.
+- A watch's date and time can be corrected there, or on the List page's table by a click on "Last watched". When it is the first or
+  last episode of a season (or a film), the start or finish date follows here, on AniList and on MAL.
+- MAL now gets the start and finish dates, as AniList did, and both get the day it was at home.
+- A day on which old seasons were marked watched keeps its real watches: 28 December was missing. A season ticked in one go no
+  longer counts as "last watched".
+- A film watched offline is finished on the day it was watched, not the day the app was back online.
+
 ## v0.4.73 — 2026-12-31
 
 - Add page, Discover and Everything: "Open in Starfleet" is also on what TheTVDB does not have yet. It has no page of its own, so

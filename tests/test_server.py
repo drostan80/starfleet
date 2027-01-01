@@ -4534,6 +4534,7 @@ async def test_set_status_pushes_to_every_mal_linked_season(client, monkeypatch)
         {"id": show["id"]},
         headers=auth_headers(),
     )
+    assert calls.pop(0)[1].keys() == {"finish_date"}  # MAL gets the day too (2027-01-01)
     assert calls == [(111, {"status": "completed"})]
 
 
@@ -4582,7 +4583,8 @@ async def test_set_status_maps_every_real_show_status_value_to_mal_without_crash
         assert data["setStatus"]["status"] == status  # the local write always succeeds
     # DROPPED comes after COMPLETED: the season stays completed and the show reads dropped
     # (RULEBOOK R2.13c), so there is no fifth write to MAL.
-    assert len(calls) == 4
+    assert [c["status"] for c in calls if "status" in c] == [
+        "watching", "plan_to_watch", "on_hold", "completed"]
 
 
 async def test_mal_push_failure_logs_pending_review_against_season(client, monkeypatch):
@@ -6352,7 +6354,7 @@ async def test_add_watch_event_pushes_started_at_to_anilist(client, migrated_db,
     # already-wired territory) to the same season — filtered out, this test is
     # only about the started_at push.
     started_at_calls = [c for c in calls if "started_at" in c[1]]
-    assert started_at_calls == [(111, {"started_at": "2026-08-16T09:00:00Z"})]
+    assert started_at_calls == [(111, {"started_at": "2026-08-16"})]
 
 
 async def test_started_at_push_does_not_repeat_on_a_later_watch(client, migrated_db, monkeypatch):
@@ -6387,7 +6389,7 @@ async def test_started_at_push_does_not_repeat_on_a_later_watch(client, migrated
         headers=auth_headers(),
     )
     started_at_calls = [c for c in calls if "started_at" in c[1]]
-    assert started_at_calls == [(111, {"started_at": "2026-08-16T09:00:00Z"})]  # not pushed twice
+    assert started_at_calls == [(111, {"started_at": "2026-08-16"})]  # not pushed twice
 
 
 async def test_started_at_no_push_when_season_unlinked(client, migrated_db, monkeypatch):
@@ -6441,7 +6443,7 @@ async def test_set_status_completed_pushes_completed_at_for_the_highest_linked_s
     assert len(completed_at_calls) == 1
     anilist_id, kw = completed_at_calls[0]
     assert anilist_id == 222
-    assert kw["completed_at"] == (await _season_dates(client, season2))["completedAt"]
+    assert kw["completed_at"] == (await _season_dates(client, season2))["completedAt"][:10]
 
 
 async def test_forward_auto_complete_pushes_completed_at_to_anilist(
@@ -6491,7 +6493,7 @@ async def test_forward_auto_complete_pushes_completed_at_to_anilist(
         headers=auth_headers(),
     )
     completed_calls = [c for c in calls if "completed_at" in c[1]]
-    assert completed_calls == [(111, {"completed_at": "2026-08-16T10:00:00Z"})]
+    assert completed_calls == [(111, {"completed_at": "2026-08-16"})]
 
 
 # --- bidirectional completion auto-sync (write-mirror, todo.md 2026-08-16) ---

@@ -11,13 +11,18 @@ finished show look unfinished.
 
 import datetime
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from lcars import air_sources, air_time, config, status_rules, util
 
 # A day with more watches than this was an import, not an evening: it says nothing about when the
 # show was watched, so "Recently watched" leaves it out.
 BULK_WATCH_DAY = 100
+# Episodes of one show marked one after the other: a season ticked as a whole, not an evening. Up to
+# 7 at a time come from AniList ("watched episode 4 - 10"): that day is real. Left out before the
+# days are counted, so that a real evening next to one is kept (2026-12-28). So is as much in one
+# second over several shows: a repair or a list catching up.
+BATCH, BATCH_GAP_SECONDS = 8, 10
 
 _ARR_ADD = {"episodic": "sonarr", "movie": "radarr"}
 _LIST_URL = {"anilist": "https://anilist.co/anime/{}", "mal": "https://myanimelist.net/anime/{}"}
@@ -37,10 +42,38 @@ def backlog_where(include_planned: bool = False) -> str:
 GENRE_NAMES = {"Science Fiction": "Sci-Fi", "Suspense": "Thriller"}
 
 
-def bulk_days(conn) -> set[str]:
-    return {r[0] for r in conn.execute(
-        "SELECT substr(watched_at, 1, 10) FROM watch_event GROUP BY 1 HAVING COUNT(*) > ?",
-        (BULK_WATCH_DAY,))}
+def undated_watches(conn) -> set[str]:
+    """The watch events whose time says nothing about when it was watched: imports and batches."""
+    out: set[str] = set()
+    left: list = []
+    run: list = []
+
+    def close() -> None:
+        if len({(r["season"], r["episode"]) for r in run}) >= BATCH:
+            out.update(r["id"] for r in run)
+        else:
+            left.extend(run)
+        run.clear()
+
+    before = None
+    for r in conn.execute(
+        "SELECT id, show_id, season, episode, watched_at, platform, unixepoch(watched_at) AS t"
+        " FROM watch_event ORDER BY show_id, t"
+    ):
+        if r["platform"] == "trakt_import":
+            out.add(r["id"])
+            continue
+        if before and (r["show_id"] != before[0] or r["t"] - before[1] > BATCH_GAP_SECONDS):
+            close()
+        before = (r["show_id"], r["t"])
+        run.append(r)
+    close()
+    second = Counter(r["t"] for r in left)
+    out.update(r["id"] for r in left if second[r["t"]] >= BATCH)
+    left = [r for r in left if r["id"] not in out]
+    days = Counter(r["watched_at"][:10] for r in left)
+    out.update(r["id"] for r in left if days[r["watched_at"][:10]] > BULK_WATCH_DAY)
+    return out
 
 
 def genres_of(show) -> list[str]:
@@ -73,16 +106,15 @@ def _seasons_episodes(conn) -> dict:
 
 
 def _last_watched(conn) -> tuple[dict, set]:
-    """({(show, season or None): when}, shows with any watch). Import days don't count as when."""
-    bulk = bulk_days(conn)
+    """({(show, season or None): when}, shows with any watch). Imports and batches don't count."""
+    undated = undated_watches(conn)
     last: dict = {}
     seen = set()
     for r in conn.execute(
-        "SELECT show_id, season, substr(watched_at, 1, 10) AS day, MAX(watched_at) AS at,"
-        " platform IS 'trakt_import' AS imported FROM watch_event GROUP BY 1, 2, 3, 5"
+        "SELECT id, show_id, season, watched_at AS at FROM watch_event"
     ):
         seen.add(r["show_id"])
-        if r["imported"] or r["day"] in bulk:
+        if r["id"] in undated:
             continue
         for key in ((r["show_id"], r["season"]), (r["show_id"], None)):
             if r["at"] > last.get(key, ""):

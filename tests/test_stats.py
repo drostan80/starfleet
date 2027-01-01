@@ -287,3 +287,117 @@ def test_the_question_changes_nothing(conn):  # noqa: F811
     assert status_rules.question(conn, "paused", show_id="s-aaaaaa") is None
     assert not conn.in_transaction
     assert list(conn.iterdump()) == before
+
+
+# ── a real evening beside a season ticked as a whole, one day's viewings, and correcting one ──
+
+
+def _ticked(conn, sid, n, at="2026-12-28T09:07"):  # noqa: F811
+    for e in range(1, n + 1):  # a click each, a moment apart
+        _episode(conn, 1, e, state="watched", show=sid)
+        _watch(conn, f"{at}:{e:02d}.{e:03d}Z", episode=e, show=sid)
+
+
+def test_a_real_watch_beside_batches_keeps_its_day(conn, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(list_page, "BULK_WATCH_DAY", 20)
+    for sid in ("s-old001", "s-old002", "s-real01"):
+        _show(conn, sid)
+        _season(conn, sid.replace("s-", "z-"), 1, "watching", show=sid)
+    _ticked(conn, "s-old001", 15)
+    _ticked(conn, "s-old002", 8)
+    _episode(conn, 1, 1, state="watched", show="s-real01")
+    _watch(conn, "2026-12-28T18:56:59.139Z", show="s-real01")
+    _watch(conn, "2026-12-28T18:57:30Z", show="s-real01", platform="mpv-helper")
+    got = stats.build(conn)
+    assert got["days"] == [["2026-12-28", "tv", 1, 0]]
+    [w] = stats.watch_log(conn, day="2026-12-28")
+    assert (w["show"], len(w["ids"]), w["at"]) == ("s-real01", 2, "2026-12-28T18:56:59.139Z")
+    lw = {s["id"]: s["lw"] for s in list_page.build(conn)["shows"]}
+    assert lw["s-old001"] is None and lw["s-real01"] == "2026-12-28T18:57:30Z"
+    assert all(w["batch"] for w in stats.watch_log(conn, show_id="s-old002", season=1))
+
+
+@pytest.fixture
+def sent(monkeypatch):
+    """What AniList and MAL are told."""
+    from lcars import anilist_client, mal_client
+    box = []
+    monkeypatch.setattr(config.get_current(), "anilist_access_token", "a")
+    monkeypatch.setattr(config.get_current(), "mal_access_token", "m")
+    monkeypatch.setattr(anilist_client, "save_media_list_entry",
+                        lambda _t, ext, **f: box.append((ext, f)) or {})
+    monkeypatch.setattr(mal_client, "update_my_list_status",
+                        lambda _t, ext, **f: box.append((ext, f)) or {})
+    return box
+
+
+def _move(conn, monkeypatch, at, **which):  # noqa: F811
+    from lcars import db, resolvers
+    monkeypatch.setattr(db, "get_connection", lambda: conn)
+    where = " AND ".join(f"{k} IS ?" for k in which)
+    ids = [r[0] for r in conn.execute(f"SELECT id FROM watch_event WHERE {where}",
+                                      tuple(which.values()))]
+    assert resolvers.resolve_update_watch_events(None, None, ids, at)
+
+
+def _seen_in_july(conn):  # noqa: F811
+    _show(conn, space="anime", status="completed")
+    _season(conn, "z-000001", 1, "completed", anilist_id=11, mal_id=22,
+            started_at="2026-07-10T20:00:00Z", completed_at="2026-07-12T20:00:00Z")
+    for n in (1, 2, 3):
+        _episode(conn, 1, n, state="watched")
+        _watch(conn, f"2026-07-{9 + n}T20:00:00Z", episode=n)
+
+
+def test_the_first_and_last_episode_move_the_dates_on_the_lists(conn, sent, monkeypatch):  # noqa: F811
+    _seen_in_july(conn)
+    _move(conn, monkeypatch, "2026-07-04T23:30:00Z", episode=1)  # 00:30 on the 5th at home
+    assert sent == [(11, {"started_at": "2026-07-05"}), (22, {"start_date": "2026-07-05"})]
+    sent.clear()
+    _move(conn, monkeypatch, "2026-07-08T20:00:00+01:00", episode=2)
+    assert sent == []
+    _move(conn, monkeypatch, "2026-07-20T10:00:00Z", episode=3)
+    assert sent == [(11, {"completed_at": "2026-07-20"}), (22, {"finish_date": "2026-07-20"})]
+    z = conn.execute("SELECT started_at, completed_at FROM season").fetchone()
+    assert tuple(z) == ("2026-07-04T23:30:00Z", "2026-07-20T10:00:00Z")
+
+
+def test_correcting_a_rewatch_moves_no_date(conn, sent, monkeypatch):  # noqa: F811
+    _seen_in_july(conn)
+    _watch(conn, "2026-11-01T20:00:00Z", episode=1)
+    _move(conn, monkeypatch, "2026-10-01T20:00:00Z", watched_at="2026-11-01T20:00:00Z")
+    assert sent == []
+
+
+def test_a_season_not_finished_gets_no_end_and_a_future_time_is_refused(
+        conn, sent, monkeypatch):  # noqa: F811
+    from graphql import GraphQLError
+    _seen_in_july(conn)
+    conn.execute("UPDATE season SET status = 'watching', completed_at = NULL")
+    _move(conn, monkeypatch, "2026-07-20T10:00:00Z", episode=3)
+    assert sent == []
+    with pytest.raises(GraphQLError, match="future"):
+        _move(conn, monkeypatch, "2999-01-01T00:00:00Z", episode=3)
+
+
+def test_seasons_in_one_entry_start_with_the_first_and_end_with_the_last(
+        conn, sent, monkeypatch):  # noqa: F811
+    _seen_in_july(conn)
+    _season(conn, "z-000002", 2, "completed", anilist_id=11, mal_id=22)
+    _episode(conn, 2, 1, state="watched")
+    _watch(conn, "2026-08-01T20:00:00Z", season=2)
+    _move(conn, monkeypatch, "2026-08-02T20:00:00Z", season=2)
+    assert [f for _, f in sent] == [{"completed_at": "2026-08-02"}, {"finish_date": "2026-08-02"}]
+
+
+def test_a_film_watched_offline_keeps_its_day(conn, sent, monkeypatch):  # noqa: F811
+    from lcars import db, resolvers
+    monkeypatch.setattr(db, "get_connection", lambda: conn)
+    _show(conn, shape="movie", status="planned", space="anime")
+    _season(conn, "z-000001", 1, "planned", anilist_id=11, mal_id=22)
+    resolvers.resolve_add_watch_event(None, None, "s-aaaaaa", None, None, "2026-07-04T12:00:00Z")
+    told = {k: v for _, f in sent for k, v in f.items() if "date" in k or k.endswith("_at")}
+    assert told == {"completed_at": "2026-07-04", "finish_date": "2026-07-04"}
+    _move(conn, monkeypatch, "2026-07-03T12:00:00Z", show_id="s-aaaaaa")
+    z = conn.execute("SELECT started_at, completed_at FROM season").fetchone()
+    assert tuple(z) == ("2026-07-03T12:00:00Z",) * 2

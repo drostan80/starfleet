@@ -4,6 +4,7 @@ import { bootstrapConfig, applyAppName } from './config.js?v=7';
 import { initSearch } from './search.js?v=26';
 import { gql } from './api.js?v=48';
 import './score-ask.js?v=12';
+import { openWatchLog } from './watch-log.js?v=1';
 
 applyAppName();
 await bootstrapConfig();
@@ -233,8 +234,9 @@ function activity() {
       if (row === 0 && d.getMonth() !== month && x - lastX > 30) { month = d.getMonth(); lastX = x; g.append(textAt(x, 12, MONTHS[month], 'st-lab', 'start')); }
       const key = iso(d), r = by.get(key), lv = !r ? 0 : Math.min(4, Math.max(1, Math.ceil((4 * r.n) / cap)));
       const split = r && type === 'all' ? Object.keys(TYPES).filter((k) => r[k]).map((k) => `${TYPES[k]} ${r[k]}`).join(', ') : '';
-      g.append(svg('rect', { x, y: 22 + row * size, width: cell, height: cell, rx: Math.min(4, cell / 4), class: `st-cell l${lv}`, 'data-tip': [r ? `${plural(r.n, type === 'movie' ? 'film' : 'episode')}${r.mins ? `, ${n1(r.mins / 60)} h` : ''}` : 'Nothing', niceDay(key), split].filter(Boolean).join('|') }));
+      g.append(svg('rect', { x, y: 22 + row * size, width: cell, height: cell, rx: Math.min(4, cell / 4), class: `st-cell l${lv}`, 'data-day': r ? key : null, 'data-tip': [r ? `${plural(r.n, type === 'movie' ? 'film' : 'episode')}${r.mins ? `, ${n1(r.mins / 60)} h` : ''}` : 'Nothing', niceDay(key), split].filter(Boolean).join('|') }));
     }
+    g.addEventListener('click', (e) => { const cell = e.target.closest('[data-day]'); if (!cell) return; tip.hidden = true; openWatchLog(cell, { day: cell.dataset.day, types: inType }); });
     const wrap = el('div', 'st-scroll'); wrap.append(g); box.append(wrap); wrap.scrollLeft = range === 'last' ? 1e5 : 0;
     let run = 0, best = 0; for (const d = new Date(from); d <= to; d.setDate(d.getDate() + 1)) { run = by.has(iso(d)) ? run + 1 : 0; best = Math.max(best, run); }
     const big = inRange.sort((a, b) => b[1].n - a[1].n)[0], foot = el('div', 'st-foot'), key = el('span', 'st-key', 'Less'); for (let l = 0; l < 5; l++) key.append(el('i', `l${l}`)); key.append('More');

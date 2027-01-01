@@ -116,7 +116,8 @@ async def test_a_watch_is_answered_before_the_lists_are_told_then_sent_in_a_thre
         assert ("anilist", "progress", 0) in _left(conn)
         await _until(lambda: not _left(conn))
     sent = {s: f for s, _, f in lists.sent}
-    assert sent["anilist"]["progress"] == 1 and sent["mal"] == {"num_watched_episodes": 1}
+    assert sent["anilist"]["progress"] == 1 and sent["mal"].pop("start_date")
+    assert sent["mal"] == {"num_watched_episodes": 1}
     assert threading.get_ident() not in lists.threads
     assert conn.execute("SELECT lcars_progress FROM list_baseline WHERE service = 'anilist'"
                         ).fetchone()[0] == 1

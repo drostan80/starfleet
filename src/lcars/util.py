@@ -75,6 +75,13 @@ def add_days(iso_timestamp: str, days: int) -> str:
     return (dt + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def home_day(iso_timestamp: str, home_timezone: str) -> str:
+    """The day it was at home (`YYYY-MM-DD`); a date without a time stays that date."""
+    if iso_timestamp[10:] in ("", "T00:00:00Z"):
+        return iso_timestamp[:10]
+    return _parse(iso_timestamp).astimezone(ZoneInfo(home_timezone)).date().isoformat()
+
+
 def to_utc_iso(value: str) -> str:
     """Any ISO-8601 time as the form the database holds: UTC, whole seconds, `Z`. A value with no
     zone is read as UTC."""

@@ -404,32 +404,30 @@ def _push_mal_season_status(conn, season: dict, status: str) -> None:
         )
 
 
-def _push_season_started_at(conn, season_id: str, anilist_id: int | None, started_at: str) -> None:
-    """AniList push half of `_stamp_season_started_at` below — the
-    write-mirror gap logged in todo.md (archive/todo.md:1013):
-    `SaveMediaListEntry`'s `startedAt` takes a `FuzzyDateInput`, a
-    different shape from every other param this write-mirror pushes,
-    which is why it was left unwired when started_at/completed_at were
-    first built (2026-08-16) even though the local column was. Same
-    no-op-before-login/no-op-unlinked/best-effort/pending_review-on-
-    failure shape as `_push_season_score`."""
-    if anilist_id is None:
+def _push_season_date(conn, season_id: str, what: str, moment: str) -> None:
+    """The day a season was started (`started_at`) or finished (`completed_at`), to its AniList and
+    MAL entries: the day at home, not in UTC. An entry that holds several seasons starts with its
+    first and ends with its last. Best effort: a failure opens a review."""
+    season = season_mapping.get_season(conn, season_id)
+    if season is None or not _season_list_sync(conn, season_id):
         return
-    if not _season_list_sync(conn, season_id):
+    group = list_sync.group_levels(conn, season)
+    if group[0 if what == "started_at" else -1]["id"] != season_id:
         return
+    day = util.home_day(moment, config.get_current().home_timezone)
     cfg = config.get_current()
-    if not cfg.anilist_access_token:
-        return
-    if list_queue.defer(conn, season_id, "anilist", "started_at", started_at):
-        return
-    try:
-        list_baseline.anilist_save(
-            conn, cfg.anilist_access_token, anilist_id, started_at=started_at
-        )
-    except anilist_client.AniListError as e:
-        pending_review.open_or_extend(
-            conn, "season", season_id, "anilist_push", "anilist", None, str(e)
-        )
+    for service, token in (("anilist", cfg.anilist_access_token), ("mal", cfg.mal_access_token)):
+        ext = season.get(f"{service}_id")
+        if ext is None or not token or list_queue.defer(conn, season_id, service, what, day):
+            continue
+        try:
+            if service == "anilist":
+                list_baseline.anilist_save(conn, token, ext, **{what: day})
+            else:
+                list_baseline.mal_save(conn, token, ext, **{mal_client.DATE_FIELDS[what]: day})
+        except (anilist_client.AniListError, mal_client.MALError) as e:
+            pending_review.open_or_extend(
+                conn, "season", season_id, f"{service}_push", service, None, str(e))
 
 
 def _stamp_season_started_at(
@@ -438,7 +436,7 @@ def _stamp_season_started_at(
     """Write-mirror function set, todo.md (2026-08-16) — LCARS's own
     local `started_at` capture, the date of this season's first-ever
     watched episode, per the user's own rule; also pushes it on to
-    AniList (`_push_season_started_at` above) now that todo.md's
+    AniList (`_push_season_date` above) now that todo.md's
     FuzzyDateInput gap is closed. Written once (`WHERE started_at IS
     NULL`, checked here rather than folded into the UPDATE so the
     already-fetched row can be reused for the push) so a later
@@ -477,34 +475,7 @@ def _stamp_season_started_at(
         (watched_at, util.now_utc_iso(), season["id"]),
     )
     if push:
-        _push_season_started_at(conn, season["id"], season["anilist_id"], watched_at)
-
-
-def _push_season_completed_at(
-    conn, season_id: str, anilist_id: int | None, completed_at: str
-) -> None:
-    """AniList push half of `_apply_status_effects`'s `completed_at` stamp —
-    same todo.md FuzzyDateInput gap
-    `_push_season_started_at` closes, for the other of the two fields.
-    Same no-op-before-login/no-op-unlinked/best-effort/pending_review-
-    on-failure shape."""
-    if anilist_id is None:
-        return
-    if not _season_list_sync(conn, season_id):
-        return
-    cfg = config.get_current()
-    if not cfg.anilist_access_token:
-        return
-    if list_queue.defer(conn, season_id, "anilist", "completed_at", completed_at):
-        return
-    try:
-        list_baseline.anilist_save(
-            conn, cfg.anilist_access_token, anilist_id, completed_at=completed_at
-        )
-    except anilist_client.AniListError as e:
-        pending_review.open_or_extend(
-            conn, "season", season_id, "anilist_push", "anilist", None, str(e)
-        )
+        _push_season_date(conn, season["id"], "started_at", watched_at)
 
 
 # -- completion: the status engine (status_rules.py, phase 4) decides every
@@ -547,7 +518,7 @@ def _apply_status_effects(
                 (at, now, season_id),
             )
             if push:
-                _push_season_completed_at(conn, season_id, season.get("anilist_id"), at)
+                _push_season_date(conn, season_id, "completed_at", at)
         if push and new == "skipped":
             list_sync.delete_if_auto_skipped(conn, season_id, _old)  # R2.10
         elif push and new:
@@ -1097,6 +1068,13 @@ def resolve_list_page(_, info):
 @query.field("statsPage")
 def resolve_stats_page(_, info):
     return stats.build(db.get_connection())
+
+
+@query.field("watchLog")
+def resolve_watch_log(_, info, day=None, show_id=None, season=None):
+    if (day is None) == (show_id is None):
+        raise GraphQLError("give day or showId")
+    return stats.watch_log(db.get_connection(), day=day, show_id=show_id, season=season)
 
 
 @query.field("statusQuestion")
@@ -3567,7 +3545,8 @@ def resolve_set_status(_, info, show_id, status, confirmed=False):
 
 
 def _apply_status_change(
-    conn, show_id: str, status: str, changed_by: str, *, confirmed: bool = True
+    conn, show_id: str, status: str, changed_by: str, *, confirmed: bool = True,
+    at: str | None = None,
 ):
     """The real work behind resolve_set_status above — factored out so
     the Sonarr/Radarr reconcile mutation (B.5.1 follow-up, NEXT_UP.md)
@@ -3616,7 +3595,7 @@ def _apply_status_change(
     # RULEBOOK R2.13a (phase 4): the status goes on the last non-skipped
     # season; the show's own status is then derived from it (R2.13).
     fx = status_rules.set_show_status(conn, show_id, status, changed_by, confirmed=confirmed)
-    _apply_status_effects(conn, show_id, fx)
+    _apply_status_effects(conn, show_id, fx, at=at)
     shown = conn.execute(
         "SELECT status, media_shape FROM show WHERE id = ?", (show_id,)
     ).fetchone()
@@ -4353,7 +4332,7 @@ def resolve_add_watch_event(
     _push_mal_show_episode_progress(conn, show_id, season)  # MAL mirror
     conn.commit()
     if season is None and episode is None:
-        _complete_watched_film(conn, show_id, platform)
+        _complete_watched_film(conn, show_id, platform, watched_at)
     row = conn.execute("SELECT rowid, * FROM watch_event WHERE id = ?", (watch_id,)).fetchone()
     return dict(row)
 
@@ -4379,7 +4358,7 @@ def _refuse_unknown_watch(conn, show_id, season, episode, watched_at, platform) 
                        extensions={"code": WATCH_NOT_IN_LCARS})
 
 
-def _complete_watched_film(conn, show_id: str, platform: str | None) -> None:
+def _complete_watched_film(conn, show_id: str, platform: str | None, at: str) -> None:
     """A film watched to the end is completed, whichever player reported it (2026-12-23; only
     Jellyfin's plays did this before). A skipped one is not followed and stays skipped."""
     film = conn.execute(
@@ -4387,7 +4366,64 @@ def _complete_watched_film(conn, show_id: str, platform: str | None) -> None:
     if film is not None and film["status"] not in ("completed", "skipped"):
         _apply_status_change(conn, show_id, "completed",
                              "jellyfin" if platform == "jellyfin" else "auto_complete",
-                             confirmed=False)
+                             confirmed=False, at=at)
+
+
+@mutation.field("updateWatchEvents")
+def resolve_update_watch_events(_, info, ids, watched_at):
+    """When an episode or film was really watched. Several ids: reports of one viewing (the player
+    and a click), moved together. The day a season was started or finished follows, here and on
+    AniList and MAL, when it is that of its first or last episode."""
+    conn = db.get_connection()
+    at = util.to_utc_iso(watched_at)
+    if at > util.utc_iso_offset_hours(1 / 60):
+        raise GraphQLError("That is in the future.")
+    if at.endswith("T00:00:00Z"):
+        at = at[:-3] + "01Z"  # exactly midnight is how a date without a time is stored
+    marks = ",".join("?" * len(ids))
+    rows = conn.execute(
+        f"SELECT DISTINCT show_id, season, episode FROM watch_event WHERE id IN ({marks})",
+        ids).fetchall()
+    if len(rows) != 1:
+        raise GraphQLError("no such watch" if not rows else "these are not one viewing")
+    what = tuple(rows[0])
+    before = _first_watch(conn, *what)
+    conn.execute(f"UPDATE watch_event SET watched_at = ? WHERE id IN ({marks})", (at, *ids))
+    first = _first_watch(conn, *what)
+    if first != before:  # correcting a rewatch moves no date
+        _dates_follow(conn, *what, first)
+    conn.commit()
+    return True
+
+
+def _first_watch(conn, show_id: str, season, episode) -> str:
+    return conn.execute(
+        "SELECT watched_at FROM watch_event WHERE show_id = ? AND season IS ? AND episode IS ?"
+        " ORDER BY unixepoch(watched_at) LIMIT 1", (show_id, season, episode)).fetchone()[0]
+
+
+def _dates_follow(conn, show_id: str, season, episode, at: str) -> None:
+    """The start of every season or part whose first episode this is, the end of every completed
+    one whose last it is. A film is both."""
+    film = conn.execute("SELECT 1 FROM show WHERE id = ? AND media_shape = 'movie'",
+                        (show_id,)).fetchone() is not None
+    for level in conn.execute(
+        "SELECT * FROM season WHERE show_id = ? AND status IS NOT NULL AND status != 'skipped'",
+        (show_id,)
+    ).fetchall():
+        eps = sorted((e["season"], e["episode"])
+                     for e in status_rules.level_episodes(conn, level))
+        if not film and (season, episode) not in eps:
+            continue
+        for column, applies in (
+            ("started_at", film or (season, episode) == eps[0]),
+            ("completed_at", level["status"] == "completed"
+             and (film or (season, episode) == eps[-1])),
+        ):
+            if applies:
+                conn.execute(f"UPDATE season SET {column} = ?, updated_at = ? WHERE id = ?",
+                             (at, util.now_utc_iso(), level["id"]))
+                _push_season_date(conn, level["id"], column, at)
 
 
 @mutation.field("deleteWatchEvent")

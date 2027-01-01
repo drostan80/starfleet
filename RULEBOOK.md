@@ -720,6 +720,9 @@ An episode can be unaired but watched (pre-air showing, leak…).
 - **R4.4** AniList and MAL mirror each other wherever possible (scoring rules are
   separate).
 - **R4.5** A change made in LCARS is mirrored to AniList/MAL where applicable.
+- **R4.5a Start and finish dates** `[user 2027-01-01]`: the day of a season's first and last watched
+  episode goes to AniList and MAL. Correcting when its first or last episode was watched moves that
+  date, here and on both lists; correcting a rewatch, or an episode in between, does not.
 - **R4.6a** AniList REPEATING / rewatching → **watching**, for now. Not expected to
   be used until a full rewatch setup exists (that will change the schema).
   `[clarified 2026-09-27, Q-M]`

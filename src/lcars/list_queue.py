@@ -232,6 +232,9 @@ async def _fields(conn, cfg, season, service: str, ext: int, what: dict, count) 
         fields["num_watched_episodes"] = count
     if "score" in what and score is not None:
         fields["score"] = round(score / 2)
+    for date, name in mal_client.DATE_FIELDS.items():
+        if what.get(date):
+            fields[name] = what[date]
     return fields
 
 
@@ -242,6 +245,10 @@ async def _save(conn, service: str, token: str, ext: int, fields: dict) -> None:
     else:
         saved = await _call(mal_client.update_my_list_status, token, ext, **fields)
         list_baseline.note_mal(conn, ext, fields, saved or {})
+        for name in mal_client.DATE_FIELDS.values():
+            if name in fields and saved and saved.get(name) != fields[name]:
+                log.warning("mal: %s of %s is %s, sent %s", name, ext, saved.get(name),
+                            fields[name])
     conn.commit()
 
 

@@ -10,6 +10,7 @@ import { attachInfo } from './cards-v2.js?v=25';
 import { buildStatusBtn, refreshStatusBtn, withConfirmation, STATUS_LABELS, STATUS_COLOR } from './status-picker.js?v=4';
 import { loadIndividualSeasons } from './individual-seasons.js?v=26';
 import { startDownload } from './downloads.js?v=6';
+import { openWatchLog } from './watch-log.js?v=1';
 import { _downloadSvg } from './icons.js?v=18';
 
 applyAppName();
@@ -377,6 +378,14 @@ window.addEventListener('pagehide', flush);
 document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 window.addEventListener('starfleet:scored', () => { reload(false).catch(() => {}); });
 
+/** When it was last watched: a click shows every viewing, to correct a date. */
+function whenButton(i) {
+  if (!i.watched && !i.lw) return null;
+  const b = el('button', 'ln-when', day(i.lw) || 'no date'); b.type = 'button'; b.title = 'What was watched when: correct a date';
+  b.addEventListener('click', (e) => { e.stopPropagation(); openWatchLog(b, { showId: i.show.id, season: i.season?.n, head: [i.title, i.sub].filter(Boolean).join(', ') }); });
+  return b;
+}
+
 function buildRow(i) {
   const tr = el('tr'); tr.dataset.key = i.key; tr.classList.toggle('sel', selected.has(i.key));
   const td = (cls, ...kids) => { const c = el('td', cls); c.append(...kids.filter((k) => k != null)); tr.append(c); };
@@ -391,7 +400,7 @@ function buildRow(i) {
   const bar = el('span', 'bar'), b = el('i'); b.style.width = i.total ? `${(100 * i.watched) / i.total}%` : '0'; bar.append(b);
   td('c-eps num', `${i.watched}/${i.total}`, bar);
   td('c-year dim', span(i) === 'no date' ? '–' : span(i)); td('c-studio dim st-t', i.show.studios.join(', '));
-  td('c-lw dim', day(i.lw)); td('c-done dim', day(i.done));
+  td('c-lw dim', whenButton(i)); td('c-done dim', day(i.done));
   return tr;
 }
 

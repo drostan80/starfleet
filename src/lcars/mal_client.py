@@ -358,12 +358,17 @@ def search_anime(
             client.close()
 
 
+DATE_FIELDS = {"started_at": "start_date", "completed_at": "finish_date"}  # LCARS: MAL's name
+
+
 def update_my_list_status(
     token: str,
     mal_id: int,
     status: str | None = None,
     score: int | None = None,
     num_watched_episodes: int | None = None,
+    start_date: str | None = None,
+    finish_date: str | None = None,
     client: httpx.Client | None = None,
 ) -> dict:
     """§6.1/§6.9 — the actual push, `PATCH /v2/anime/{mal_id}/my_list_
@@ -383,7 +388,8 @@ def update_my_list_status(
 
     if external_writes.capturing():  # PLAN-CODE 9.0: recorded, not sent
         given = {k: v for k, v in (("status", status), ("score", score),
-                                    ("num_watched_episodes", num_watched_episodes))
+                                    ("num_watched_episodes", num_watched_episodes),
+                                    ("start_date", start_date), ("finish_date", finish_date))
                  if v is not None}
         external_writes.capture("mal", "save", mal_id, {"mal_id": mal_id, **given})
         return {}
@@ -394,6 +400,10 @@ def update_my_list_status(
         data["score"] = score
     if num_watched_episodes is not None:
         data["num_watched_episodes"] = num_watched_episodes
+    if start_date is not None:
+        data["start_date"] = start_date  # YYYY-MM-DD
+    if finish_date is not None:
+        data["finish_date"] = finish_date
     owns_client = client is None
     client = client or httpx.Client(timeout=10.0)
     try:

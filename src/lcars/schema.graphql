@@ -42,6 +42,7 @@ scalar DateTime
 "The List page's data (list_page.py): plain JSON, because resolving every field of every show and season one by one took seconds, and LCARS answers one request at a time."
 scalar ListPage
 scalar StatsPage
+scalar WatchLog
 scalar ToScore
 
 type BeforeUnwatch {
@@ -1852,6 +1853,8 @@ type Query {
   showSync(showId: ID!, refresh: Boolean = false): [SyncRow!]!
   "The Statistics page: a row per show of the library, and the watch history per day (stats.py)."
   statsPage: StatsPage!
+  "The viewings of one day at home (as statsPage counts them), or every one of a show or season, newest first: [{ids, show, title, type, season, episode, name, mins, at, day, timed, batch}]. Several ids are reports of one viewing; `batch` ones were marked in one go, so their day says nothing."
+  watchLog(day: String, showId: ID, season: Int): WatchLog!
   "What LCARS would ask before this status change (the 'confirmed: true' warnings), null when nothing. Changes nothing."
   statusQuestion(showId: ID, seasonId: ID, status: ShowStatus!): String
   "Seasons and films finished in the last days whose card was not answered yet, with their score and when their files are deleted (score_ask.py)."
@@ -2426,6 +2429,8 @@ type Mutation {
   addWatchEvent(showId: ID!, season: Int, episode: Int, watchedAt: DateTime, platform: String): WatchEvent!
   "Hard-deletable (§5.3) — the one deliberate exception to soft-delete-by-default."
   deleteWatchEvent(watchEventId: ID!): Boolean!
+  "Corrects when it was watched. `ids`: one viewing (watchLog). The start or finish date of its season follows here, on AniList and on MAL when it is the first or last episode, or a film."
+  updateWatchEvents(ids: [ID!]!, watchedAt: DateTime!): Boolean!
   "Bulk mutation (§5.3) — one watch_event row per episode in the season, single call. Only marks episodes that have actually aired (2026-08-16) — an episode with no known air date, or a future one, is silently skipped, never marked watched. addWatchEvent/markEpisodeRangeWatched keep no such guard (explicit, single/range episode choices, unlike this bulk one)."
   markSeasonWatched(showId: ID!, season: Int!, watchedAt: DateTime): [WatchEvent!]!
   markEpisodeRangeWatched(showId: ID!, season: Int!, fromEpisode: Int!, toEpisode: Int!, watchedAt: DateTime, onlyUnwatched: Boolean = false): [WatchEvent!]!
