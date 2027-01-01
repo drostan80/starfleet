@@ -3,6 +3,10 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.76 — unreleased
+
+- The app's offline page sums up what is on the device: episodes and films to watch, how long they last, the space used and left.
+
 ## v0.4.75 — 2027-01-01
 
 - Running times wherever a show or film is described: the show page (each episode too), Spotlight, the Calendar cards, the List's
