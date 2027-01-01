@@ -6,12 +6,12 @@ Rules live in RULEBOOK.md (absolute); items marked "decision" below are open to 
 
 ## State
 
-- **v0.4.75 + app 1.3 BUILT, NOT RELEASED** (2027-01-01): part 1 on the test server for the user; no tag before their go.
+- **Prod (tiny): v0.4.75 LIVE, app 1.3 published** (2027-01-01).
   - Running times everywhere (`minutes.js`, `show_facts.usual_minutes`), Downloads summary, `downloadDetails` / `fillSynopses` (`offline.py`).
   - Offline page: one source, `ui/src/offline.html`, in the app at build and fetched from the server (`OfflinePage.kt`). Raise its `content` number with each change; a call the app does not have yet needs `BRIDGE` / `data-needs` + a new app.
-  - Order at release: server first, then `scripts/publish_apk.sh`. After the deploy check that `/ui/offline.html` answers 200 without a login (nginx rule not testable here).
+  - Checked live: `/ui/offline.html` answers 200 without a login.
   - TMDB's browse lists carry no running time: not shown there.
-- **Prod (tiny): v0.4.74 LIVE** (deployed 2027-01-01; tag `v0.4.74`; CI `test success` + `docker success`; snapshot `lcars.db.bak-20270101-pre-0.4.74`; compose backup `starfleet.yml.bak-0.4.73`; no migration)
+- **v0.4.74 (before it)** (deployed 2027-01-01; tag `v0.4.74`; CI `test success` + `docker success`; snapshot `lcars.db.bak-20270101-pre-0.4.74`; compose backup `starfleet.yml.bak-0.4.73`; no migration)
   - Stats: a day's watches on click; watch dates corrected there or from the List table's Last watched, followed to AniList and MAL (R4.5a). Batches no longer hide a day (28 Dec).
   - Android 1.2 (versionCode 3, needs a new APK): offline screen, tried on the ASUS test phone. 📱 **App 1.2 published** (SHA-256 `293b0a6a…`); the phone and tablet still have to install it.
   - ❓ MAL's `start_date` / `finish_date` are not in its documentation: check the first real one (the log warns "mal: start_date of …" when MAL did not take it).
