@@ -113,6 +113,7 @@ export function createSpotlight(H) {
   let readingBack = null;              // the promise of the past being read
   let unfolded = null;                 // the show whose long description is open
   let loadingArt = null;               // the picture on its way
+  let sizes = null;                    // watches how high the menu and the list's bar are
   const lastArt = new Map();           // show id → the picture it had last time
   const keeps = new Map();             // show id → kept or not (null: not in Sonarr/Radarr)
 
@@ -236,12 +237,15 @@ export function createSpotlight(H) {
     }
   });
 
-  /** Draws the list again; what you were looking at stays where it is. */
-  function drawList() {
+  /** Draws the list again; what you were looking at stays where it is. What is left out now cannot be
+   *  held on to: then the nearest one still there, today among them. `filtered`: you changed what is
+   *  shown, and today, when it was in view, is put in the middle again (user, 2027-01-01). */
+  function drawList(filtered = false) {
     if (!root) return;
-    const top = list.getBoundingClientRect().top;
-    const held = [...list.querySelectorAll('.spot-row')].find((r) => r.getBoundingClientRect().bottom > top);
-    const at = held && { key: held.dataset.key, y: held.getBoundingClientRect().top };
+    const box = list.getBoundingClientRect(), now = todayBox();
+    const inView = now && now.top < box.bottom && now.top + now.height > box.top;
+    const before = [...list.querySelectorAll('.spot-row')].map((r) => ({ key: r.dataset.key, rect: r.getBoundingClientRect() }))
+      .map(({ key, rect }) => ({ key, y: rect.top, away: rect.bottom > box.top ? Math.max(0, rect.top - box.top) : box.top - rect.bottom + 1 }));
     const focused = list.contains(document.activeElement) ? document.activeElement.closest('.spot-row')?.dataset.key : null;
     arrange();
     seen.disconnect();
@@ -251,8 +255,14 @@ export function createSpotlight(H) {
     earlier.textContent = `Earlier than ${H.fmtShortDate(new Date(from))}`;
     list.querySelectorAll('.spot-row').forEach((r) => seen.observe(r));
     mark();
-    const same = at && rowEl(at.key);
-    if (same) list.scrollTop += same.getBoundingClientRect().top - at.y;
+    if (filtered && inView) centre(todayBox);
+    else {
+      const there = new Map([...list.querySelectorAll('.spot-row')].map((r) => [r.dataset.key, r]));
+      const near = before.filter((b) => there.has(b.key)).reduce((a, b) => (a && a.away <= b.away ? a : b), null);
+      const today = now && todayBox();
+      if (today && (!near || Math.abs(now.top - box.top) < near.away)) list.scrollTop += today.top - now.top;
+      else if (near) list.scrollTop += there.get(near.key).getBoundingClientRect().top - near.y;
+    }
     if (focused) rowEl(focused)?.querySelector('.spot-pick').focus({ preventScroll: true });
   }
 
@@ -797,10 +807,10 @@ export function createSpotlight(H) {
     const head = el('div', 'spot-side-head');
     const now = el('button', 'spot-btn', 'Today');
     now.type = 'button';
-    now.addEventListener('click', goNow);
+    now.addEventListener('click', () => { goNow(); showPane(); });
     const next = el('button', 'spot-btn', 'Next to watch');
     next.type = 'button';
-    next.addEventListener('click', goNext);
+    next.addEventListener('click', async () => { await goNext(); showPane(); });
     const jump = el('div', 'spot-jump');
     jump.append(next, now);
     head.append(el('h2', null, 'In order'), jump);
@@ -812,6 +822,22 @@ export function createSpotlight(H) {
     side.append(head, list);
     root.append(pane, side);
     container.replaceChildren(root);
+    // one above the other, the bar with these buttons stays under the menu: how high both are
+    const nav = document.querySelector('.top-nav');
+    const measure = () => {
+      root?.style.setProperty('--spot-top', `${Math.round(nav.offsetHeight + (parseFloat(getComputedStyle(nav).top) || 0))}px`);
+      root?.style.setProperty('--spot-bar', `${head.offsetHeight}px`);
+    };
+    sizes?.disconnect();
+    sizes = new ResizeObserver(measure);
+    sizes.observe(nav);
+    sizes.observe(head);
+    measure();
+  }
+
+  /** On a narrow screen the episode is above the list: what was picked has to be seen. */
+  function showPane() {
+    if (root?.isConnected && matchMedia('(max-width: 900px)').matches) window.scrollTo({ top: 0 });
   }
 
   /** The next one to watch: the earliest unseen episode with a file, of what you are watching (the last

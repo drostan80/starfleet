@@ -18,7 +18,7 @@ import {
   searchArrCandidates, addShowWithArr, addShow, skipShow,
   setStatus, setSeasonStatus, setSeasonMapping, placeSeason, fetchShow, fetchAllShows, resolveReviewChoice,
 } from './api.js?v=49';
-import { showBanner } from './calendar.js?v=103';
+import { showBanner } from './calendar.js?v=104';
 import { fmtMinutes } from './minutes.js?v=1';
 import {
   buildStatusBtn, refreshStatusBtn,

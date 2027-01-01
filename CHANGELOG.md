@@ -7,6 +7,8 @@ Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` headin
 
 - The app's offline page sums up what is on the device: episodes and films to watch, how long they last, the space used and left.
 - List, "Individual seasons — waiting for TVDB": each entry has a link that searches TheTVDB for its show.
+- Spotlight: showing or hiding watched episodes keeps the column on today; it jumped to the end.
+- Spotlight: "Next to watch" and "Today" are always in view, on a tablet or phone under the menu, and bring the episode they pick into view.
 
 ## v0.4.75 — 2027-01-01
 

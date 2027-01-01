@@ -3,6 +3,9 @@
 .spotlight-on :is(.date-nav, .ctrl-sep, #planner-btn, #planner-art, .today-btn) { display: none; }
 html body.spotlight-on #calendar { padding: 0; gap: 0; overflow: hidden; } /* over each design's own spacing */
 
+/* the room the design button asks for at the end of a page would let this one scroll its bar away */
+@media (min-width: 901px) { body.spotlight-on { padding-bottom: 0 !important; } }
+
 .spotlight { --spot-r: min(var(--r, 8px), 10px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
   height: calc(100vh - var(--nav-h)); height: calc(100dvh - var(--nav-h)); color: var(--text); font-family: var(--font-ui); }
 .spotlight button, .spotlight select { font-family: inherit; }
@@ -114,17 +117,20 @@ p + .spot-actions { margin-top: 18px; }
 .spot-row.on .spot-banner { outline: 2px solid var(--accent); outline-offset: 2px; opacity: 1; }
 .spot-row.on .spot-when { color: var(--text); }
 
-/* phone and narrow windows: the episode first, the list under it in a box of its own */
+/* phone and narrow windows: the episode first, the list under it in a box of its own. The list's bar
+   (Next to watch, Today) is above both and stays there (user, 2027-01-01) */
 @media (max-width: 900px) {
-  .spotlight { display: block; height: auto; }
+  .spotlight { display: flex; flex-direction: column; height: auto; --spot-over: calc(var(--spot-top, var(--nav-h)) + var(--spot-bar, 66px)); }
+  .spot-side { display: contents; }
+  .spot-side-head { order: -1; position: sticky; top: var(--spot-top, var(--nav-h)); z-index: 5; border-bottom: 1px solid var(--border); background: var(--bg); }
+  .spot-list { flex: none; height: 80vh; height: 80dvh; border-top: 1px solid var(--border); }
   html body.spotlight-on #calendar { overflow: visible; }
   /* the page scrolls: the picture stays behind the words, one screen high */
   .spot-pane { overflow: clip; }
-  .spot-art img { position: sticky; top: var(--nav-h); height: min(100%, calc(100vh - var(--nav-h))); display: block; }
-  .spot-body { height: auto; min-height: calc(80vh - var(--nav-h)); overflow: visible; }
+  .spot-art img { position: sticky; top: var(--spot-over); height: min(100%, calc(100vh - var(--spot-over))); display: block; }
+  .spot-body { height: auto; min-height: calc(80vh - var(--spot-over)); overflow: visible; }
   .spot-tools { right: 16px; }
   .spot-head, .spot-text, .spot-others { padding-inline: 16px; }
-  .spot-side { height: 80vh; height: 80dvh; border-left: 0; border-top: 1px solid var(--border); }
   .spot-side-head, .spot-list { padding-inline: 16px; }
   .spot-day { margin-inline: -16px; padding-inline: 16px; }
 }
