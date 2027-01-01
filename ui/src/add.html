@@ -180,7 +180,7 @@
     .cand-words { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
     .cand-words .cand-header { padding: 0; }
     .cand-words .cand-title { font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
-    .cand-words .cand-year { font-size: 13px; }
+    .cand-words .cand-year { font-size: 13px; white-space: nowrap; }
     /* the whole text: it scrolls when it is longer than the box */
     .cand-words .cand-overview { flex: 1; min-height: 0; padding: 0; display: block; overflow-y: auto; font-size: 13.5px; line-height: 1.45; scrollbar-width: thin; }
     /* where it was found: a link to its page there */
@@ -977,10 +977,11 @@
 
 <!-- ── Scripts ─────────────────────────────────────────── -->
 <script type="module">
-import { gql, searchArrCandidates, addShowWithArr, addShow, setStatus, softDeleteShow, fetchShow, setSeasonMapping, reconcileSeasonMapping, setSeasonStatus, batchCheckTracked } from './js/api.js?v=48';
+import { gql, searchArrCandidates, addShowWithArr, addShow, setStatus, softDeleteShow, fetchShow, setSeasonMapping, reconcileSeasonMapping, setSeasonStatus, batchCheckTracked } from './js/api.js?v=49';
 import { bootstrapConfig, applyAppName } from './js/config.js?v=7';
-import { showBanner, hideBanner } from './js/calendar.js?v=102';
-import { initSearch } from './js/search.js?v=26';
+import { showBanner, hideBanner } from './js/calendar.js?v=103';
+import { initSearch } from './js/search.js?v=27';
+import { fmtMinutes } from './js/minutes.js?v=1';
 import { withConfirmation } from './js/status-picker.js?v=4';
 import {
   showPageLink,
@@ -989,7 +990,7 @@ import {
   parseTvdbCheck, confirmTvdbCheck,
   parseLaterSeasonError, confirmAddSeason1,
   pickCorrectParent, attachSequelToChosenParent, settlePlace,
-} from './js/browse.js?v=66';
+} from './js/browse.js?v=67';
 
 applyAppName();
 await bootstrapConfig();
@@ -1175,7 +1176,7 @@ function renderCandidates(cands) {
     }
     const header = make('div', 'cand-header');
     header.append(make('span', 'cand-title', cand.title));
-    if (cand.year) header.append(make('span', 'cand-year', cand.year));
+    for (const fact of [cand.year, fmtMinutes(cand.runtimeMinutes)]) if (fact) header.append(make('span', 'cand-year', fact));
     words.append(header, make('div', 'cand-overview', cand.overview || ''), foundLine(cand));
     main.append(poster, words);
     card.appendChild(main);

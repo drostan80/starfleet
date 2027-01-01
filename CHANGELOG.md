@@ -3,6 +3,17 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.75 — unreleased
+
+- Running times wherever a show or film is described: the show page (each episode too), Spotlight, the Calendar cards, the List's
+  details, Downloads, Add and Discover. A show without a length of its own uses the usual length of its episodes.
+- Downloads, in the app: what there is to watch and how long it lasts, the space used and left, and whether the covers are saved.
+- Android app 1.3 (to install once): a new offline page, one card per show with the next episode, its length and how many more there
+  are. A tap on the cover slides out the synopsis, the year, the length and every episode. It goes on where you stopped, offers the
+  next episode, asks for a score when a season or film is finished (sent later, after the watched marks), and deletes what you choose.
+- Changes to the offline page's look now come with the server: no new app to install for those.
+- A downloaded show or film without a synopsis gets one looked up.
+
 ## v0.4.74 — 2027-01-01
 
 - Stats, Activity: click a day to see what was watched and when. A click outside, or Escape, closes it.

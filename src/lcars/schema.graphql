@@ -44,6 +44,7 @@ scalar ListPage
 scalar StatsPage
 scalar WatchLog
 scalar ToScore
+scalar DownloadDetails
 
 type BeforeUnwatch {
   "Other viewings of the same episode: it stays watched."
@@ -307,6 +308,7 @@ type Show {
   jellyfinUrl: String
   score: Float
   totalEpisodes: Int
+  "Of the film, or of an episode: the show's own, else the middle one of its episodes."
   durationMinutes: Int
   posterUrl: String
   bannerUrl: String
@@ -1576,6 +1578,8 @@ type ArrCandidate {
   tvdbId: Int
   tmdbId: Int
   overview: String
+  "Length of an episode or of the film, when the service gives one."
+  runtimeMinutes: Int
   "The cover, when the service has one."
   posterUrl: String
   "The database the entry comes from: tvdb or tmdb."
@@ -1859,6 +1863,8 @@ type Query {
   statusQuestion(showId: ID, seasonId: ID, status: ShowStatus!): String
   "Seasons and films finished in the last days whose card was not answered yet, with their score and when their files are deleted (score_ask.py)."
   toScore: ToScore!
+  "{id: length, year, genres, synopsis, season and score}, for what a device has downloaded: episode ids, and show ids for films (offline.py)."
+  downloadDetails(ids: [ID!]!): DownloadDetails!
   "RULEBOOK R3.6c/d: seasons with no TVDB show yet (kind individual_season), newest first — they belong to no show, so no show page lists them."
   individualSeasons: [Season!]!
   "Each waiting season with the show it seems to continue, when LCARS knows one."
@@ -2384,6 +2390,8 @@ type Mutation {
   syncJellyfinWatched(dryRun: Boolean = true, showId: ID, limit: Int = 500, importSince: String): JellyfinSyncResult!
   "Adds or removes the `keep` tag on the show in Sonarr/Radarr (Maintainerr's cleanup skips a kept show). A dropped show is purged and purge wins over keep, so it cannot be kept until un-dropped. Fails with a message when the show is not in Sonarr/Radarr."
   setShowKeep(showId: ID!, keep: Boolean!): Show!
+  "Looks up the synopsis of these shows where LCARS has none (offline.py). Returns how many were found."
+  fillSynopses(showIds: [ID!]!): Int!
   "The card of these finished titles (toScore) was answered: season ids, or show ids for films. Not asked again unless finished again."
   answerFinished(targets: [ID!]!): Boolean!
   """

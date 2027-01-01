@@ -163,6 +163,7 @@ html { --strip-w: 26px; }
 }
 .card2-time { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .card2-badge { white-space: nowrap; flex: none; }
+.card2-mins { margin-top: 2px; text-align: right; font: 500 11px var(--font-mono); color: inherit; opacity: .85; }
 
 /* Cover-art picker: top left, on hover */
 .card2-art-btn {

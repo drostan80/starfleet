@@ -17,13 +17,14 @@ import {
   browseSeasonalAnime, browseStudio, searchStudios, browseTmdb,
   searchArrCandidates, addShowWithArr, addShow, skipShow,
   setStatus, setSeasonStatus, setSeasonMapping, placeSeason, fetchShow, fetchAllShows, resolveReviewChoice,
-} from './api.js?v=48';
-import { showBanner } from './calendar.js?v=102';
+} from './api.js?v=49';
+import { showBanner } from './calendar.js?v=103';
+import { fmtMinutes } from './minutes.js?v=1';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_6, STATUS_LABELS as PICKER_LABELS, STATUS_ICON_CLASS, withConfirmation,
 } from './status-picker.js?v=4';
-import { remindKeep } from './keep.js?v=20';
+import { remindKeep } from './keep.js?v=21';
 import { _anilistSvg, _malSvg, _tvdbSvg, _imdbSvg, _tmdbMarkSvg, _tvmazeMarkSvg, _anidbMarkSvg, _syoboiSvg } from './icons.js?v=18';
 
 // ── Constants ────────────────────────────────────────────
@@ -786,7 +787,7 @@ function createDiscoverCard(item) {
   art.appendChild(make('div', 'disc-none', name));
   if (src) { const img = make('img'); img.src = src; img.alt = ''; img.loading = 'lazy'; img.onerror = () => img.remove(); art.appendChild(img); }
   const facts = anime
-    ? [item.format && formatLabel(item.format), item.episodes && `${item.episodes} ep`, item.startDate, item.studioNames?.[0] && studioLink(item.studioNames[0])]
+    ? [item.format && formatLabel(item.format), item.episodes && `${item.episodes} ep`, fmtMinutes(item.duration), item.startDate, item.studioNames?.[0] && studioLink(item.studioNames[0])]
     : [item.mediaType === 'MOVIE' ? 'Film' : 'TV', item.releaseDate || (item.firstAirDate && `since ${item.firstAirDate}`), item.voteAverage && `★ ${item.voteAverage.toFixed(1)}`];
   const open = make('button', 'disc-open');
   open.type = 'button';
@@ -1398,7 +1399,7 @@ function createAnimeCard(item) {
   const metaParts = [];
   if (item.format) metaParts.push(formatLabel(item.format));
   if (item.episodes) metaParts.push(`${item.episodes} ep`);
-  if (item.duration) metaParts.push(`${item.duration}m`);
+  if (item.duration) metaParts.push(fmtMinutes(item.duration));
   if (item.studioNames?.length) metaParts.push(studioLink(item.studioNames[0]));
   if (item.startDate) metaParts.push(item.startDate);
   fillFacts(meta, metaParts);

@@ -1,7 +1,7 @@
 /* What was watched and when, in a small window beside what was clicked: a day of the Stats page's
  * calendar, or a title of the List page. Each date can be corrected there. A click outside, or
  * Escape, closes it. */
-import { gql } from './api.js?v=48';
+import { gql } from './api.js?v=49';
 import { broadcastWatched } from './auto-refresh.js?v=1';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };

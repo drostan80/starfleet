@@ -49,6 +49,23 @@ def facts(client: tmdb_client.TmdbClient, tmdb_id: int, movie: bool) -> tuple[in
     return minutes, [g["name"] for g in data.get("genres") or []]
 
 
+def usual_minutes(conn, show_id: str | None = None):
+    """How long an episode (or the film) is: the show's own length, else the middle one of its
+    episodes. None: not known. Without `show_id`: {show: minutes} of every show that has one."""
+    one, args = (" AND s.id = ?", (show_id,)) if show_id else ("", ())
+    out = dict(conn.execute("SELECT s.id, s.duration_minutes FROM show s"
+                            f" WHERE s.duration_minutes > 0{one}", args).fetchall())
+    eps: dict[str, list] = {}
+    if not (show_id and out):
+        for sid, minutes in conn.execute(
+            "SELECT e.show_id, e.runtime_minutes FROM show s JOIN episode e ON e.show_id = s.id"
+            " WHERE COALESCE(s.duration_minutes, 0) = 0 AND e.runtime_minutes > 0"
+            f" AND e.season > 0{one}", args):
+            eps.setdefault(sid, []).append(minutes)
+    out |= {sid: round(statistics.median(m)) for sid, m in eps.items()}
+    return out.get(show_id) if show_id else out
+
+
 def fill_steps(conn, limit: int = BATCH):
     due = _due(conn)
     key = config.get_current().tmdb_api_key

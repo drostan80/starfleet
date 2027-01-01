@@ -1138,6 +1138,7 @@ a.sp-special-title:hover { color: var(--accent); }
   opacity: 0.5;
   min-width: 52px;
 }
+.sp-ep-mins { flex: none; margin-left: 8px; color: var(--muted); font-size: 11.5px; white-space: nowrap; } .sp-ep-mins:empty { display: none; }
 .sp-ep-title-sub {
   display: block;
   font-size: 11px;

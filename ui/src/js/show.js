@@ -23,26 +23,27 @@ import {
   linkShowExternalId, unlinkShowExternalId, refreshShowMetadata,
   setEpisodeNumber, splitSeason, setDisplayTitle, searchAniList,
   amendShowArrLink, linkAniDb, gql,
-} from './api.js?v=48';
+} from './api.js?v=49';
 import {
   fmtEpBadge, availState, showBanner, hideBanner, launchMpv, episodeCtx,
   onStatusChange, airChangeBadge, isDateOnly,
-} from './calendar.js?v=102';
+} from './calendar.js?v=103';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_6, STATUS_LABELS, withConfirmation, STATUS_ICON_CLASS,
 } from './status-picker.js?v=4';
-import { renderKeepBadge, remindKeep } from './keep.js?v=20';
+import { renderKeepBadge, remindKeep } from './keep.js?v=21';
 import { SVC_ICONS, _mpvSvg, _jellyfinSvg, _downloadSvg } from './icons.js?v=18';
-import { startDownload } from './downloads.js?v=6';
-import { openRemoval } from './remove.js?v=13';
-import { syncPart } from './sync.js?v=8';
+import { startDownload } from './downloads.js?v=7';
+import { fmtMinutes, minutesOf } from './minutes.js?v=1';
+import { openRemoval } from './remove.js?v=14';
+import { syncPart } from './sync.js?v=9';
 import { ask, askFields, askFor } from './dialog.js?v=2';
 import { plainText } from './plain-text.js?v=1';
-import { takeWatchBack } from './unwatch.js?v=18';
-import { openArtPicker } from './art-picker.js?v=25';
-import { openAirEditor, airEditable } from './air-edit.js?v=10';
+import { takeWatchBack } from './unwatch.js?v=19';
+import { openArtPicker } from './art-picker.js?v=26';
+import { openAirEditor, airEditable } from './air-edit.js?v=11';
 import { planCards } from './season-order.js?v=1';
 import { finder, searchLink, SEARCHED } from './ext-search.js?v=1';
 
@@ -1157,7 +1158,7 @@ function renderHero(show, root, cfg) {
   const detailsRow = el('div', 'sp-details-row');
   const detailItems = [];
   detailItems.push(show.mediaShape === 'MOVIE' ? 'Film' : 'Episodic');
-  if (show.durationMinutes) detailItems.push(`${show.durationMinutes} min`);
+  if (show.durationMinutes) detailItems.push(fmtMinutes(show.durationMinutes) + (show.mediaShape === 'MOVIE' ? '' : ' an episode'));
   if (show.genresRaw?.length) detailItems.push(show.genresRaw.join(', '));
   if (show.studioCredits?.length) {
     const studios = show.studioCredits.map(s => s.studio.name);
@@ -1566,6 +1567,7 @@ function renderAnidbOrder(show, container, cfg) {
       row.appendChild(el('span', 'sp-ep-abs', '—'));
       const titleCell = el('div', 'sp-ep-title-cell');
       titleCell.appendChild(el('span', 'sp-ep-title', ep.title || 'TBA'));
+    titleCell.appendChild(el('span', 'sp-ep-mins', minutesOf(ep, show)));
       row.appendChild(titleCell);
       row.appendChild(airDateCell(ep));
       epList.appendChild(row);
@@ -1595,6 +1597,7 @@ function buildAnidbEpRow(ep, show, cfg) {
   const titleCell = el('div', 'sp-ep-title-cell');
   const mainTitle = m.titleEn || ep.title || 'TBA';
   titleCell.appendChild(el('span', 'sp-ep-title', mainTitle));
+  titleCell.appendChild(el('span', 'sp-ep-mins', minutesOf(ep, show)));
   if (ep.provisional) {
     const tag = el('span', 'sp-ep-provisional', 'provisional');
     tag.title = 'Listed by Syoboi; TVDB does not have this episode yet. It is replaced by the real one when TVDB lists it.';
@@ -2829,6 +2832,7 @@ function renderSeasonCard(sn, seasonData, episodes, show, container, cfg, startO
       }
     }
     titleCell.appendChild(el('span', 'sp-ep-title', ep.title || 'TBA'));
+    titleCell.appendChild(el('span', 'sp-ep-mins', minutesOf(ep, show)));
     // Synopsis toggle — always show if episode has one, or offer edit
     const synBtn = el('button', 'sp-syn-toggle', ep.synopsis ? 'ℹ' : '✎');
     synBtn.title = ep.synopsis ? 'Toggle synopsis' : 'Add synopsis';

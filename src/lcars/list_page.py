@@ -13,7 +13,7 @@ import datetime
 import json
 from collections import Counter, defaultdict
 
-from lcars import air_sources, air_time, config, status_rules, util
+from lcars import air_sources, air_time, config, show_facts, status_rules, util
 
 # A day with more watches than this was an import, not an evening: it says nothing about when the
 # show was watched, so "Recently watched" leaves it out.
@@ -204,6 +204,7 @@ def build(conn) -> dict:
         todo[r["show_id"]].append([r["season"], r["n"], r["newest"]])
 
     next_show, next_season = _next_to_play(conn)
+    usual = show_facts.usual_minutes(conn)
 
     recent = (datetime.datetime.now(datetime.UTC).date()
               - datetime.timedelta(days=air_sources.FINISHED_GRACE_DAYS)).isoformat()
@@ -255,7 +256,7 @@ def build(conn) -> dict:
             "type": "movie" if movie else "anime" if s["tracking_space"] == "anime" else "tv",
             "status": s["status"].upper(), "score": s["score"], "poster": s["poster_url"],
             "genres": genres_of(s),
-            "studios": studios[sid], "mins": s["duration_minutes"], "ext": ext,
+            "studios": studios[sid], "mins": usual.get(sid), "ext": ext,
             "jf": f"{jellyfin_base}/web/#/details?id={jellyfin[sid]}" if sid in jellyfin else None,
             "total": 1 if movie else sum(e["total"] for e in eps),
             # a film has no episodes: it is watched once completed, or once a watch is recorded

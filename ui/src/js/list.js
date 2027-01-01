@@ -2,15 +2,16 @@
  * counted here. Views of your own are kept on the server (filter presets); the last filters, per browser. */
 import { ask } from './dialog.js?v=2';
 import { bootstrapConfig, getConfig, applyAppName } from './config.js?v=7';
-import { initSearch } from './search.js?v=26';
-import { gql, setStatus, setSeasonStatus, setScore, setSeasonScore, fetchBacklog, fetchRecentGrabs } from './api.js?v=48';
-import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=102';
+import { initSearch } from './search.js?v=27';
+import { gql, setStatus, setSeasonStatus, setScore, setSeasonScore, fetchBacklog, fetchRecentGrabs } from './api.js?v=49';
+import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=103';
 import { parseScore, wheelScore } from './score-input.js?v=1';
-import { attachInfo } from './cards-v2.js?v=25';
+import { attachInfo } from './cards-v2.js?v=26';
 import { buildStatusBtn, refreshStatusBtn, withConfirmation, STATUS_LABELS, STATUS_COLOR } from './status-picker.js?v=4';
-import { loadIndividualSeasons } from './individual-seasons.js?v=26';
-import { startDownload } from './downloads.js?v=6';
-import { openWatchLog } from './watch-log.js?v=1';
+import { loadIndividualSeasons } from './individual-seasons.js?v=27';
+import { startDownload } from './downloads.js?v=7';
+import { fmtMinutes } from './minutes.js?v=1';
+import { openWatchLog } from './watch-log.js?v=2';
 import { _downloadSvg } from './icons.js?v=18';
 
 applyAppName();
@@ -507,7 +508,7 @@ $('ln-save').addEventListener('click', () => {
   name.focus();
 });
 
-function facts(i) { return [TYPE_LABEL[i.show.type], span(i), i.show.type === 'movie' ? (i.show.mins ? `${i.show.mins} min` : '') : `${i.total} episodes`, i.show.studios[0]].filter(Boolean).join(' · '); }
+function facts(i) { return [TYPE_LABEL[i.show.type], span(i), i.show.type === 'movie' ? '' : `${i.total} episodes`, fmtMinutes(i.show.mins), i.show.studios[0]].filter(Boolean).join(' · '); }
 function withPoster(i, ...kids) {
   const two = el('div', 'two'), img = i.poster ? el('img') : el('div', 'ph'); if (i.poster) { img.src = small(i.poster); img.alt = ''; }
   const right = el('div'); right.append(...kids); two.append(img, right); return two;

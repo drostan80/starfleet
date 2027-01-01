@@ -12,9 +12,10 @@
  * Choosing a picture here never touches the art LCARS has selected: there, a background and the
  * show's banner are one choice, so it would replace the banner on every page.
  */
-import { gql, fetchEpisodesInRange, setScore, setSeasonScore } from './api.js?v=48';
-import { buildBar } from './cards-v2.js?v=25';
-import { getKeep, setKeep } from './keep.js?v=20';
+import { gql, fetchEpisodesInRange, setScore, setSeasonScore } from './api.js?v=49';
+import { buildBar } from './cards-v2.js?v=26';
+import { minutesOf } from './minutes.js?v=1';
+import { getKeep, setKeep } from './keep.js?v=21';
 import { parseScore, wheelScore } from './score-input.js?v=1';
 import { plainText } from './plain-text.js?v=1';
 
@@ -497,8 +498,8 @@ export function createSpotlight(H) {
       const n = detail ? detail.episodes.filter((e) => e.season === ep.season).length : 0;
       out.push(`Season ${ep.season}, episode ${ep.episode >= 5000 ? '?' : ep.episode}${n >= ep.episode ? ` of ${n}` : ''}`);
     }
-    const minutes = ep.runtimeMinutes || ep.show.durationMinutes;
-    if (minutes) out.push(`${minutes} min`);
+    const minutes = minutesOf(ep);
+    if (minutes) out.push(minutes);
     out.push(ep.state === 'WATCHED' ? 'Watched' : STATE[H.availState(ep)]);
     return out.join(' · ');
   }

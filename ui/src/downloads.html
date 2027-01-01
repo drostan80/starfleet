@@ -113,6 +113,9 @@
     .dl-queue ol { list-style: none; margin: 0; padding: 0; }
     .dl-queue li { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 13px; }
     .dl-queue li span:last-child { color: var(--muted); font-size: 12px; }
+    .dl-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .dl-sum > div { padding: 12px 14px; border: var(--bw, 1px) solid var(--border); border-radius: var(--r, 8px); background: var(--surface); }
+    .dl-sum b { display: block; font-size: 18px; line-height: 1.3; } .dl-sum span { color: var(--muted); font-size: 13px; }
     .dl-failed { color: var(--st-dropped); }
 
     @media (max-width: 600px) {
@@ -161,7 +164,9 @@
   import { ask } from './js/dialog.js?v=2';
   import './js/shortcuts.js?v=1';  // l, + and d
   import './js/auto-refresh.js?v=1';  // page auto-refresh (every so often, and after a watch elsewhere)
-  import { getDownloads, retriggerDownload, purgeDownload, purgeAll, playOffline, checkNow, getQueue, retryDownload } from './js/downloads.js?v=6';
+  import { getDownloads, retriggerDownload, purgeDownload, purgeAll, playOffline, checkNow, getQueue, retryDownload, device } from './js/downloads.js?v=7';
+  import { gql } from './js/api.js?v=49';
+  import { fmtMinutes } from './js/minutes.js?v=1';
   applyAppName();
   const isNative = window.Capacitor?.isNativePlatform?.();
 
@@ -199,6 +204,8 @@
 
     clearBtn.hidden = false;
     content.innerHTML = '';
+    const facts = isNative ? await details(entries.map((e) => e.id)) : {};
+    if (isNative && entries.length) content.append(summary(entries, facts));
     if (!entries.length && !queue.length) {
       content.innerHTML = `<div class="dl-empty">Nothing stored on this phone right now.</div>`;
     }
@@ -216,7 +223,7 @@
         : '';
       info.innerHTML = `
         <div class="dl-show-title">${esc(e.showTitle)}</div>
-        <div class="dl-ep-label">${esc(e.label)}</div>
+        <div class="dl-ep-label">${esc([e.label, fmtMinutes(facts[e.id]?.mins)].filter(Boolean).join(' · '))}</div>
         <div class="dl-timestamp">${relativeTime(e.startedAt)}</div>
         ${statusLine}`;
 
@@ -276,6 +283,30 @@
       if (!entries.length) content.appendChild(list);
     }
     if (deleted.length) content.appendChild(deletedSection(deleted));
+  }
+
+  /* What is here to watch, how long it lasts, the space, and whether the offline page has its covers
+   * (the last two from app 1.3 on). */
+  const known = {};
+  async function details(ids) {
+    const ask = ids.filter((id) => !known[id]);
+    if (ask.length) {
+      try { Object.assign(known, (await gql('query($i: [ID!]!) { downloadDetails(ids: $i) }', { i: ask })).downloadDetails); } catch { /* the list works without */ }
+    }
+    return known;
+  }
+  function summary(entries, facts) {
+    const here = entries.filter((e) => e.status === 'complete'), todo = here.filter((e) => !e.watched);
+    const films = todo.filter((e) => facts[e.id]?.film).length, eps = todo.length - films, coming = entries.filter((e) => e.status === 'pending').length;
+    const count = (n, one) => (n ? `${n} ${one}${n === 1 ? '' : 's'}` : ''), gb = (b) => `${(b / 1e9).toFixed(1)} GB`;
+    const minutes = todo.reduce((sum, e) => sum + (facts[e.id]?.mins || 0), 0), unknown = todo.filter((e) => !facts[e.id]?.mins).length;
+    const box = document.createElement('div'); box.className = 'dl-sum';
+    const add = (big, small) => { const d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); b.textContent = big; s.textContent = small; d.append(b, s); box.append(d); };
+    add([count(eps, 'episode'), count(films, 'film')].filter(Boolean).join(', ') || 'Nothing', 'to watch on this device');
+    if (minutes) add(fmtMinutes(minutes), `in all${unknown ? `, ${unknown} of unknown length` : ''}`);
+    add(gb(here.reduce((sum, e) => sum + (e.sizeBytes || 0), 0)), device.freeBytes ? `used, ${gb(device.freeBytes)} free` : 'used');
+    if (device.missingCovers != null) add(device.missingCovers ? `${count(device.missingCovers, 'cover')} missing` : 'All covers saved', coming ? `${count(coming, 'download')} on the way` : 'for the offline page');
+    return box;
   }
 
   function statusText(e) {

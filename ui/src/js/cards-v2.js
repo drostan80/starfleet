@@ -11,6 +11,7 @@
  * calendar.js hands its helpers over with registerHelpers() (no import cycle).
  */
 
+import { minutesOf } from './minutes.js?v=1';
 import { buildStatusBtn } from './status-picker.js?v=4';
 
 let H = null;
@@ -312,6 +313,8 @@ export function buildCardV2(ep, cfg, { plain = false } = {}) {
   line.append(time, badge);
   const top = el('div', 'card2-top');
   top.append(title, line);
+  const mins = minutesOf(ep);
+  if (mins) { const m = el('div', 'card2-mins'); m.textContent = mins; top.append(m); }
   frost.append(top);
   art.appendChild(frost);
   attachInfo(card);
@@ -419,6 +422,8 @@ export function buildBannerRow(ep, cfg) {
   if (change) time.appendChild(change);
   H.airEditable(time, ep);
   line.appendChild(time);
+  const mins = minutesOf(ep);
+  if (mins) { const m = el('span', 'bn-mins'); m.textContent = mins; line.appendChild(m); }
   info.appendChild(line);
   if (ep.title) {
     const epTitle = el('div', 'bn-ep-title');
@@ -525,7 +530,7 @@ function buildPanel(ep, cfg) {
     panel.appendChild(name);
   }
   const time = el('div', 'mt-tip-time');
-  time.textContent = airTimeText(ep);
+  time.textContent = [airTimeText(ep), minutesOf(ep)].filter(Boolean).join(' · ');
   const change = H.airChangeBadge(ep);
   if (change) time.appendChild(change);
   H.airEditable(time, ep);

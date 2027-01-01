@@ -47,10 +47,13 @@ def build(conn) -> list[dict]:
     return [_card(conn, r) for r in sorted(rows, key=lambda r: r["at"], reverse=True)]
 
 
+def scored_as_show(season_score, show_score, seasons: int) -> bool:
+    """One season, scored as a show: the pages show that score, so that is the one to change."""
+    return season_score is None and show_score is not None and seasons == 1
+
+
 def _card(conn, r) -> dict:
-    # one season, scored as a show: that is the score the pages show, so that is the one to change
-    as_show = r["season_id"] is None or (
-        r["season_score"] is None and r["score"] is not None and r["seasons"] == 1)
+    as_show = r["season_id"] is None or scored_as_show(r["season_score"], r["score"], r["seasons"])
     return {"show": r["id"], "season": r["season_id"], "n": r["n"], "at": r["at"],
             "title": list_page.title_of(r), "poster": r["poster_url"], "asShow": as_show,
             "score": r["score"] if as_show else r["season_score"], **_files(conn, r)}

@@ -64,6 +64,7 @@ from lcars import (
     mal_client,
     mal_reconcile,
     metadata,
+    offline,
     pagination,
     pending_review,
     pieces,
@@ -1090,6 +1091,17 @@ def resolve_to_score(_, info):
     return score_ask.build(db.get_connection())
 
 
+@query.field("downloadDetails")
+def resolve_download_details(_, info, ids):
+    return offline.details(db.get_connection(), ids)
+
+
+@mutation.field("fillSynopses")
+async def resolve_fill_synopses(_, info, show_ids):
+    conn = db.get_connection()
+    return await pieces.run(conn, "fillSynopses", offline.synopsis_steps(conn, show_ids))
+
+
 @query.field("pendingReviews")
 def resolve_pending_reviews(_, info, include_resolved=False, **page_args):
     where = "1 = 1" if include_resolved else "resolved_at IS NULL"
@@ -1407,6 +1419,7 @@ async def resolve_search_arr_candidates(_, info, media_shape, title, original_ti
             "tvdb_id": r.get("tvdbId"),
             "tmdb_id": r.get("tmdbId"),
             "overview": r.get("overview"),
+            "runtime_minutes": r.get("runtime") or None,
             "poster_url": shows.poster_of(r),
             "found_on": "tvdb" if media_shape == "episodic" else "tmdb",
             "found_by": r.get("foundBy") or ("sonarr" if media_shape == "episodic" else "radarr"),
@@ -1662,6 +1675,11 @@ def _computed_display_title(show) -> str:
 @show_type.field("displayTitle")
 def resolve_display_title(obj, info):
     return _computed_display_title(obj)
+
+
+@show_type.field("durationMinutes")
+def resolve_duration_minutes(obj, info):
+    return obj["duration_minutes"] or show_facts.usual_minutes(db.get_connection(), obj["id"])
 
 
 @show_type.field("synonyms")

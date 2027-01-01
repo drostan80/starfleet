@@ -937,7 +937,7 @@ export async function searchArrCandidates(mediaShape, title) {
   const data = await gql(`
     query SearchArr($mediaShape: MediaShape!, $title: String!) {
       searchArrCandidates(mediaShape: $mediaShape, title: $title) {
-        title year tvdbId tmdbId overview posterUrl foundOn foundBy
+        title year tvdbId tmdbId overview runtimeMinutes posterUrl foundOn foundBy
       }
     }
   `, { mediaShape, title });

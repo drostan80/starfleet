@@ -156,6 +156,9 @@ export async function playOffline(episodeId, title = '') {
   return true;
 }
 
+/** As of the last getDownloads, from app 1.3 on: the space left, and the covers still to fetch. */
+export const device = {};
+
 /**
  * Get all entries (newest first). Android: the real native index, mapped
  * to the same shape desktop entries use so downloads.html doesn't need
@@ -164,7 +167,8 @@ export async function playOffline(episodeId, title = '') {
  */
 export async function getDownloads() {
   if (window.Capacitor?.isNativePlatform?.()) {
-    const { downloads } = await window.Capacitor.Plugins.Download.listDownloads();
+    const { downloads, freeBytes, missingCovers } = await window.Capacitor.Plugins.Download.listDownloads();
+    Object.assign(device, { freeBytes, missingCovers });
     return downloads.map(d => ({
       id: d.episodeId,
       showTitle: d.showTitle,
