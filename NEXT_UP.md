@@ -264,6 +264,11 @@ Priority order (user 2026-10-10):
 
 ## Parked ideas
 
+- **Content badges** (user 2027-01-01: agreed, "just not building it now"; for anime, films and TV alike). Icon and word on the show page, in Spotlight's details and in Discover; icons only, three at most, in the Spotlight column. Corrected by hand on a click, a hand choice is never overwritten; the source of a badge on hover or tap; "nothing known" is said, never implied to be safe; spoiler tags hidden until tapped.
+  - ⏰ **Remind the user to get a Does the Dog Die API key** (free account, non-commercial; 30 requests a minute, 5,000 a month; looks titles up by TMDB or IMDb id; the site must be credited wherever its data shows). Then try about 50 films and series and show the coverage before building that part.
+  - Seven badges, anime rules from AniList and MAL: **Ecchi** (AniList genre, when no stronger sexual badge) · **Nudity** (AniList tag from 50%) · **Erotic** (MAL genre Erotica, or AniList `isAdult` without Hentai) · **Porn** (genre Hentai, or MAL rating rx) · **Violence** (a lower AniList Gore tag, MAL rating r, or sexual violence, which also gives Nudity) · **Full gore** (MAL genre Gore, AniList Gore from 60%, or Torture) · **Psychological** (AniList tags Suicide, Bullying, Brainwashing; not the Psychological genre, which is also mind games).
+  - Found: AniList calls explicit shows "not adult" and MAL's `nsfw` level is no use (Redo of Healer is "white"); MAL's Erotica genre is what catches them. TMDB's keywords are too thin (219 films and series: no nudity anywhere). No age badge ("too blunt"), no uncensored badge (the user does that in Sonarr).
+  - Saved per season, the show takes the strongest; filled slowly in the background, airing and coming shows checked again.
 - **The mpv helper on Windows and Mac** (user 2026-12-30: least concern; the app stays personal and they use neither). It follows mpv through a Unix socket and starts with systemd: both would need another way there.
 
 - **Data clean-up, parked by the user 2026-12-24 ("busy work for another time"; don't raise it unprompted):**
