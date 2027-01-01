@@ -3,7 +3,7 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
-## v0.4.76 — unreleased
+## v0.4.76 — 2027-01-01
 
 - The app's offline page sums up what is on the device: episodes and films to watch, how long they last, the space used and left.
 - List, "Individual seasons — waiting for TVDB": each entry has a link that searches TheTVDB for its show.
