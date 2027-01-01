@@ -6,7 +6,8 @@ Rules live in RULEBOOK.md (absolute); items marked "decision" below are open to 
 
 ## State
 
-- **Prod (tiny): v0.4.75 LIVE, app 1.3 published** (2027-01-01).
+- **Prod (tiny): v0.4.76 LIVE** (2027-01-01; app stays 1.3): summary on the offline page (`content` 2), TVDB search link in "waiting for TVDB", Spotlight stays on today when Watched is switched and keeps its buttons in view.
+- **v0.4.75 (before it), app 1.3 published** (2027-01-01).
   - Running times everywhere (`minutes.js`, `show_facts.usual_minutes`), Downloads summary, `downloadDetails` / `fillSynopses` (`offline.py`).
   - Offline page: one source, `ui/src/offline.html`, in the app at build and fetched from the server (`OfflinePage.kt`). Raise its `content` number with each change; a call the app does not have yet needs `BRIDGE` / `data-needs` + a new app.
   - Checked live: `/ui/offline.html` answers 200 without a login.
