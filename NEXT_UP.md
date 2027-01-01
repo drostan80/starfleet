@@ -6,6 +6,10 @@ Rules live in RULEBOOK.md (absolute); items marked "decision" below are open to 
 
 ## State
 
+- **v0.4.74 BUILT, NOT RELEASED** (2027-01-01, commits `5c16e77`, `d5be45d`): on the test server for the user; no tag before their go.
+  - Stats: a day's watches on click; watch dates corrected there or from the List table's Last watched, followed to AniList and MAL (R4.5a). Batches no longer hide a day (28 Dec).
+  - Android 1.2 (versionCode 3, needs a new APK): offline screen, tried on the ASUS test phone. At release: signed APK to `/opt/appdata/starfleet-apk/`.
+  - ❓ MAL's `start_date` / `finish_date` are not in its documentation: check the first real one (the log warns "mal: start_date of …" when MAL did not take it).
 - **Prod (tiny): v0.4.73 LIVE** (deployed 2026-12-31; tag `v0.4.73`; 2,397 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261231-pre-0.4.73`; compose backup `starfleet.yml.bak-0.4.72`; no migration)
   - Add page, Discover and Everything: an entry TheTVDB does not have yet (an individual season, no show page) also gets "Open in Starfleet", to the individual seasons on the List page.
 - (previous) **v0.4.72** (deployed 2026-12-31; tag `v0.4.72`; 2,397 tests passed; CI `test success` + `docker success`; snapshot `lcars.db.bak-20261231-pre-0.4.72`; compose backup `starfleet.yml.bak-0.4.71`; no migration)
