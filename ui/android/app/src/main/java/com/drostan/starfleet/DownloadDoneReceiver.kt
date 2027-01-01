@@ -16,5 +16,6 @@ class DownloadDoneReceiver : BroadcastReceiver() {
         if (intent.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
         AutoDownloadWorker.reconcilePending(context, DownloadDatabase(context))
         AutoDownloadWorker.next(context)
+        OfflineSync.start(context) // its cover
     }
 }

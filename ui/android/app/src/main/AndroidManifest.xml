@@ -39,6 +39,15 @@
             android:theme="@style/AppTheme.NoActionBar"
             android:exported="false" />
 
+        <!-- What is on the phone, when the server cannot be reached; also a shortcut of the icon. -->
+        <activity
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:name=".OfflineActivity"
+            android:label="@string/app_name"
+            android:launchMode="singleTop"
+            android:theme="@style/AppTheme.NoActionBar"
+            android:exported="false" />
+
         <!-- A finished download starts the next one, with the app closed too. Exported: the sender,
              DownloadManager, is another app. -->
         <receiver

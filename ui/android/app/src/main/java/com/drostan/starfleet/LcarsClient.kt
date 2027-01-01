@@ -222,6 +222,23 @@ object LcarsClient {
         return out
     }
 
+    /** {show id: cover}; those without one are left out. Null: the server is away. */
+    fun fetchPosters(context: Context, shows: List<String>): Map<String, String>? {
+        val out = mutableMapOf<String, String>()
+        for (chunk in shows.chunked(40)) {
+            val vars = JSONObject()
+            chunk.forEachIndexed { i, id -> vars.put("id$i", id) }
+            val query = "query Covers(${chunk.indices.joinToString(", ") { "\$id$it: ID!" }}) { " +
+                chunk.indices.joinToString(" ") { "s$it: show(id: \$id$it) { posterUrl }" } + " }"
+            val data = try { graphql(context, query, vars) } catch (e: Exception) { null }?.optJSONObject("data") ?: return null
+            chunk.forEachIndexed { i, id ->
+                val url = data.optJSONObject("s$i")?.optStringOrNull("posterUrl") ?: return@forEachIndexed
+                out[id] = if (url.startsWith("/")) serverUrl(context) + url else url
+            }
+        }
+        return out
+    }
+
     /** An ISO time as LCARS or this app writes it ("…Z", an offset, or naive = UTC); null if unreadable. */
     fun parseInstant(s: String?): java.time.Instant? {
         if (s.isNullOrBlank()) return null

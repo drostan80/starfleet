@@ -210,6 +210,15 @@ class DownloadDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
         writableDatabase.update(TABLE, values, "episode_id = ?", arrayOf(episodeId))
     }
 
+    /** A mark taken back on the offline screen. */
+    fun markUnwatched(episodeId: String) {
+        val values = ContentValues().apply {
+            put("watched", 0)
+            putNull("watched_at")
+        }
+        writableDatabase.update(TABLE, values, "episode_id = ?", arrayOf(episodeId))
+    }
+
     /**
      * Rows watched at least `hours` ago and still holding a file
      * (status='complete') — candidates for the time-based auto-delete

@@ -2,8 +2,13 @@ package com.drostan.starfleet
 
 import android.content.Intent
 import android.os.Bundle
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
 import com.getcapacitor.BridgeActivity
+import com.getcapacitor.BridgeWebViewClient
 import com.getcapacitor.CapConfig
+import kotlin.concurrent.thread
 
 /**
  * A1 step 14 spike (DESIGN.md §8) — dynamic server.url from SharedPreferences.
@@ -69,6 +74,7 @@ class MainActivity : BridgeActivity() {
             // 2026-11-12 (user): also one check on launch. Safe now: every run (tick, launch,
             // "Check now") takes AutoDownloadWorker's lock, so two never diff side by side.
             if (savedInstanceState == null) AutoDownloadWorker.runNow(this)
+            OfflineSync.start(this)
         } else {
             serverConfigured = false
         }
@@ -82,5 +88,37 @@ class MainActivity : BridgeActivity() {
             return
         }
         super.load()
+        bridge.setWebViewClient(object : BridgeWebViewClient(bridge) {
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                super.onReceivedError(view, request, error)
+                if (request.isForMainFrame) offlineUnlessServerAnswers()
+            }
+        })
+        offlineUnlessServerAnswers() // an address that does not answer takes the page itself minutes
+    }
+
+    /** Opened again on a plane, the page of before is still there but nothing on it works. */
+    override fun onStart() {
+        super.onStart()
+        if (serverConfigured && Offline.noNetwork(this)) goOffline()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(RELOAD, false)) bridge?.webView?.let { it.loadUrl(bridge.serverUrl ?: return) }
+    }
+
+    private fun offlineUnlessServerAnswers() {
+        thread {
+            if (!Offline.serverAnswers(this)) runOnUiThread { if (!isFinishing && !isDestroyed) goOffline() }
+        }
+    }
+
+    private fun goOffline() =
+        startActivity(Intent(this, OfflineActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+
+    companion object {
+        /** From the offline screen, with the server back: load the page anew. */
+        const val RELOAD = "reload"
     }
 }

@@ -1,9 +1,8 @@
 package com.drostan.starfleet
 
 import android.content.Context
-import android.content.Intent
-import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import androidx.activity.result.ActivityResult
 import androidx.core.content.FileProvider
@@ -61,6 +60,8 @@ class VlcPlugin : Plugin() {
     // app while one is already open in VLC), so a plain instance field is
     // enough — no need to thread this through PluginCall/Intent extras.
     private var reliableDurationMs: Long = 0L
+    private var startedAt: Long = 0L
+    private var playsLocal = false
 
     @PluginMethod
     fun play(call: PluginCall) {
@@ -112,80 +113,27 @@ class VlcPlugin : Plugin() {
             false
         }
 
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(mediaUri, "video/*")
-            setPackage("org.videolan.vlc")
-            putExtra("title", title)
-            if (fromStart) putExtra("from_start", true)
-            if (offline) addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-
-        if (intent.resolveActivity(context.packageManager) == null) {
+        val intent = VlcPlayback.intent(context, mediaUri, title, fromStart, offline)
+        if (intent == null) {
             call.reject("VLC not installed")
             return
         }
-
-        // See reliableDurationMs's own comment: VLC's own extra_duration
-        // can't be trusted on natural end-of-file completion, so get the
-        // real duration ourselves before handing off to VLC. Best-effort:
-        // a read failure here (a slow/unreachable stream, an unsupported
-        // container for the retriever) must never block launching
-        // playback — it just means vlcResult() falls back to whatever
-        // VLC itself reports, same as before this fix existed.
-        // MediaMetadataRetriever only implements AutoCloseable since API 29
-        // (this project's minSdk is 24) — release() explicitly instead of
-        // Kotlin's use{}, which would throw NoSuchMethodError on API 24-28.
-        val retriever = MediaMetadataRetriever()
-        reliableDurationMs = try {
-            if (offline) {
-                retriever.setDataSource(context, mediaUri)
-            } else {
-                retriever.setDataSource(mediaUri.toString(), emptyMap())
-            }
-            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                ?.toLongOrNull() ?: 0L
-        } catch (e: Exception) {
-            Log.w("VlcPlugin", "MediaMetadataRetriever failed, falling back to VLC's own duration", e)
-            0L
-        } finally {
-            retriever.release()
-        }
-
+        reliableDurationMs = VlcPlayback.durationMs(context, mediaUri, offline)
+        startedAt = SystemClock.elapsedRealtime()
+        playsLocal = offline
         startActivityForResult(call, intent, "vlcResult")
     }
 
     @ActivityCallback
     private fun vlcResult(call: PluginCall?, result: ActivityResult) {
         if (call == null) return
-        val data = result.data
-        val position = data?.getLongExtra("extra_position", -1L) ?: -1L
-        val vlcDuration = data?.getLongExtra("extra_duration", -1L) ?: -1L
-        // Root-caused live (2026-09-20), real device data: VLC's own
-        // extra_duration is reliable for a manual back-press mid-playback
-        // but comes back as 0 specifically on genuine natural
-        // end-of-file completion — confirmed via a real test (position
-        // 1211140ms, ~96.7% through a real ~1253000ms file, yet
-        // extra_duration read 0). extra_position stays correct in that
-        // same case, which is exactly why this was so easy to miss: the
-        // bug isn't "VLC returns nothing," it's "VLC returns a correct
-        // position paired with a wrong duration," and the >=90% check
-        // silently failed on the wrong number. Use the duration play()
-        // looked up itself (reliableDurationMs) as the source of truth;
-        // fall back to VLC's own value only if that lookup also failed.
-        val duration = if (reliableDurationMs > 0) reliableDurationMs else vlcDuration
-        Log.d(
-            "VlcPlugin",
-            "vlcResult resultCode=${result.resultCode} hasData=${data != null} " +
-                "position=$position vlcDuration=$vlcDuration reliableDurationMs=$reliableDurationMs",
-        )
-        // Same >=90% threshold as the desktop mpv-helper.py and the
-        // Android VLC client's own existing convention (DESIGN.md §8).
-        val watched = duration > 0 && position.toDouble() / duration.toDouble() >= 0.9
-        Log.d("VlcPlugin", "vlcResult watched=$watched")
+        val seen = VlcPlayback.seen(result.data, reliableDurationMs, startedAt, playsLocal)
+        val watched = seen.watched
+        Log.d("VlcPlugin", "vlcResult resultCode=${result.resultCode} $seen watched=$watched")
 
         val ret = JSObject()
-        ret.put("position", position)
-        ret.put("duration", duration)
+        ret.put("position", seen.position)
+        ret.put("duration", seen.duration)
         ret.put("watched", watched)
         // Resolve immediately — reportWatched's network call must never
         // make the JS caller wait on it.
@@ -231,8 +179,8 @@ class VlcPlugin : Plugin() {
             return
         }
         val appContext = context.applicationContext
+        val watchedAtIso = java.time.Instant.now().toString()
         Thread {
-            val watchedAtIso = java.time.Instant.now().toString()
             val sent = LcarsClient.addWatchEvent(appContext, resolvedShowId, season, episodeNum, watchedAtIso)
             Log.d("VlcPlugin", "addWatchEvent $sent showId=$resolvedShowId season=$season episode=$episodeNum")
             if (sent == WatchSend.FAILED) {

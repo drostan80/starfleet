@@ -11,6 +11,10 @@ Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` headin
 - MAL now gets the start and finish dates, as AniList did, and both get the day it was at home.
 - A day on which old seasons were marked watched keeps its real watches: 28 December was missing. A season ticked in one go no
   longer counts as "last watched".
+- Android app 1.2 (to install once): without a connection it opens on what is on the phone, with covers, to play and to mark
+  watched. Marks keep their time and go out by themselves once there is a connection, mobile data included. Also with a long press
+  on the app's icon: On this phone.
+- Android app: an episode played to its very end in VLC counts as watched; the newest VLC no longer said how far it got.
 - A film watched offline is finished on the day it was watched, not the day the app was back online.
 
 ## v0.4.73 — 2026-12-31
