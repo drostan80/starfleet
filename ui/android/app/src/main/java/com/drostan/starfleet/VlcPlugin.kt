@@ -113,7 +113,8 @@ class VlcPlugin : Plugin() {
             false
         }
 
-        val intent = VlcPlayback.intent(context, mediaUri, title, fromStart, offline)
+        val position = if (offline && episodeId != null) DownloadDatabase(context).get(episodeId)?.positionMs ?: 0 else 0
+        val intent = VlcPlayback.intent(context, mediaUri, title, fromStart, offline, position)
         if (intent == null) {
             call.reject("VLC not installed")
             return
@@ -139,6 +140,7 @@ class VlcPlugin : Plugin() {
         // make the JS caller wait on it.
         call.resolve(ret)
 
+        if (playsLocal) call.getString("episodeId")?.let { VlcPlayback.keep(DownloadDatabase(context), it, seen) }
         if (watched) reportWatched(call)
     }
 

@@ -10,12 +10,13 @@ import android.util.Log
 /** Starting VLC and reading its answer: for the pages (VlcPlugin) and the offline screen. */
 object VlcPlayback {
     /** Null: VLC is not installed. `local`: a file of this app, which VLC may read for this once. */
-    fun intent(context: Context, media: Uri, title: String?, fromStart: Boolean, local: Boolean): Intent? {
+    fun intent(context: Context, media: Uri, title: String?, fromStart: Boolean, local: Boolean, position: Long = 0): Intent? {
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(media, "video/*")
             setPackage("org.videolan.vlc")
             putExtra("title", title)
             if (fromStart) putExtra("from_start", true)
+            else if (position > 0) putExtra("position", position)
             if (local) addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return if (intent.resolveActivity(context.packageManager) == null) null else intent
@@ -52,6 +53,11 @@ object VlcPlayback {
         /** 90%, as the mpv helper on the desktop. */
         val watched get() = (duration > 0 && position.toDouble() / duration.toDouble() >= 0.9) ||
             (position == 0L && vlcLength == 0L && length > 0 && open >= if (local) minOf(10_000, length / 2) else length / 2)
+    }
+
+    /** Where it was left, kept for next time: not for a start by mistake, nor when VLC says nothing. */
+    fun keep(db: DownloadDatabase, id: String, seen: Seen) {
+        if (!seen.watched && seen.position >= 10_000 && seen.duration > seen.position) db.setPosition(id, seen.position, seen.duration)
     }
 
     /** `startedAt`: SystemClock.elapsedRealtime() when VLC was started. */

@@ -25,7 +25,7 @@ import kotlin.concurrent.thread
  * from there to AniList and MAL, once there is a connection (WatchEventRetryQueue, OfflineSync).
  *
  * MainActivity opens it when the server does not answer; also a shortcut of the app's icon. Its page
- * is in the app (assets/offline.html) and is the only thing this WebView ever shows.
+ * is Starfleet's own (OfflinePage) and is the only thing this WebView ever shows.
  */
 class OfflineActivity : AppCompatActivity() {
     private lateinit var web: WebView
@@ -33,13 +33,21 @@ class OfflineActivity : AppCompatActivity() {
     private var playing: String? = null
     private var durationMs = 0L
     private var startedAt = 0L
+    private var ended: String? = null // played to its end: the page offers the next one, or asks for a score
+    private var ready = false
 
     private val vlc = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val id = playing
         playing = null
         val seen = VlcPlayback.seen(result.data, durationMs, startedAt, true)
         Log.d("OfflineActivity", "vlc $seen watched=${seen.watched} of $id")
-        if (id != null && seen.watched) mark(id)
+        if (id != null) {
+            VlcPlayback.keep(db, id, seen)
+            if (seen.watched) {
+                ended = id
+                mark(id)
+            }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -49,13 +57,21 @@ class OfflineActivity : AppCompatActivity() {
         playing = savedInstanceState?.getString("playing") // Android may close the app behind VLC
         durationMs = savedInstanceState?.getLong("durationMs") ?: 0L
         startedAt = savedInstanceState?.getLong("startedAt") ?: 0L
+        ended = savedInstanceState?.getString("ended")
         web = WebView(this).apply {
-            setBackgroundColor(0xFF0D0F14.toInt())
+            setBackgroundColor(0xFF1A1914.toInt())
             settings.javaScriptEnabled = true
             settings.allowFileAccess = true // the covers
             addJavascriptInterface(Page(), "Offline")
-            loadUrl("file:///android_asset/offline.html")
         }
+        val page = OfflinePage.url(this)
+        web.loadUrl(page)
+        if (page != OfflinePage.BUILT_IN) web.postDelayed({
+            if (ready || isFinishing || isDestroyed) return@postDelayed
+            Log.w("OfflineActivity", "the page from the server did not start: the app's own")
+            OfflinePage.drop(this)
+            web.loadUrl(OfflinePage.BUILT_IN)
+        }, 6000)
         setContentView(web)
         ViewCompat.setOnApplyWindowInsetsListener(web) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -68,7 +84,8 @@ class OfflineActivity : AppCompatActivity() {
         }
         // Behind this screen is a page that did not load: back leaves the app
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() = finishAffinity()
+            override fun handleOnBackPressed() = // first what is open on the page
+                web.evaluateJavascript("!!(window.back && back())") { if (it != "true") finishAffinity() }
         })
     }
 
@@ -77,6 +94,7 @@ class OfflineActivity : AppCompatActivity() {
         out.putString("playing", playing)
         out.putLong("durationMs", durationMs)
         out.putLong("startedAt", startedAt)
+        out.putString("ended", ended)
     }
 
     override fun onResume() {
@@ -106,6 +124,10 @@ class OfflineActivity : AppCompatActivity() {
                 val art = r.showId?.let { OfflineArt.file(this@OfflineActivity, it) }
                 rows.put(JSONObject().apply {
                     put("id", r.episodeId)
+                    put("showId", r.showId ?: JSONObject.NULL)
+                    put("position", r.positionMs)
+                    put("length", r.lengthMs)
+                    put("info", r.info?.let { JSONObject(it) } ?: JSONObject.NULL)
                     put("title", r.showTitle ?: "")
                     put("label", r.label ?: "")
                     put("season", r.season ?: JSONObject.NULL)
@@ -118,6 +140,11 @@ class OfflineActivity : AppCompatActivity() {
                 })
             }
             return JSONObject().put("rows", rows)
+                .put("device", if (resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone")
+                .put("network", !Offline.noNetwork(this@OfflineActivity))
+                .put("freeBytes", DownloadPlugin.freeBytes(this@OfflineActivity))
+                .put("scores", ScoreQueue.waiting(this@OfflineActivity))
+                .put("ended", ended ?: JSONObject.NULL)
                 .put("waiting", WatchEventRetryQueue.count(this@OfflineActivity)).toString()
         }
 
@@ -129,7 +156,7 @@ class OfflineActivity : AppCompatActivity() {
             val title = listOf(row.showTitle, row.label).filter { !it.isNullOrEmpty() }.joinToString(" — ")
             val length = VlcPlayback.durationMs(this@OfflineActivity, uri, true)
             runOnUiThread {
-                val intent = VlcPlayback.intent(this@OfflineActivity, uri, title, row.watched, true)
+                val intent = VlcPlayback.intent(this@OfflineActivity, uri, title, row.watched, true, row.positionMs)
                 if (intent == null) {
                     say("VLC is not installed on this phone.")
                 } else if (playing == null) { // a double tap starts it once
@@ -154,6 +181,26 @@ class OfflineActivity : AppCompatActivity() {
                 say("Already sent: take it back on the show's page.")
             }
             draw()
+        }
+
+        @JavascriptInterface
+        fun ready() { ready = true }
+
+        @JavascriptInterface
+        fun endedSeen() { ended = null }
+
+        @JavascriptInterface
+        fun score(json: String) = runOnUiThread { ScoreQueue.put(this@OfflineActivity, JSONObject(json)); draw() }
+
+        @JavascriptInterface
+        fun unscore(target: String) = ScoreQueue.remove(this@OfflineActivity, target)
+
+        /** The files only: a mark or a score that waits is still sent. */
+        @JavascriptInterface
+        fun remove(ids: String) {
+            val all = JSONArray(ids)
+            DownloadPlugin.remove(this@OfflineActivity, db, List(all.length()) { all.getString(it) })
+            runOnUiThread { draw() }
         }
 
         @JavascriptInterface

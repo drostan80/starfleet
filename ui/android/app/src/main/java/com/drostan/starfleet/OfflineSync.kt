@@ -28,12 +28,22 @@ class OfflineSync(context: Context, params: WorkerParameters) : CoroutineWorker(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         // a VPN alone (Tailscale on a plane) passes for a connection
         if (Offline.noNetwork(applicationContext)) return@withContext Result.retry()
-        val allSent = WatchEventRetryQueue.flush(applicationContext)
+        // a score after the watches: LCARS finishes the season first
+        val allSent = WatchEventRetryQueue.flush(applicationContext) && ScoreQueue.flush(applicationContext)
         val db = DownloadDatabase(applicationContext)
         AutoDownloadWorker.syncWatchedFromServer(applicationContext, db)
+        fetchDetails(db)
+        OfflinePage.refresh(applicationContext)
         val covers = OfflineArt.fetchMissing(applicationContext, db)
         // Connected, but not to the server (no Tailscale…): a watch is never given up, a cover is until the next start
         if (allSent && (covers || runAttemptCount >= 5)) Result.success() else Result.retry()
+    }
+
+    private fun fetchDetails(db: DownloadDatabase) {
+        val ids = db.listAll().filter { it.status == "complete" || it.status == "pending" }.map { it.episodeId }
+        for (some in ids.chunked(100)) {
+            for ((id, json) in LcarsClient.fetchDetails(applicationContext, some) ?: return) db.setInfo(id, json)
+        }
     }
 
     companion object {
@@ -50,15 +60,25 @@ class OfflineSync(context: Context, params: WorkerParameters) : CoroutineWorker(
 
 /** The covers of what is downloaded, kept on the phone: one small file per show. */
 object OfflineArt {
-    private const val WIDTH = 342
+    private const val WIDTH = 500
 
-    fun file(context: Context, showId: String) = File(File(context.filesDir, "art"), "$showId.jpg")
+    private fun dir(context: Context) = File(context.filesDir, "art")
+    private fun target(context: Context, showId: String) = File(dir(context), "$showId-$WIDTH.jpg")
+
+    /** The one of app 1.2 was smaller: shown until the new one is here. */
+    fun file(context: Context, showId: String): File =
+        target(context, showId).let { if (it.exists()) it else File(dir(context), "$showId.jpg") }
+
+    private fun shows(db: DownloadDatabase) =
+        db.listAll().filter { it.status == "complete" || it.status == "pending" }.mapNotNull { it.showId }.toSet()
+
+    fun missing(context: Context, db: DownloadDatabase) = shows(db).filter { !file(context, it).exists() }
 
     /** False: one is still to be fetched. */
     fun fetchMissing(context: Context, db: DownloadDatabase): Boolean {
-        val here = db.listAll().filter { it.status == "complete" || it.status == "pending" }.mapNotNull { it.showId }.toSet()
-        file(context, "x").parentFile?.listFiles()?.filter { it.name.removeSuffix(".jpg") !in here }?.forEach { it.delete() }
-        val missing = here.filter { !file(context, it).exists() }
+        val here = shows(db)
+        dir(context).listFiles()?.filter { it.name.removeSuffix(".jpg").removeSuffix("-$WIDTH") !in here }?.forEach { it.delete() }
+        val missing = here.filter { !target(context, it).exists() }
         if (missing.isEmpty()) return true
         val posters = LcarsClient.fetchPosters(context, missing) ?: return false
         var all = true
@@ -74,7 +94,7 @@ object OfflineArt {
     }
 
     private fun save(context: Context, showId: String, url: String) {
-        val small = url.replace("image.tmdb.org/t/p/original", "image.tmdb.org/t/p/w342")
+        val small = url.replace("image.tmdb.org/t/p/original", "image.tmdb.org/t/p/w500")
         val bytes = LcarsClient.http.newCall(Request.Builder().url(small).build()).execute().use {
             if (!it.isSuccessful) throw java.io.IOException("HTTP ${it.code}")
             it.body?.bytes()
@@ -82,10 +102,10 @@ object OfflineArt {
         val full = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return
         val art = if (full.width <= WIDTH) full
         else Bitmap.createScaledBitmap(full, WIDTH, full.height * WIDTH / full.width, true)
-        val to = file(context, showId)
+        val to = target(context, showId)
         to.parentFile?.mkdirs()
         val part = File(to.path + ".part")
         part.outputStream().use { art.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-        part.renameTo(to)
+        if (part.renameTo(to)) File(dir(context), "$showId.jpg").delete()
     }
 }

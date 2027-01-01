@@ -33,7 +33,8 @@ class DownloadDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
         // fine — this is a re-downloadable local cache, not data of record.
         // v4 (2026-12-30): tries/failed_at/auto and the queue. Columns are added, the table is kept:
         // dropping it would forget the files on the phone and fetch them all again.
-        private const val DB_VERSION = 4
+        // v5 (2027-01-01): info (what LCARS says of it, kept as it came: lcars offline.py), and where VLC was left.
+        private const val DB_VERSION = 5
         const val TABLE = "downloads"
         const val QUEUE = "download_queue"
         private const val CREATE_QUEUE = "CREATE TABLE $QUEUE (position INTEGER PRIMARY KEY," +
@@ -60,7 +61,10 @@ class DownloadDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
                 status TEXT NOT NULL DEFAULT 'pending',
                 tries INTEGER NOT NULL DEFAULT 0,
                 failed_at TEXT,
-                auto INTEGER NOT NULL DEFAULT 0
+                auto INTEGER NOT NULL DEFAULT 0,
+                info TEXT,
+                position_ms INTEGER NOT NULL DEFAULT 0,
+                length_ms INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
@@ -73,11 +77,18 @@ class DownloadDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
             onCreate(db)
             return
         }
-        db.execSQL("ALTER TABLE $TABLE ADD COLUMN tries INTEGER NOT NULL DEFAULT 0")
-        db.execSQL("ALTER TABLE $TABLE ADD COLUMN failed_at TEXT")
-        db.execSQL("ALTER TABLE $TABLE ADD COLUMN auto INTEGER NOT NULL DEFAULT 0")
-        db.execSQL("UPDATE $TABLE SET auto = 1 WHERE status = 'pending'")
-        db.execSQL(CREATE_QUEUE)
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE $TABLE ADD COLUMN tries INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE $TABLE ADD COLUMN failed_at TEXT")
+            db.execSQL("ALTER TABLE $TABLE ADD COLUMN auto INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("UPDATE $TABLE SET auto = 1 WHERE status = 'pending'")
+            db.execSQL(CREATE_QUEUE)
+        }
+        if (oldVersion < 5) {
+            db.execSQL("ALTER TABLE $TABLE ADD COLUMN info TEXT")
+            db.execSQL("ALTER TABLE $TABLE ADD COLUMN position_ms INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE $TABLE ADD COLUMN length_ms INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     fun insertPending(
@@ -206,8 +217,22 @@ class DownloadDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
         val values = ContentValues().apply {
             put("watched", 1)
             put("watched_at", watchedAtIso)
+            put("position_ms", 0)
         }
         writableDatabase.update(TABLE, values, "episode_id = ?", arrayOf(episodeId))
+    }
+
+    /** Where VLC was left, to go on from there. What was watched starts over. */
+    fun setPosition(episodeId: String, positionMs: Long, lengthMs: Long) {
+        val values = ContentValues().apply {
+            put("position_ms", positionMs)
+            put("length_ms", lengthMs)
+        }
+        writableDatabase.update(TABLE, values, "episode_id = ? AND watched = 0", arrayOf(episodeId))
+    }
+
+    fun setInfo(episodeId: String, json: String) {
+        writableDatabase.update(TABLE, ContentValues().apply { put("info", json) }, "episode_id = ?", arrayOf(episodeId))
     }
 
     /** A mark taken back on the offline screen. */
@@ -275,6 +300,9 @@ data class DownloadRow(
     val tries: Int = 0,
     val failedAt: String? = null,
     val auto: Boolean = false,
+    val info: String? = null,
+    val positionMs: Long = 0,
+    val lengthMs: Long = 0,
 ) {
     companion object {
         fun from(c: android.database.Cursor): DownloadRow = DownloadRow(
@@ -295,6 +323,9 @@ data class DownloadRow(
             tries = c.getInt(c.getColumnIndexOrThrow("tries")),
             failedAt = c.getStringOrNull("failed_at"),
             auto = c.getInt(c.getColumnIndexOrThrow("auto")) != 0,
+            info = c.getStringOrNull("info"),
+            positionMs = c.getLong(c.getColumnIndexOrThrow("position_ms")),
+            lengthMs = c.getLong(c.getColumnIndexOrThrow("length_ms")),
         )
     }
 }

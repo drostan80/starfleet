@@ -222,6 +222,40 @@ object LcarsClient {
         return out
     }
 
+    /** What LCARS knows of these downloads (offline.py), each as JSON, kept and shown as it comes.
+     * Synopses it lacks are looked up first. Null: the server is away. */
+    fun fetchDetails(context: Context, ids: List<String>): Map<String, String>? {
+        val ask = "query Details(${'$'}ids: [ID!]!) { downloadDetails(ids: ${'$'}ids) }"
+        val vars = JSONObject().put("ids", org.json.JSONArray(ids))
+        fun get() = try { graphql(context, ask, vars) } catch (e: Exception) { null }
+            ?.optJSONObject("data")?.optJSONObject("downloadDetails")
+        var got = get() ?: return null
+        val bare = got.keys().asSequence().mapNotNull { got.optJSONObject(it) }
+            .filter { it.optBoolean("ask") }.map { it.getString("show") }.toSet()
+        if (bare.isNotEmpty()) {
+            val fill = "mutation Fill(${'$'}ids: [ID!]!) { fillSynopses(showIds: ${'$'}ids) }"
+            try {
+                graphql(context, fill, JSONObject().put("ids", org.json.JSONArray(bare)))
+                got = get() ?: got
+            } catch (e: Exception) {
+                android.util.Log.d("LcarsClient", "synopses: $e") // without, until the next time
+            }
+        }
+        return got.keys().asSequence().associateWith { got.getJSONObject(it).toString() }
+    }
+
+    /** A score given offline, and its card answered: no other device asks for it again. */
+    fun sendScore(context: Context, score: JSONObject): WatchSend {
+        val asShow = score.optBoolean("asShow")
+        val field = if (asShow) "setScore(showId: ${'$'}id, score: ${'$'}score)" else "setSeasonScore(seasonId: ${'$'}id, score: ${'$'}score)"
+        val query = "mutation Score(${'$'}id: ID!, ${'$'}score: Float!, ${'$'}done: [ID!]!) { sent: $field { id } answerFinished(targets: ${'$'}done) }"
+        val vars = JSONObject().put("id", score.getString(if (asShow) "show" else "target"))
+            .put("score", score.getDouble("score")).put("done", org.json.JSONArray(listOf(score.getString("target"))))
+        val answer = try { graphql(context, query, vars, keepErrors = true) } catch (e: Exception) { null } ?: return WatchSend.FAILED
+        if (answer.optJSONObject("data")?.optJSONObject("sent") != null) return WatchSend.SAVED
+        return if (answer.optJSONArray("errors")?.toString()?.contains("no such") == true) WatchSend.REFUSED else WatchSend.FAILED
+    }
+
     /** {show id: cover}; those without one are left out. Null: the server is away. */
     fun fetchPosters(context: Context, shows: List<String>): Map<String, String>? {
         val out = mutableMapOf<String, String>()

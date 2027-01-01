@@ -28,6 +28,20 @@ import java.time.Instant
 class DownloadPlugin : Plugin() {
 
     companion object {
+        fun freeBytes(context: Context): Long =
+            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.usableSpace ?: 0L
+
+        /** Taken off this device by you, here or on the offline screen. */
+        fun remove(context: Context, db: DownloadDatabase, ids: List<String>) {
+            for (id in ids) {
+                // The row stays, as "removed": without it the auto-download would fetch the file again
+                val row = db.get(id) ?: continue
+                db.markRemoved(id)
+                cancelAndDeleteFile(context, row)
+            }
+            AutoDownloadWorker.next(context) // their place is free
+        }
+
         /**
          * A4 — shared by this plugin's own @PluginMethod (JS-triggered) and
          * AutoDownloadWorker (background, no Plugin/PluginCall in scope):
@@ -167,7 +181,11 @@ class DownloadPlugin : Plugin() {
                 if (row.status == "pending") percent(dm, row.dmId)?.let { put("percent", it) }
             })
         }
-        call.resolve(JSObject().apply { put("downloads", arr) })
+        call.resolve(JSObject().apply {
+            put("downloads", arr)
+            put("freeBytes", freeBytes(context))
+            put("missingCovers", OfflineArt.missing(context, db).size)
+        })
     }
 
     private fun percent(dm: DownloadManager, dmId: Long?): Int? {
@@ -238,11 +256,7 @@ class DownloadPlugin : Plugin() {
             call.reject("episodeId is required")
             return
         }
-        // The row stays, as "removed": without it the auto-download would fetch the file again
-        val row = db.get(episodeId)
-        db.markRemoved(episodeId)
-        cancelAndDeleteFile(context, row)
-        AutoDownloadWorker.next(context) // its place is free
+        remove(context, db, listOf(episodeId))
         call.resolve()
     }
 
