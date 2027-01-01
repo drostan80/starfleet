@@ -4,6 +4,7 @@ import { showBanner, hideBanner } from './calendar.js?v=103';
 import {
   buildStatusBtn, refreshStatusBtn, withConfirmation, STATUSES_6, STATUS_LABELS,
 } from './status-picker.js?v=4';
+import { searchLink, showPart } from './ext-search.js?v=2';
 import { openRemoval } from './remove.js?v=14';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
@@ -45,11 +46,21 @@ function buildPlace(s, p, row) {
   return box;
 }
 
+/** TVDB's own search page, for the show this entry belongs to. */
+function searchTvdbFor(a, title) {
+  a.href = searchLink('tvdb', { displayTitle: showPart(title) });
+  a.title = `Looks for “${showPart(title)}” on TheTVDB`;
+  a.hidden = false;
+}
+
 // An individual season has no show, so no show page: this is where its TVDB id goes in. The first
 // button only looks (title, and what would happen); the second one does it.
 function buildTvdbLinkForm(s, row) {
   const box = el('div', 'indiv-link');
   const lead = el('span', '', 'Know its TVDB id?');
+  const find = el('a', 'indiv-find', 'Search TVDB ↗');
+  find.target = '_blank'; find.rel = 'noopener';
+  if (s.label) searchTvdbFor(find, s.label); else find.hidden = true;
   const id = el('input');
   id.placeholder = 'TVDB id'; id.inputMode = 'numeric'; id.setAttribute('aria-label', 'TVDB id');
   const sn = el('input', 'season');
@@ -96,7 +107,7 @@ function buildTvdbLinkForm(s, row) {
   }
   go.addEventListener('click', () => run(false));
   anyway.addEventListener('click', () => run(true));
-  box.append(lead, id, sn, look, go, anyway, msg);
+  box.append(lead, find, id, sn, look, go, anyway, msg);
   return box;
 }
 
@@ -185,6 +196,7 @@ export async function loadIndividualSeasons() {
           if (!r || !r.row.querySelector('.indiv-link')) continue;
           const t = r.row.querySelector('.indiv-title');
           if (w.title && w.title !== r.name && t) { t.textContent = w.title; t.title = r.name; }
+          if (w.title) searchTvdbFor(r.row.querySelector('.indiv-find'), w.title); // the English title
           if (w.place) r.row.insertBefore(buildPlace(r.s, w.place, r.row), r.row.querySelector('.indiv-link'));
         }
       } catch (err) { console.warn('No suggestions for the waiting seasons:', err); }

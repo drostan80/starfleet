@@ -45,7 +45,7 @@ import { takeWatchBack } from './unwatch.js?v=19';
 import { openArtPicker } from './art-picker.js?v=26';
 import { openAirEditor, airEditable } from './air-edit.js?v=11';
 import { planCards } from './season-order.js?v=1';
-import { finder, searchLink, SEARCHED } from './ext-search.js?v=1';
+import { finder, searchLink, SEARCHED } from './ext-search.js?v=2';
 
 /* ── Constants ───────────────────────────────────────────── */
 

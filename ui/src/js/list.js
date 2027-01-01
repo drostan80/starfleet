@@ -8,7 +8,7 @@ import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, epis
 import { parseScore, wheelScore } from './score-input.js?v=1';
 import { attachInfo } from './cards-v2.js?v=26';
 import { buildStatusBtn, refreshStatusBtn, withConfirmation, STATUS_LABELS, STATUS_COLOR } from './status-picker.js?v=4';
-import { loadIndividualSeasons } from './individual-seasons.js?v=27';
+import { loadIndividualSeasons } from './individual-seasons.js?v=28';
 import { startDownload } from './downloads.js?v=7';
 import { fmtMinutes } from './minutes.js?v=1';
 import { openWatchLog } from './watch-log.js?v=2';

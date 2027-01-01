@@ -30,6 +30,15 @@ export function searchLink(service, show, native = show.titleNative) {
   return page ? page((service === 'syoboi' && native) || show.displayTitle, show.mediaShape === 'MOVIE') : null;
 }
 
+/** A season's own title without what says which season: TVDB lists the show. Never empty. */
+export function showPart(title) {
+  const nth = '(?:\\d+(?:st|nd|rd|th)?|[IVX]+)';
+  const end = new RegExp(`[\\s:,–-]*\\(?\\b(?:(?:the\\s+)?(?:final|\\d+(?:st|nd|rd|th))\\s+(?:season|part|cour)|(?:season|part|cour)\\s+${nth})\\)?\\s*$`, 'i');
+  let t = title.trim();
+  for (let next; (next = t.replace(end, '').trim()) && next !== t;) t = next;
+  return t;
+}
+
 const plain = (s) => (s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 /** The show's titles, each once: as shown, romaji, English, Japanese. */
 export function titlesOf(show, native = null) {

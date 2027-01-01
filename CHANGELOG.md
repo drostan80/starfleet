@@ -6,6 +6,7 @@ Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` headin
 ## v0.4.76 — unreleased
 
 - The app's offline page sums up what is on the device: episodes and films to watch, how long they last, the space used and left.
+- List, "Individual seasons — waiting for TVDB": each entry has a link that searches TheTVDB for its show.
 
 ## v0.4.75 — 2027-01-01
 
