@@ -6,7 +6,8 @@ Rules live in RULEBOOK.md (absolute); items marked "decision" below are open to 
 
 ## State
 
-- **Prod (tiny): v0.4.79 LIVE** (2027-01-02 11:21 UTC; snapshot `lcars.db.bak-20270102-pre-0.4.79`; compose backup `starfleet.yml.bak-0.4.77`; migration `b4c5d6e7f8a9`). Places of the airing shows filled by hand. **v0.4.80** tagged: ops could not call `fillPlaces` (`_request` instead of `_query`).
+- **Prod (tiny): v0.4.81 LIVE** (2027-01-02 12:27 UTC; snapshot `lcars.db.bak-20270102-pre-0.4.81`; compose backup `starfleet.yml.bak-0.4.79`; migration `c5d6e7f8a9b0`). Checked: counts unchanged, the scheduler ran the places fill itself (25), no hold from Does the Dog Die. v0.4.80 was built, never installed.
+- **v0.4.79 (before it)** (2027-01-02 11:21 UTC; snapshot `lcars.db.bak-20270102-pre-0.4.79`; compose backup `starfleet.yml.bak-0.4.77`; migration `b4c5d6e7f8a9`). Places of the airing shows filled by hand. **v0.4.80** tagged: ops could not call `fillPlaces` (`_request` instead of `_query`).
   - Does the Dog Die takes about 4.5 s for some answers, and holds LCARS that long several times an hour (six in the 11:22 run), not once as first noted.
 - 🔨 **Badge review (v0.4.81; user's go to release 2027-01-02):** Migration `c5d6e7f8a9b0`. Validated badges live in `content_badge_hand` (`reviewed = 1`); the first review falls on 2027-01-16. Includes the one pass over the 1,417 finished titles (stops at 1,000 requests left in the month), the six-month round, places in the refresh button, and requests beside the site.
 - 📝 **Badge integration (user's go 2027-01-02; build from 2027-01-03, when more data is in):**
