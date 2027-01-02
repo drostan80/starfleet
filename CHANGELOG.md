@@ -3,12 +3,12 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
-## Unreleased
+## v0.4.81 — 2027-01-02
 
 - Reviews has a Badges tab: badges two weeks old, to keep for good. Click what is wrong, keep the rest; the menu reminds you once a week.
 - Badges you keep never change by themselves, and stay when the details behind them expire.
 - Does the Dog Die is asked once about every finished title, after all the others.
-- Finished anime is looked up again after six months, a few an hour, for badges and places.
+- Finished anime is looked up again after six months, a few an hour, for badges and places; every four weeks for the places of those that have some.
 - The refresh button of a show also looks up its real places.
 - Slow answers from Does the Dog Die no longer hold up the site.
 

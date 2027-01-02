@@ -32,7 +32,7 @@ HEADERS = {"User-Agent": "media-library/1.0"}
 WEEK = 7 * 86400
 BATCH = 25  # an hour: about 40 quick requests and it refuses for a while
 AGAIN_DAYS = 28
-OLD_DAYS, OLD_BATCH = 182, 2  # finished shows: asked again after, and how many an hour
+OLD_DAYS, OLD_BATCH = 182, 2  # finished shows with no places: again after; how many an hour
 
 
 # ── AniList / MAL id → Bangumi id ──────────────────────────────────────────────
@@ -194,17 +194,19 @@ def _asked(conn) -> dict:
 def _anime_due(conn) -> list[tuple[str, int, int]]:
     """(show, entry, Bangumi id): what airs now, what is being watched, then watched, then the
     rest. What is still to watch is asked again every four weeks, since spots come as it airs. When
-    nothing waits, the finished ones asked about half a year ago, a few an hour (user
-    2027-01-02)."""
+    nothing waits, a few an hour of the finished ones: those with places every four weeks, people
+    go on adding to them; those with none after half a year (user 2027-01-02)."""
     asked, old, half_year = _asked(conn), *(util.utc_iso_offset(-d) for d in (AGAIN_DAYS, OLD_DAYS))
     order = {"watching": 0, "completed": 1, "paused": 2, "planned": 3}
     now, due, again = content_badges.airing(conn), [], []
+    some = {tuple(r) for r in conn.execute(
+        "SELECT DISTINCT show_id, entry FROM place WHERE source = 'anitabi'")}
     for show_id, status, entry, bangumi in _anime(conn):
         at = asked.get((show_id, entry))
         row = (at or "", show_id, entry, bangumi)
         if at is None or (at < old and status in ("watching", "planned")):
             due.append((-1 if show_id in now else order.get(status, 4), *row))
-        elif at < half_year:
+        elif at < (old if (show_id, entry) in some else half_year):
             again.append((0, *row))
     return [r[2:] for r in sorted(due) or sorted(again)[:OLD_BATCH]]
 

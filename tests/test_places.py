@@ -131,7 +131,7 @@ def test_an_hour_of_anitabi_and_a_refusal(known, monkeypatch):
     c.execute("UPDATE place_check SET checked_at = ?", (util.utc_iso_offset(-29),))
     assert len(places._anime_due(c)) == 2
     c.execute("UPDATE show SET status = 'completed'")
-    assert places._anime_due(c) == []  # finished: not before half a year
+    assert [d[1] for d in places._anime_due(c)] == [11]  # finished: monthly when it has some
     c.execute("UPDATE place_check SET checked_at = ?", (util.utc_iso_offset(-190),))
     assert len(places._anime_due(c)) == 2
     c.execute("UPDATE place_check SET checked_at = ? WHERE entry = 11",
