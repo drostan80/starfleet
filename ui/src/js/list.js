@@ -2,16 +2,16 @@
  * counted here. Views of your own are kept on the server (filter presets); the last filters, per browser. */
 import { ask } from './dialog.js?v=2';
 import { bootstrapConfig, getConfig, applyAppName } from './config.js?v=7';
-import { initSearch } from './search.js?v=29';
-import { gql, setStatus, setSeasonStatus, setScore, setSeasonScore, fetchBacklog, fetchRecentGrabs } from './api.js?v=51';
-import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=106';
+import { initSearch } from './search.js?v=30';
+import { gql, setStatus, setSeasonStatus, setScore, setSeasonScore, fetchBacklog, fetchRecentGrabs } from './api.js?v=52';
+import { buildSvcStrip, fetchTmdbPoster, showBanner, hideBanner, launchMpv, episodeCtx, onWatchToggle } from './calendar.js?v=107';
 import { parseScore, wheelScore } from './score-input.js?v=1';
 import { attachInfo } from './cards-v2.js?v=26';
 import { buildStatusBtn, refreshStatusBtn, withConfirmation, STATUS_LABELS, STATUS_COLOR } from './status-picker.js?v=4';
-import { loadIndividualSeasons } from './individual-seasons.js?v=31';
+import { loadIndividualSeasons } from './individual-seasons.js?v=32';
 import { startDownload } from './downloads.js?v=7';
 import { fmtMinutes } from './minutes.js?v=1';
-import { openWatchLog } from './watch-log.js?v=4';
+import { openWatchLog } from './watch-log.js?v=5';
 import { _downloadSvg } from './icons.js?v=18';
 
 applyAppName();

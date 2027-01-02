@@ -5,7 +5,7 @@
  * a link to change it there by hand.
  * The words come from the server (sync_status.py).
  */
-import { gql } from './api.js?v=51';
+import { gql } from './api.js?v=52';
 import { rewriteHost } from './config.js?v=7';
 import { SVC_ICONS, _jellyfinSvg } from './icons.js?v=18';
 import { ask } from './dialog.js?v=2';

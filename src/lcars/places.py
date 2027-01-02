@@ -14,6 +14,7 @@ import json
 import logging
 import re
 import time
+from functools import partial
 from pathlib import Path
 
 import httpx
@@ -31,6 +32,7 @@ HEADERS = {"User-Agent": "media-library/1.0"}
 WEEK = 7 * 86400
 BATCH = 25  # an hour: about 40 quick requests and it refuses for a while
 AGAIN_DAYS = 28
+OLD_DAYS, OLD_BATCH = 182, 2  # finished shows: asked again after, and how many an hour
 
 
 # ── AniList / MAL id → Bangumi id ──────────────────────────────────────────────
@@ -151,6 +153,8 @@ _COLUMNS = ("ref", "name", "lat", "lon", "broad", "number", "second", "image", "
 
 def store(conn, show_id: str, source: str, entry: int, places: list[dict]) -> None:
     key = (show_id, source, entry)
+    if not conn.execute("SELECT 1 FROM show WHERE id = ?", (show_id,)).fetchone():
+        return  # removed while the source was being asked
     conn.execute("DELETE FROM place WHERE show_id = ? AND source = ? AND entry = ?", key)
     conn.executemany(
         f"INSERT OR IGNORE INTO place (show_id, source, entry, {', '.join(_COLUMNS)})"
@@ -160,31 +164,88 @@ def store(conn, show_id: str, source: str, entry: int, places: list[dict]) -> No
                  (*key, util.now_utc_iso()))
 
 
-def _anime_due(conn) -> list[tuple[str, int, int]]:
-    """(show, entry, Bangumi id): what airs now, what is being watched, then watched,
-    then the rest. A finished
-    show is asked once; the others every four weeks, since spots come as it airs."""
-    ids, old = _bangumi(), util.utc_iso_offset(-AGAIN_DAYS)
-    seen = {(r[0], r[1]): r[2] for r in conn.execute(
-        "SELECT show_id, entry, checked_at FROM place_check WHERE source = 'anitabi'")}
-    order = {"watching": 0, "completed": 1, "paused": 2, "planned": 3}
-    found, now = {}, content_badges.airing(conn)
-    for show_id, status, anilist, mal in conn.execute(
+def _anime(conn, show_id: str | None = None) -> list[tuple[str, str, int, int]]:
+    """(show, status, entry, Bangumi id) of every anime entry Anitabi could know."""
+    ids = _bangumi()
+    one, args = (" AND s.id = ?", (show_id,)) if show_id else ("", ())
+    found = {}
+    for sid, status, anilist, mal in conn.execute(
             "SELECT s.id, s.status, z.anilist_id, z.mal_id FROM show s JOIN season z"
             " ON z.show_id = s.id WHERE s.tracked = 1 AND s.status <> 'skipped'"
-            " AND (z.anilist_id IS NOT NULL OR z.mal_id IS NOT NULL)"
+            f" AND (z.anilist_id IS NOT NULL OR z.mal_id IS NOT NULL){one}"
             " UNION SELECT s.id, s.status, (SELECT CAST(external_id AS INTEGER) FROM"
             " show_external_id x WHERE x.show_id = s.id AND service = 'anilist'),"
             " (SELECT CAST(external_id AS INTEGER) FROM show_external_id x WHERE x.show_id = s.id"
             " AND service = 'mal') FROM show s WHERE s.tracked = 1 AND s.status <> 'skipped'"
-            " AND s.media_shape = 'movie' AND s.tracking_space = 'anime'").fetchall():
+            f" AND s.media_shape = 'movie' AND s.tracking_space = 'anime'{one}",
+            args * 2).fetchall():
         bangumi = ids["anilist"].get(str(anilist)) or ids["mal"].get(str(mal))
         entry = anilist or -(mal or 0)
-        at = seen.get((show_id, entry))
-        if bangumi and (at is None or (at < old and status in ("watching", "planned"))):
-            turn = -1 if show_id in now else order.get(status, 4)
-            found[(show_id, entry)] = (turn, at or "", show_id, entry, bangumi)
-    return [f[2:] for f in sorted(found.values())]
+        if bangumi:
+            found[(sid, entry)] = (sid, status, entry, bangumi)
+    return list(found.values())
+
+
+def _asked(conn) -> dict:
+    return {(r[0], r[1]): r[2] for r in conn.execute(
+        "SELECT show_id, entry, checked_at FROM place_check WHERE source = 'anitabi'")}
+
+
+def _anime_due(conn) -> list[tuple[str, int, int]]:
+    """(show, entry, Bangumi id): what airs now, what is being watched, then watched, then the
+    rest. What is still to watch is asked again every four weeks, since spots come as it airs. When
+    nothing waits, the finished ones asked about half a year ago, a few an hour (user
+    2027-01-02)."""
+    asked, old, half_year = _asked(conn), *(util.utc_iso_offset(-d) for d in (AGAIN_DAYS, OLD_DAYS))
+    order = {"watching": 0, "completed": 1, "paused": 2, "planned": 3}
+    now, due, again = content_badges.airing(conn), [], []
+    for show_id, status, entry, bangumi in _anime(conn):
+        at = asked.get((show_id, entry))
+        row = (at or "", show_id, entry, bangumi)
+        if at is None or (at < old and status in ("watching", "planned")):
+            due.append((-1 if show_id in now else order.get(status, 4), *row))
+        elif at < half_year:
+            again.append((0, *row))
+    return [r[2:] for r in sorted(due) or sorted(again)[:OLD_BATCH]]
+
+
+def _fetch(client: httpx.Client, bangumi: int) -> list[dict]:
+    r = client.get(ANITABI.format(bangumi))
+    if r.status_code == 404:  # it has none
+        return []
+    r.raise_for_status()
+    if not isinstance(points := r.json(), list):
+        raise ValueError("not a list")
+    return read_anitabi(points)
+
+
+def wanted(conn, show_id: str, hours: float = 24) -> dict:
+    """What the refresh button asks about one show: what was not asked in the last hours."""
+    old, asked = util.utc_iso_offset(-hours / 24), _asked(conn)
+    row = conn.execute(
+        "SELECT external_id FROM show_external_id x WHERE show_id = ? AND service = 'imdb'"
+        " AND NOT EXISTS (SELECT 1 FROM place_check c WHERE c.show_id = x.show_id"
+        " AND c.source = 'wikidata' AND c.checked_at >= ?)", (show_id, old)).fetchone()
+    return {"anitabi": [(entry, bangumi) for _, _, entry, bangumi in _anime(conn, show_id)
+                        if asked.get((show_id, entry), "") < old][:12],
+            "imdb": row and row[0]}
+
+
+def ask(want: dict) -> list[tuple[str, int, list[dict]]]:
+    """Its network half: no database. → what to store: (source, entry, places)."""
+    out: list = []
+    try:
+        if want["imdb"]:
+            out.append(("wikidata", 0, _from_wikidata([want["imdb"]]).get(want["imdb"], [])))
+        if want["anitabi"]:
+            with httpx.Client(timeout=15.0, headers=HEADERS) as client:
+                for entry, bangumi in want["anitabi"]:
+                    out.append(("anitabi", entry, _fetch(client, bangumi)))
+    except (httpx.HTTPError, ValueError, AttributeError, KeyError) as e:
+        log.warning("places: %s", e)
+        if not out:
+            raise ValueError(f"no answer: {e}") from e
+    return out
 
 
 def fill_steps(conn):
@@ -193,15 +254,8 @@ def fill_steps(conn):
     if due:
         with httpx.Client(timeout=15.0, headers=HEADERS) as client:
             for show_id, entry, bangumi in due[:BATCH]:
-                yield "Anitabi"
                 try:
-                    r = client.get(ANITABI.format(bangumi))
-                    if r.status_code != 404:  # 404: it has none
-                        r.raise_for_status()
-                    points = [] if r.status_code == 404 else r.json()
-                    if not isinstance(points, list):
-                        raise ValueError("not a list")
-                    places = read_anitabi(points)
+                    places = yield partial(_fetch, client, bangumi)
                 except (httpx.HTTPError, ValueError, AttributeError) as e:
                     log.warning("places: Anitabi: %s", e)
                     break
@@ -233,6 +287,10 @@ def fetch_wikidata(imdb: list[str]) -> dict[str, list[dict]]:
     """Call it in a thread: some 8 s for the whole library."""
     global _wikidata_asked
     _wikidata_asked = time.time()
+    return _from_wikidata(imdb)
+
+
+def _from_wikidata(imdb: list[str]) -> dict[str, list[dict]]:
     ids, rows = [i for i in imdb if re.fullmatch(r"tt\d+", i)], []
     with httpx.Client(timeout=60.0, headers={**HEADERS,
                                              "Accept": "application/sparql-results+json"}) as c:

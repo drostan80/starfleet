@@ -352,7 +352,7 @@ const SHOW_DETAIL_QUERY = `
       status score totalEpisodes mediaShape trackingSpace tracked
       watchedEpisodeCount availableEpisodeCount
       posterUrl bannerUrl synopsis genresRaw durationMinutes
-      placeCount contentUnknown contentBadges { key label pale byHand reasons { reason level spoiler sources } }
+      placeCount contentUnknown contentBadges { key label pale byHand validated reasons { reason level spoiler sources } }
       posterArtNotFoundAt bannerArtNotFoundAt
       specialPosterUrl ovaPosterUrl bonusMoviePosterUrl
       availableViaRadarr filePathRadarr jellyfinUrl

@@ -6,9 +6,9 @@
  * Usage: import { initSearch } from './search.js'; initSearch();
  */
 
-import { gql } from './api.js?v=51';
+import { gql } from './api.js?v=52';
 import './shortcuts.js?v=1'; // l, + and d, on every page
-import './sync-state.js?v=13'; // every page with a search has the bar it shows in
+import './sync-state.js?v=14'; // every page with a search has the bar it shows in
 
 /* ── State ────────────────────────────────────────────────── */
 
@@ -309,6 +309,8 @@ async function updateReviewBadge() {
       if (!data.pendingReviews.pageInfo.hasNextPage) break;
       after = data.pendingReviews.pageInfo.endCursor;
     }
+    // once a week, the badges to validate count as one
+    if ((await gql('{ badgeReview }')).badgeReview.remind) { count += 1; if (count === 1) link.href = 'reviews.html#badges'; }
     if (count > 0) {
       let badge = link.querySelector('.nav-badge');
       if (!badge) {

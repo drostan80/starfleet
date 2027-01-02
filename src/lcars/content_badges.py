@@ -8,17 +8,30 @@ Everything: Wikidata for the Bechdel test.
 
 Who is asked when (the user's order for Does the Dog Die, adjusted to its terms): what airs now
 every two weeks, then what is to come, then the rest still to watch every four; a finished title
-only when its page is opened. Its answers go after 30 days. Anime already finished is asked once.
-A badge set by hand is never changed here.
+once, after all the others, then when its page is opened. Its answers go after 30 days. AniList and
+MAL are asked again about finished anime after six months, when nothing else waits.
+
+What stays is the user's own word: a badge set by hand, or validated in the weekly review (user
+2027-01-02), is never changed here, and only the icon is kept of it. Later answers can add a badge
+to a validated title; it waits for the next review.
 """
 
 import json
 import logging
 import time
+from functools import partial
 
 import httpx
 
-from lcars import anilist_client, config, ddd_client, mal_client, tmdb_client, util
+from lcars import (
+    anilist_client,
+    config,
+    ddd_client,
+    list_page,
+    mal_client,
+    tmdb_client,
+    util,
+)
 
 log = logging.getLogger(__name__)
 
@@ -31,8 +44,11 @@ BADGES = {
 }
 SPOILERS = {"suicide", "animal death", "sad ending"}
 AIRING_DAYS, REST_DAYS, KEEP_DAYS, ONCE_MORE_DAYS = 14, 28, 30, 28
+OLD_DAYS, OLD_BATCH = 182, 2  # finished anime: asked again after, and how many an hour
+REVIEW_DAYS, REVIEW_EVERY = 14, 7  # a badge this old is to be validated; the reminder, weekly
 DDD_BATCH, MAL_BATCH, TMDB_BATCH = 12, 20, 10  # two requests a new title, 30 a minute
 DDD_KEEP = 500  # of the 5,000 a month: for the pages opened and the refresh button
+DDD_KEEP_ONCE = 1000  # where the one pass over the finished titles stops until the next month
 
 ON, PALE, LISTED = 2, 1, 0
 Row = tuple[str, str, str | None, int]  # badge, reason, level, lights
@@ -153,12 +169,16 @@ def from_keywords(names: set[str]) -> list[Row]:
 
 def store(conn, show_id: str, entry: int, source: str, rows: list[Row], ref=None) -> None:
     now = util.now_utc_iso()
+    if not conn.execute("SELECT 1 FROM show WHERE id = ?", (show_id,)).fetchone():
+        return  # removed while the source was being asked
+    since = dict(conn.execute("SELECT badge, MIN(first_at) FROM content_badge WHERE show_id = ?"
+                              " GROUP BY badge", (show_id,)).fetchall())
     conn.execute("DELETE FROM content_badge WHERE show_id = ? AND entry = ? AND source = ?",
                  (show_id, entry, source))
     conn.executemany(
         "INSERT OR REPLACE INTO content_badge (show_id, entry, source, badge, reason, level,"
-        " spoiler, lights, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [(show_id, entry, source, b, r, lv, r in SPOILERS, lights, now)
+        " spoiler, lights, fetched_at, first_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [(show_id, entry, source, b, r, lv, r in SPOILERS, lights, now, since.get(b) or now)
          for b, r, lv, lights in rows])
     conn.execute("INSERT OR REPLACE INTO content_badge_check (show_id, entry, source, ref,"
                  " checked_at) VALUES (?, ?, ?, ?, ?)", (show_id, entry, source, ref, now))
@@ -176,8 +196,9 @@ def of_show(conn, show_id: str) -> list[dict]:
             "SELECT * FROM content_badge WHERE show_id = ?"
             " AND (source <> 'ddd' OR fetched_at >= ?) ORDER BY lights DESC, rowid",
             (show_id, util.utc_iso_offset(-KEEP_DAYS))):
-        b = found.setdefault(r["badge"], {"lights": 0, "reasons": {}})
+        b = found.setdefault(r["badge"], {"lights": 0, "reasons": {}, "since": r["first_at"]})
         b["lights"] = max(b["lights"], r["lights"])
+        b["since"] = min(b["since"], r["first_at"])
         old = b["reasons"].get(r["reason"])
         if old:
             old["level"] = old["level"] or r["level"]
@@ -186,45 +207,104 @@ def of_show(conn, show_id: str) -> list[dict]:
             b["reasons"][r["reason"]] = {
                 "reason": r["reason"], "level": r["level"], "spoiler": bool(r["spoiler"]),
                 "sources": {r["source"]}}
-    show = conn.execute("SELECT genres_raw, tracking_space FROM show WHERE id = ?",
-                        (show_id,)).fetchone()
+    show = conn.execute(
+        "SELECT genres_raw, tracking_space, (SELECT MIN(checked_at) FROM content_badge_check"
+        " WHERE show_id = show.id) AS looked_up FROM show WHERE id = ?", (show_id,)).fetchone()
     if show and show["tracking_space"] == "tv" and "Comedy" in json.loads(
             show["genres_raw"] or "[]"):
-        found.setdefault("happy", {"lights": ON, "reasons": {"comedy": {
-            "reason": "comedy", "level": None, "spoiler": False, "sources": {"tmdb"}}}})
-    lit = {k for k, b in found.items() if b["lights"]}
+        since = show["looked_up"] or util.now_utc_iso()
+        found.setdefault("happy", {"lights": ON, "since": since, "reasons": {
+            "comedy": {"reason": "comedy", "level": None, "spoiler": False,
+                       "sources": {"tmdb"}}}})
+    hand = {r["badge"]: r for r in conn.execute(
+        "SELECT * FROM content_badge_hand WHERE show_id = ?", (show_id,))}
+    mine = {b for b, h in hand.items() if h["shown"]}
+    lit = {k for k, b in found.items() if b["lights"]} | mine
     if lit & {"porn", "erotic", "nudity"}:
         lit.discard("ecchi")
     if "porn" in lit:
         lit.discard("erotic")
     if {"sad", "happy"} <= lit:
         lit -= {"sad", "happy"}  # a bit of both: no mask
-    if "gore" in lit and found.get("violence"):  # one icon, the stronger; the reasons stay
-        found["gore"]["reasons"] = {**found["violence"]["reasons"], **found["gore"]["reasons"]}
+    if "gore" in lit and "violence" in lit:  # one icon, the stronger; the reasons stay
+        heavy = found.setdefault("gore", {"lights": ON, "reasons": {}})
+        heavy["reasons"] = {**found.get("violence", {"reasons": {}})["reasons"],
+                            **heavy["reasons"]}
         lit.discard("violence")
-    hand = dict(conn.execute("SELECT badge, shown FROM content_badge_hand WHERE show_id = ?",
-                             (show_id,)).fetchall())
-    lit = (lit | {b for b, on in hand.items() if on}) - {b for b, on in hand.items() if not on}
+    lit = (lit | mine) - (hand.keys() - mine)
     out = []
     for key, label in BADGES.items():
         if key in lit:
             b = found.get(key) or {"lights": ON, "reasons": {}}
-            out.append({"key": key, "label": label, "by_hand": key in hand,
-                        "pale": b["lights"] == PALE and key not in hand,
+            h = hand.get(key)
+            out.append({"key": key, "label": label, "by_hand": h is not None,
+                        "validated": h is not None and bool(h["reviewed"]),
+                        "pale": bool(h["pale"]) if h else b["lights"] == PALE,
+                        "since": None if h else b["since"],
                         "reasons": [{**r, "sources": sorted(r["sources"])}
                                     for r in b["reasons"].values()]})
     return out
 
 
-def set_by_hand(conn, show_id: str, badge: str, shown: bool | None) -> None:
+def set_by_hand(conn, show_id: str, badge: str, shown: bool | None, *, reviewed: bool = False,
+                pale: bool = False) -> None:
     """None: back to what the sources say."""
     if badge not in BADGES:
         raise ValueError(f"no such badge: {badge}")
     conn.execute("DELETE FROM content_badge_hand WHERE show_id = ? AND badge = ?",
                  (show_id, badge))
     if shown is not None:
-        conn.execute("INSERT INTO content_badge_hand VALUES (?, ?, ?, ?)",
-                     (show_id, badge, int(shown), util.now_utc_iso()))
+        conn.execute("INSERT INTO content_badge_hand (show_id, badge, shown, created_at, reviewed,"
+                     " pale) VALUES (?, ?, ?, ?, ?, ?)",
+                     (show_id, badge, int(shown), util.now_utc_iso(), int(reviewed), int(pale)))
+
+
+# ── The review: every badge two weeks old becomes the user's own word ──────────
+
+
+def review(conn) -> dict:
+    """The titles with badges to validate, the heaviest badge first: {titles: [{id, title, type,
+    status, badges: [{key, pale, ddd}]}], younger, remind}. `younger`: badges not two weeks old
+    yet. `remind`: there are some, and the last review is a week ago or more."""
+    old, titles, younger = util.utc_iso_offset(-REVIEW_DAYS), [], 0
+    rank = {b: n for n, b in enumerate(BADGES)}
+    for s in conn.execute(
+            "SELECT * FROM show s WHERE tracked = 1 AND status <> 'skipped' AND (EXISTS (SELECT 1"
+            " FROM content_badge b WHERE b.show_id = s.id) OR (tracking_space = 'tv' AND"
+            " genres_raw LIKE '%Comedy%'))").fetchall():
+        open_ = [b for b in of_show(conn, s["id"]) if not b["by_hand"]]
+        due = [b for b in open_ if b["since"] <= old]
+        younger += len(open_) - len(due)
+        if due:
+            titles.append({
+                "id": s["id"], "title": list_page.title_of(s), "status": s["status"],
+                "type": ("movie" if s["media_shape"] == "movie"
+                         else "anime" if s["tracking_space"] == "anime" else "tv"),
+                "badges": [{"key": b["key"], "pale": b["pale"],
+                            "ddd": any("ddd" in r["sources"] for r in b["reasons"])}
+                           for b in due]})
+    titles.sort(key=lambda t: (rank[t["badges"][0]["key"]], t["title"].casefold()))
+    last = conn.execute(
+        "SELECT MAX(created_at) FROM content_badge_hand WHERE reviewed = 1").fetchone()[0]
+    return {"titles": titles, "younger": younger, "remind": bool(titles) and (
+        last is None or last <= util.utc_iso_offset(-REVIEW_EVERY))}
+
+
+def validate(conn, titles: list[dict]) -> int:
+    """What the user had before them: [{id, badges, wrong}]. Kept as it is from now on; a badge not
+    in the list is not touched, nor one that changed hands meanwhile."""
+    n = 0
+    for t in titles:
+        now = {b["key"]: b for b in of_show(conn, t["id"])}
+        for key in t.get("badges") or []:
+            if key in now and not now[key]["by_hand"]:
+                set_by_hand(conn, t["id"], key, True, reviewed=True, pale=now[key]["pale"])
+                n += 1
+        for key in t.get("wrong") or []:
+            if key in now and not now[key]["by_hand"]:
+                set_by_hand(conn, t["id"], key, False, reviewed=True)
+                n += 1
+    return n
 
 
 # ── Asking ─────────────────────────────────────────────────────────────────────
@@ -243,7 +323,8 @@ _TITLES = """
 
 def _ddd_due(conn) -> list:
     """Airing, to come, then the rest still to watch; anime after all the others, since AniList
-    and MAL have spoken of it (user 2027-01-02). Finished titles wait for their page."""
+    and MAL have spoken of it (user 2027-01-02). Then the finished titles never asked about, in the
+    same order: once, the review keeps what they give."""
     at = util.utc_iso_offset
     rows = conn.execute(f"""
         SELECT * FROM (SELECT t.*, CASE
@@ -253,11 +334,11 @@ def _ddd_due(conn) -> list:
             WHEN t.movie AND s.release_date > :now THEN 1
             WHEN NOT t.movie AND NOT EXISTS (SELECT 1 FROM episode e WHERE e.show_id = t.id
                 AND e.season > 0 AND e.air_date_utc < :now) THEN 1
-            ELSE 2 END AS grp
-            FROM ({_TITLES} AND s.status IN ('watching', 'planned')) t JOIN show s ON s.id = t.id)
+            ELSE 2 END AS grp, t.status NOT IN ('watching', 'planned') AS finished
+            FROM ({_TITLES} AND s.status <> 'skipped') t JOIN show s ON s.id = t.id)
         WHERE (imdb IS NOT NULL OR tmdb IS NOT NULL) AND (checked_at IS NULL
-            OR checked_at < CASE grp WHEN 0 THEN :airing ELSE :rest END)
-        ORDER BY anime, grp, checked_at IS NOT NULL, checked_at, id""", {
+            OR (NOT finished AND checked_at < CASE grp WHEN 0 THEN :airing ELSE :rest END))
+        ORDER BY finished, anime, grp, checked_at IS NOT NULL, checked_at, id""", {
         "m30": at(-30)[:10], "p30": at(30)[:10], "m14": at(-14), "p14": at(14), "now": at(0),
         "airing": at(-AIRING_DAYS), "rest": at(-REST_DAYS)}).fetchall()
     return rows
@@ -309,6 +390,11 @@ def _anime_due(conn, source: str) -> list[tuple[str, int]]:
             out.append((r["show_id"] not in now,
                         status[r["show_id"]] not in ("watching", "planned"), at is not None,
                         r["show_id"], entry))
+    if not out:  # nothing waits: the finished ones, the longest ago first
+        known = {(r["show_id"], r[column]) for r in _entries(conn)}
+        half_year = util.utc_iso_offset(-OLD_DAYS)
+        return [k for k, at in sorted(seen.items(), key=lambda x: x[1])
+                if at < half_year and k in known][:OLD_BATCH]
     return [(s, e) for *_, s, e in sorted(out)]
 
 
@@ -343,9 +429,9 @@ def fill_steps(conn):
     if ddd:
         with ddd_client.DddClient(cfg.doesthedogdie_api_key, keep=DDD_KEEP) as client:
             for row in ddd[:DDD_BATCH]:
-                yield "Does the Dog Die"
+                client.keep = DDD_KEEP_ONCE if row["finished"] else DDD_KEEP
                 try:
-                    item, rows = _ask_ddd(client, row)
+                    item, rows = yield partial(_ask_ddd, client, row)
                 except ddd_client.DddError as e:
                     log.warning("badges: Does the Dog Die: %s", e)
                     break
@@ -455,14 +541,19 @@ def fetch_bechdel() -> set[str]:
 def store_bechdel(conn, passing: set[str]) -> int:
     if not passing:
         return 0
-    conn.execute("DELETE FROM content_badge WHERE source = 'wikidata'")
-    conn.execute("DELETE FROM content_badge_check WHERE source = 'wikidata'")
+    had = {r[0] for r in conn.execute(
+        "SELECT show_id FROM content_badge WHERE source = 'wikidata'")}
     n = 0
     for show_id, imdb in conn.execute(
             "SELECT s.id, x.external_id FROM show s JOIN show_external_id x ON x.show_id = s.id"
             " AND x.service = 'imdb' WHERE s.tracked = 1").fetchall():
         if imdb in passing:
             store(conn, show_id, 0, "wikidata", [("bechdel", "passes the Bechdel test", None, ON)])
+            had.discard(show_id)
             n += 1
+    for show_id in had:  # no longer on the list
+        for table in ("content_badge", "content_badge_check"):
+            conn.execute(f"DELETE FROM {table} WHERE source = 'wikidata' AND show_id = ?",
+                         (show_id,))
     conn.commit()
     return n

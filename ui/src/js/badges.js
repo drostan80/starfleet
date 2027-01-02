@@ -3,7 +3,7 @@
  * lcars content_badges.py). Wherever something comes from Does the Dog Die, credit() stands beside
  * it: their terms ask for those words, linked and in view, on every page that shows their data.
  */
-import { gql } from './api.js?v=51';
+import { gql } from './api.js?v=52';
 
 const MASK = '<path d="M4 5c5-1.700 11-1.700 16 0v6c0 5-3.500 8.700-8 10.200C7.500 19.700 4 16 4 11z"/>';
 const ICONS = {
@@ -36,7 +36,7 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-function icon(key) {
+export function badgeIcon(key) {
   const i = el('span', 'cb-icon', key === 'porn' ? '18+' : null);
   i.setAttribute('aria-hidden', 'true');
   if (key !== 'porn') i.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[key] || ''}</svg>`;
@@ -67,7 +67,7 @@ export function smallBadges(show) {
     s.title = b.label;
     s.setAttribute('role', 'img');
     s.setAttribute('aria-label', b.label);
-    s.append(icon(b.key));
+    s.append(badgeIcon(b.key));
     box.append(s);
   }
   if (more.length) {
@@ -87,7 +87,7 @@ export function badgeRow(show, onChange) {
   for (const b of badges) {
     const n = el('button', `cb cb-${b.key}${b.pale ? ' pale' : ''}`);
     n.type = 'button';
-    n.append(icon(b.key));
+    n.append(badgeIcon(b.key));
     n.title = b.pale ? `${b.label}: only implied` : b.label;
     n.setAttribute('aria-label', n.title);
     n.setAttribute('aria-haspopup', 'dialog');
@@ -139,13 +139,14 @@ function openReasons(show, badge, onChange) {
     list.append(li);
   }
   if (badge.reasons.length) dlg.append(list);
-  if (badge.byHand) dlg.append(el('p', null, 'Put on by you.'));
+  if (badge.validated) dlg.append(el('p', null, badge.reasons.length ? 'Validated by you.' : 'Validated by you. The reasons are looked up when the page of the show opens.'));
+  else if (badge.byHand) dlg.append(el('p', null, 'Put on by you.'));
   if (badge.pale) dlg.append(el('p', null, 'Only implied or mentioned, by what is known.'));
   const c = credit([badge]);
   if (c) dlg.append(c);
   const row = el('div', 'sf-dialog-row');
   row.append(button('Close', 'btn-primary', () => dlg.close()),
-    button('Not right: take it off', 'btn-secondary', () => change(dlg, show, badge.key, badge.byHand && !badge.reasons.length ? null : false, onChange)));
+    button('Not right: take it off', 'btn-secondary', () => change(dlg, show, badge.key, badge.byHand && !badge.validated && !badge.reasons.length ? null : false, onChange)));
   dlg.append(row);
   document.body.append(dlg);
   dlg.showModal();
@@ -156,7 +157,7 @@ function openAdd(show, onChange) {
   for (const [key, label] of Object.entries(LABELS)) {
     if (has.has(key)) continue;
     const b = button(null, `cb cb-${key}`, () => change(dlg, show, key, true, onChange));
-    b.append(icon(key), el('span', null, label));
+    b.append(badgeIcon(key), el('span', null, label));
     box.append(b);
   }
   const row = el('div', 'sf-dialog-row');
@@ -166,7 +167,7 @@ function openAdd(show, onChange) {
   dlg.showModal();
 }
 
-const FIELDS = 'id contentUnknown contentBadges { key label pale byHand reasons { reason level spoiler sources } }';
+const FIELDS = 'id contentUnknown contentBadges { key label pale byHand validated reasons { reason level spoiler sources } }';
 export const BADGE_FIELDS = FIELDS.slice(3);
 
 async function change(dlg, show, badge, shown, onChange) {

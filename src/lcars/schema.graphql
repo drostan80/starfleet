@@ -303,6 +303,8 @@ type ContentBadge {
   "Only implied, say those who know: a paler icon."
   pale: Boolean!
   byHand: Boolean!
+  "Kept by the user in the badge review: it no longer changes."
+  validated: Boolean!
   reasons: [ContentReason!]!
 }
 
@@ -333,6 +335,15 @@ type Place {
   originUrl: String
   "The user has watched it."
   seen: Boolean!
+}
+
+"{titles: [{id, title, type, status, badges: [{key, pale, ddd}]}], younger, remind} (content_badges.review)."
+scalar BadgeReview
+
+input ValidatedTitle {
+  id: ID!
+  badges: [String!]!
+  wrong: [String!]!
 }
 
 "{shows: [[id, title, type]], points: [[place id, lat, lon, index in shows]]}"
@@ -1915,6 +1926,8 @@ type Query {
   syncOverview(refresh: Boolean = false): SyncOverview!
   "What each service holds for one show, every level (sync_status.py). Reads Sonarr, Radarr and Jellyfin; the lists too when their last reading is over five minutes old, or refresh is set."
   showSync(showId: ID!, refresh: Boolean = false): [SyncRow!]!
+  "The badges two weeks old the user has not validated yet, and whether the weekly reminder is due."
+  badgeReview: BadgeReview!
   "The real places of one show or film, by episode."
   showPlaces(showId: ID!): [Place!]!
   "The places of everything watched, for a map; `place` tells the rest of one."
@@ -2697,6 +2710,8 @@ type Mutation {
   fillPlaces: FilmDatesResult!
   "Asks what is not known of one show, or too old. Called when its page opens."
   lookUpContentBadges(showId: ID!): Show!
+  "The badge review: these badges stay for good, the wrong ones stay off. Returns how many."
+  validateBadges(titles: [ValidatedTitle!]!): Int!
   "Puts a badge on or takes it off by hand; without `shown`, back to what the sources say."
   setContentBadge(showId: ID!, badge: String!, shown: Boolean): Show!
 

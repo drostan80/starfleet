@@ -6,7 +6,7 @@
  * server. Its policy: credit in view, no fetching ahead, the page's address sent along.
  * Anitabi's pictures are CC BY-NC-SA: the origin stands linked beside each.
  */
-import { gql } from './api.js?v=51';
+import { gql } from './api.js?v=52';
 
 const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';

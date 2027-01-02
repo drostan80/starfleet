@@ -131,7 +131,12 @@ def test_an_hour_of_anitabi_and_a_refusal(known, monkeypatch):
     c.execute("UPDATE place_check SET checked_at = ?", (util.utc_iso_offset(-29),))
     assert len(places._anime_due(c)) == 2
     c.execute("UPDATE show SET status = 'completed'")
-    assert places._anime_due(c) == []  # finished: once is enough
+    assert places._anime_due(c) == []  # finished: not before half a year
+    c.execute("UPDATE place_check SET checked_at = ?", (util.utc_iso_offset(-190),))
+    assert len(places._anime_due(c)) == 2
+    c.execute("UPDATE place_check SET checked_at = ? WHERE entry = 11",
+              (util.utc_iso_offset(-200),))
+    assert places._anime_due(c)[0][1] == 11  # the longest ago first
 
 
 def test_wikidata_is_asked_for_what_is_new_then_all_every_four_weeks(conn, monkeypatch):  # noqa: F811
@@ -145,3 +150,22 @@ def test_wikidata_is_asked_for_what_is_new_then_all_every_four_weeks(conn, monke
     assert places.wikidata_due(conn) == ["tt1"]
     monkeypatch.setattr(places, "_wikidata_asked", places.time.time())
     assert places.wikidata_due(conn) == []  # not again the same day
+
+
+def test_the_refresh_button_asks_about_one_show_once_a_day(known, monkeypatch):
+    c = known
+    c.execute("INSERT INTO show_external_id (show_id, service, external_id, url, created_at)"
+              " VALUES (?, 'imdb', 'tt1', '', '')", (S,))
+    want = places.wanted(c, S)
+    assert want == {"anitabi": [(11, 500)], "imdb": "tt1"}
+    film = {"results": {"bindings": [_row("Q90", "Paris", "Point(2.35 48.85)")]}}
+    _answers(monkeypatch, lambda r: httpx.Response(200, json=film) if r.method == "POST"
+             else httpx.Response(200, json=[{"id": "a", "name": "x", "geo": [1, 2]}]))
+    for source, entry, spots in places.ask(want):
+        places.store(c, S, source, entry, spots)
+    assert places.count(c, S) == 2
+    assert places.wanted(c, S) == {"anitabi": [], "imdb": None}
+    assert places.ask(places.wanted(c, S)) == []
+    _answers(monkeypatch, lambda r: httpx.Response(503))
+    with pytest.raises(ValueError):
+        places.ask(want)

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap">
   <link rel="stylesheet" href="css/main.css?v=45">
   <link rel="stylesheet" href="css/sync.css?v=3">
+  <link rel="stylesheet" href="css/badges.css?v=2">
   <style>
     /* ── Reviews page ────────────────────────────────────────── */
     .reviews-controls {
@@ -677,6 +678,7 @@
   <div class="review-tabs">
     <button type="button" id="tab-reviews" aria-pressed="true">Reviews</button>
     <button type="button" id="tab-sync" aria-pressed="false">Sync</button>
+    <button type="button" id="tab-badges" aria-pressed="false">Badges</button>
   </div>
   <span class="reviews-count" id="reviews-count">—</span>
   <div class="filter-pills" id="filter-pills"></div>
@@ -703,16 +705,20 @@
 <!-- ── Sync: what each service holds (js/sync.js) ─────────── -->
 <div class="sy-panel" id="sync-panel" hidden></div>
 
+<!-- ── Badges to validate (js/badge-review.js) ─────────────── -->
+<div class="sy-panel br-panel" id="badges-panel" hidden></div>
+
 <script type="module">
   import { bootstrapConfig, applyAppName } from './js/config.js?v=7';
-  import { initSearch } from './js/search.js?v=29';
+  import { initSearch } from './js/search.js?v=30';
   import {
     gql, fetchPendingReviews, resolvePendingReview, setSeasonScore,
     linkShowExternalId, setSeasonMapping, unlinkShowExternalId,
     resolveTvdbConsolidation, resolveReviewChoice,
-  } from './js/api.js?v=51';
+  } from './js/api.js?v=52';
 
-  import { syncTab } from './js/sync.js?v=11';
+  import { syncTab } from './js/sync.js?v=12';
+  import { badgeTab } from './js/badge-review.js?v=1';
 
   applyAppName();
   await bootstrapConfig();
@@ -2879,24 +2885,29 @@
   });
 
   /* ── Tabs: Reviews, Sync (reviews.html#sync) ───────────── */
-  const tabs = { reviews: document.getElementById('tab-reviews'), sync: document.getElementById('tab-sync') };
-  const loadSync = syncTab(document.getElementById('sync-panel'), (n) => { tabs.sync.textContent = n ? `Sync (${n})` : 'Sync'; });
+  const tabs = Object.fromEntries(['reviews', 'sync', 'badges'].map((n) => [n, document.getElementById(`tab-${n}`)]));
+  const loads = {
+    sync: syncTab(document.getElementById('sync-panel'), (n) => { tabs.sync.textContent = n ? `Sync (${n})` : 'Sync'; }),
+    badges: badgeTab(document.getElementById('badges-panel'), (n) => { tabs.badges.textContent = n ? `Badges (${n})` : 'Badges'; }),
+  };
+  const tabOpen = () => (loads[location.hash.slice(1)] ? location.hash.slice(1) : 'reviews');
   function showTab() {
-    const sync = location.hash === '#sync';
-    for (const [name, b] of Object.entries(tabs)) b.setAttribute('aria-pressed', String((name === 'sync') === sync));
-    document.getElementById('sync-panel').hidden = !sync;
-    for (const n of document.querySelectorAll('.reviews-count, .filter-pills, .toggle-resolved, #refresh-btn, .bulk-bar, .reviews-body')) n.hidden = sync;
+    const open = tabOpen();
+    for (const [name, b] of Object.entries(tabs)) b.setAttribute('aria-pressed', String(name === open));
+    for (const name of Object.keys(loads)) document.getElementById(`${name}-panel`).hidden = name !== open;
+    for (const n of document.querySelectorAll('.reviews-count, .filter-pills, .toggle-resolved, #refresh-btn, .bulk-bar, .reviews-body')) n.hidden = open !== 'reviews';
   }
   for (const [name, b] of Object.entries(tabs)) b.addEventListener('click', () => {
-    history.replaceState(null, '', name === 'sync' ? '#sync' : location.pathname);
+    history.replaceState(null, '', name === 'reviews' ? location.pathname : `#${name}`);
     showTab();
-    if (name === 'sync') loadSync();
+    loads[name]?.();
   });
-  window.addEventListener('hashchange', () => { showTab(); if (location.hash === '#sync') loadSync(); });
+  window.addEventListener('hashchange', () => { showTab(); loads[tabOpen()]?.(); });
   showTab();
 
   /* ── Init ────────────────────────────────────────────────── */
-  if (location.hash === '#sync') { loadSync(); loadReviews(); } else loadReviews().then(() => loadSync());
+  loads[tabOpen()]?.();
+  loadReviews().then(() => Object.keys(loads).forEach((n) => { if (n !== tabOpen()) loads[n](); }));
 </script>
 
 </body>

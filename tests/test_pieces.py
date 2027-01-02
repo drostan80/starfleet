@@ -83,3 +83,42 @@ def test_all_at_once_returns_the_result():
         return 5
 
     assert pieces.all_at_once(job()) == 5
+
+
+def _with_requests(seen):
+    seen.append((yield lambda: "answer"))
+    try:
+        yield lambda: 1 / 0
+    except ZeroDivisionError:
+        seen.append("raised")
+    yield "label"
+    return "done"
+
+
+def test_a_request_runs_beside_the_site_and_gives_its_answer_back():
+    import asyncio
+    import sqlite3
+    import threading
+    import time
+
+    seen: list = []
+    assert pieces.all_at_once(_with_requests(seen)) == "done" and seen == ["answer", "raised"]
+    seen.clear()
+    conn = sqlite3.connect(":memory:")
+
+    def slow():
+        seen.append(threading.current_thread() is threading.main_thread())
+        time.sleep(0.2)
+
+    def steps():
+        yield slow
+
+    async def both():
+        job = asyncio.create_task(pieces.run(conn, "t", steps()))
+        await asyncio.sleep(0.05)
+        seen.append("the site answers")
+        await job
+        return await pieces.run(conn, "t", _with_requests(seen))
+
+    assert asyncio.run(both()) == "done"
+    assert seen == [False, "the site answers", "answer", "raised"]

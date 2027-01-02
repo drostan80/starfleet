@@ -1686,6 +1686,19 @@ def resolve_content_badges(obj, info):
     return content_badges.of_show(db.get_connection(), obj["id"])
 
 
+@query.field("badgeReview")
+def resolve_badge_review(_, info):
+    return content_badges.review(db.get_connection())
+
+
+@mutation.field("validateBadges")
+def resolve_validate_badges(_, info, titles):
+    conn = db.get_connection()
+    n = content_badges.validate(conn, titles)
+    conn.commit()
+    return n
+
+
 @show_type.field("placeCount")
 def resolve_place_count(obj, info):
     return places.count(db.get_connection(), obj["id"])

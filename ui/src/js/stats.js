@@ -1,11 +1,11 @@
 /* The Statistics page: everything drawn here from one query (`statsPage`). The type buttons at the
  * top apply to the whole page; each chart keeps its own "titles / hours / score" choice. */
 import { bootstrapConfig, applyAppName } from './config.js?v=7';
-import { initSearch } from './search.js?v=29';
-import { gql } from './api.js?v=51';
-import { seenMap } from './places.js?v=2';
-import './score-ask.js?v=15';
-import { openWatchLog } from './watch-log.js?v=4';
+import { initSearch } from './search.js?v=30';
+import { gql } from './api.js?v=52';
+import { seenMap } from './places.js?v=3';
+import './score-ask.js?v=16';
+import { openWatchLog } from './watch-log.js?v=5';
 
 applyAppName();
 await bootstrapConfig();

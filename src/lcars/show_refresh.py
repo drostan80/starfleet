@@ -23,6 +23,7 @@ from lcars import (
     freeze,
     metadata,
     numbering,
+    places,
     provisional_episodes,
     syoboi,
     syoboi_levels,
@@ -135,6 +136,17 @@ def refresh_show_data(conn, show_id: str) -> dict:
     except Exception as e:
         log.exception("refresh %s: content badges failed", show_id)
         step("Content badges", False, str(e))
+
+    try:
+        found = places.ask(places.wanted(conn, show_id))
+        for source, entry, spots in found:
+            places.store(conn, show_id, source, entry, spots)
+        conn.commit()
+        if found:
+            step("Real places", True, f"{places.count(conn, show_id)} known")
+    except Exception as e:
+        log.exception("refresh %s: places failed", show_id)
+        step("Real places", False, str(e))
 
     if anime:  # the next episodes TVDB doesn't list yet, from Syoboi's numbered broadcasts
         try:

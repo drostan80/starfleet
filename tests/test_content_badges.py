@@ -128,7 +128,7 @@ def test_the_order_of_the_fill(conn):  # noqa: F811
     def due():
         return [r["id"] for r in content_badges._ddd_due(conn)]
 
-    assert due() == ["s-air001", "s-film01", "s-soon01", "s-plan01"]
+    assert due() == ["s-air001", "s-film01", "s-soon01", "s-plan01", "s-done01"]
     for s in due():
         content_badges.store(conn, s, 0, "ddd", [], 7)
     assert due() == []
@@ -234,3 +234,93 @@ def test_anime_is_asked_too_and_the_votes_add_to_the_others(conn):  # noqa: F811
     assert list(got) == ["sexual_violence", "flashing"] and not got["sexual_violence"]["pale"]
     (reason,) = got["sexual_violence"]["reasons"]
     assert reason["level"] == "implied" and reason["sources"] == ["anilist", "ddd"]
+
+
+def _age(c, days):
+    c.execute("UPDATE content_badge SET first_at = ?", (util.utc_iso_offset(-days),))
+
+
+def test_the_review_shows_what_is_two_weeks_old_and_what_it_kept_never_changes(conn):  # noqa: F811
+    on, pale = content_badges.ON, content_badges.PALE
+    votes = [("sexual_violence", "sexual assault", "implied", pale), ("gore", "torture", None, on),
+             ("violence", "blood", None, on), ("nudity", "nude scenes", None, on)]
+    content_badges.store(conn, S, 0, "ddd", votes)
+    assert content_badges.review(conn) == {"titles": [], "younger": 3, "remind": False}
+    _age(conn, 15)
+    content_badges.store(conn, S, 0, "ddd", votes)  # asked again: as old as before
+    got = content_badges.review(conn)
+    (title,) = got["titles"]
+    assert got["remind"] and title["id"] == S and title["type"] == "anime"
+    assert [(b["key"], b["pale"], b["ddd"]) for b in title["badges"]] == [
+        ("sexual_violence", True, True), ("gore", False, True), ("nudity", False, True)]
+    assert content_badges.validate(conn, [
+        {"id": S, "badges": ["sexual_violence", "gore", "sad"], "wrong": ["nudity"]}]) == 3
+    assert content_badges.review(conn) == {"titles": [], "younger": 0, "remind": False}
+
+    conn.execute("UPDATE content_badge SET fetched_at = ?", (util.utc_iso_offset(-31),))
+    content_badges.drop_old(conn)  # their data goes, the user's word stays
+    kept = _of(conn)
+    assert list(kept) == ["sexual_violence", "gore"] and kept["sexual_violence"]["pale"]
+    assert kept["gore"]["validated"] and kept["gore"]["reasons"] == []
+
+    content_badges.store(conn, S, 1, "anilist", [  # its page is opened later
+        ("sexual_violence", "sexual assault", None, on), ("nudity", "nude scenes", None, on),
+        ("violence", "blood", None, on), ("sad", "tragedy", None, on)])
+    again = _of(conn)
+    assert list(again) == ["sexual_violence", "gore", "sad"] and again["sexual_violence"]["pale"]
+    _age(conn, 15)
+    got = content_badges.review(conn)
+    assert [b["key"] for b in got["titles"][0]["badges"]] == ["sad"]
+    assert not got["remind"]  # the last review was less than a week ago
+    conn.execute("UPDATE content_badge_hand SET created_at = ?", (util.utc_iso_offset(-8),))
+    assert content_badges.review(conn)["remind"]
+
+
+def test_a_validated_mood_is_not_undone_by_the_other(conn):  # noqa: F811
+    content_badges.set_by_hand(conn, S, "sad", True, reviewed=True)
+    content_badges.store(conn, S, 1, "anilist", [("happy", "comedy", None, content_badges.ON)])
+    assert list(_of(conn)) == ["sad"]
+
+
+def test_finished_titles_come_last_once_and_leave_a_reserve(conn, monkeypatch):  # noqa: F811
+    from lcars import pieces
+
+    monkeypatch.setattr(config, "get_current", lambda: config.Config(doesthedogdie_api_key="a"))
+    conn.execute("DELETE FROM season")
+    _show(conn, "s-aaa001", "completed", imdb="tt1")
+    _show(conn, "s-bbb001", "dropped", space="anime", imdb="tt2")
+    _show(conn, "s-ccc001", "watching", space="anime", imdb="tt3")
+    _show(conn, "s-ddd001", "skipped", imdb="tt5")
+    assert [r["id"] for r in content_badges._ddd_due(conn)] == ["s-ccc001", "s-aaa001", "s-bbb001"]
+    keeps = []
+
+    class Client(ddd_client.DddClient):
+        def find(self, *a):
+            keeps.append(self.keep)
+            return None
+
+    monkeypatch.setattr(ddd_client, "DddClient", Client)
+    assert pieces.all_at_once(content_badges.fill_steps(conn))["filled"] == 3
+    assert keeps == [500, 1000, 1000]
+    conn.execute("UPDATE content_badge_check SET checked_at = ?", (util.utc_iso_offset(-400),))
+    assert [r["id"] for r in content_badges._ddd_due(conn)] == ["s-ccc001"]
+
+
+def test_a_finished_anime_is_asked_again_after_six_months_when_nothing_waits(conn):  # noqa: F811
+    conn.execute("UPDATE season SET anilist_id = 11")
+    conn.execute("UPDATE show SET status = 'completed'")
+    content_badges.store(conn, S, 11, "anilist", [])
+    conn.execute("UPDATE content_badge_check SET checked_at = ?", (util.utc_iso_offset(-100),))
+    assert content_badges._anime_due(conn, "anilist") == []
+    conn.execute("UPDATE content_badge_check SET checked_at = ?", (util.utc_iso_offset(-190),))
+    assert content_badges._anime_due(conn, "anilist") == [(S, 11)]
+    _show(conn, "s-new001", "completed", space="anime")
+    conn.execute("INSERT INTO season (id, show_id, season_number, kind, source, anilist_id,"
+                 " created_at, updated_at) VALUES ('z-new001', 's-new001', 1, 'tvdb_season',"
+                 " 'manual', 12, '', '')")
+    assert content_badges._anime_due(conn, "anilist") == [("s-new001", 12)]
+
+
+def test_a_title_removed_meanwhile_is_not_stored(conn):  # noqa: F811
+    content_badges.store(conn, "s-gone01", 0, "ddd", [("sad", "sad ending", None, 2)])
+    assert conn.execute("SELECT COUNT(*) FROM content_badge").fetchone()[0] == 0

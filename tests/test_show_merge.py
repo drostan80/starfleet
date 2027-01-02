@@ -576,7 +576,8 @@ def test_badges_set_by_hand_follow_a_merge_and_go_back(conn):
         _show(conn, show_id, title)
     for show_id, badge, shown in (("s-loser9", "sad", 1), ("s-loser9", "gore", 0),
                                   ("s-winnr9", "gore", 1)):
-        conn.execute("INSERT INTO content_badge_hand VALUES (?, ?, ?, '')", (show_id, badge, shown))
+        conn.execute("INSERT INTO content_badge_hand (show_id, badge, shown, created_at)"
+                     " VALUES (?, ?, ?, '')", (show_id, badge, shown))
     conn.commit()
 
     def hand(show_id):
