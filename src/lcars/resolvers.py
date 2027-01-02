@@ -70,6 +70,7 @@ from lcars import (
     pagination,
     pending_review,
     pieces,
+    places,
     radarr_client,
     removal,
     reviews,
@@ -1685,6 +1686,26 @@ def resolve_content_badges(obj, info):
     return content_badges.of_show(db.get_connection(), obj["id"])
 
 
+@show_type.field("placeCount")
+def resolve_place_count(obj, info):
+    return places.count(db.get_connection(), obj["id"])
+
+
+@query.field("showPlaces")
+def resolve_show_places(_, info, show_id):
+    return places.of_show(db.get_connection(), show_id)
+
+
+@query.field("placesSeen")
+def resolve_places_seen(_, info):
+    return places.seen(db.get_connection())
+
+
+@query.field("place")
+def resolve_place(_, info, id):
+    return places.one(db.get_connection(), int(id)) if str(id).isdigit() else None
+
+
 @show_type.field("contentUnknown")
 def resolve_content_unknown(obj, info):
     return content_badges.wanted(db.get_connection(), obj["id"]) is not None
@@ -3190,6 +3211,21 @@ async def resolve_fill_content_badges(_, info):
         except (httpx.HTTPError, ValueError, KeyError) as e:
             log.warning("badges: Wikidata: %s", e)
     return await pieces.run(conn, "fillContentBadges", content_badges.fill_steps(conn))
+
+
+@mutation.field("fillPlaces")
+async def resolve_fill_places(_, info):
+    """An hour's share of the real places (places.py)."""
+    conn = db.get_connection()
+    try:
+        if places.bangumi_due():
+            await asyncio.to_thread(places.fetch_bangumi)
+        if asked := places.wikidata_due(conn):
+            places.store_wikidata(
+                conn, asked, await asyncio.to_thread(places.fetch_wikidata, asked))
+    except (httpx.HTTPError, OSError, ValueError, KeyError) as e:
+        log.warning("places: %s", e)
+    return await pieces.run(conn, "fillPlaces", places.fill_steps(conn))
 
 
 @mutation.field("lookUpContentBadges")

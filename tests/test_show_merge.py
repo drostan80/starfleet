@@ -569,3 +569,21 @@ def test_merge_preserves_season_external_id_for_moved_seasons(conn):
         "SELECT external_id FROM season_external_id WHERE season_id = 'z-sealmd'"
     ).fetchone()
     assert mapping is not None and str(mapping["external_id"]) == "888"
+
+
+def test_badges_set_by_hand_follow_a_merge_and_go_back(conn):
+    for show_id, title in (("s-winnr9", "Winner"), ("s-loser9", "Loser")):
+        _show(conn, show_id, title)
+    for show_id, badge, shown in (("s-loser9", "sad", 1), ("s-loser9", "gore", 0),
+                                  ("s-winnr9", "gore", 1)):
+        conn.execute("INSERT INTO content_badge_hand VALUES (?, ?, ?, '')", (show_id, badge, shown))
+    conn.commit()
+
+    def hand(show_id):
+        return {(r[0], r[1]) for r in conn.execute(
+            "SELECT badge, shown FROM content_badge_hand WHERE show_id = ?", (show_id,))}
+
+    merge_id = show_merge.merge_shows(conn, "s-winnr9", "s-loser9", "test")
+    assert hand("s-winnr9") == {("sad", 1), ("gore", 1)}
+    show_merge.reverse_show_merge(conn, merge_id, "test")
+    assert hand("s-winnr9") == {("gore", 1)} and hand("s-loser9") == {("sad", 1), ("gore", 0)}

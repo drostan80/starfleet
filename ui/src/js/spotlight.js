@@ -12,11 +12,11 @@
  * Choosing a picture here never touches the art LCARS has selected: there, a background and the
  * show's banner are one choice, so it would replace the banner on every page.
  */
-import { gql, fetchEpisodesInRange, setScore, setSeasonScore } from './api.js?v=50';
-import { badgeRow, credit, lookUp, smallBadges } from './badges.js?v=1';
+import { gql, fetchEpisodesInRange, setScore, setSeasonScore } from './api.js?v=51';
+import { badgeRow, credit, lookUp, smallBadges } from './badges.js?v=2';
 import { buildBar } from './cards-v2.js?v=26';
 import { minutesOf } from './minutes.js?v=1';
-import { getKeep, setKeep } from './keep.js?v=22';
+import { getKeep, setKeep } from './keep.js?v=23';
 import { parseScore, wheelScore } from './score-input.js?v=1';
 import { plainText } from './plain-text.js?v=1';
 

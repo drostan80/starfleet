@@ -1,0 +1,29 @@
+/* Real places (js/places.js). The tiles are OpenStreetMap's light ones, turned dark here. */
+.pl-part { margin: 0 0 26px; }
+.pl-toggle::after { content: ' ▾'; } .pl-toggle[aria-expanded="true"]::after { content: ' ▴'; }
+.pl-body { margin-top: 14px; }
+.pl-map { position: relative; z-index: 0; height: min(440px, 62vh); border: 1px solid var(--border); border-radius: var(--r, 10px); background: #191a1f; overflow: hidden; }
+.pl-map.pl-world { height: min(560px, 68vh); }
+.pl-map[hidden] { display: none; }
+.pl-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.6); }
+.pl-map.leaflet-container { font: 400 14px/1.4 var(--font-ui); }
+.pl-map.leaflet-container .leaflet-bar a { background: var(--surface); color: var(--text); border-color: var(--border); }
+.pl-map .leaflet-bar a:hover { background: var(--surface-2); }
+/* leaflet.css comes later and is as specific: hence the longer names */
+.pl-map.leaflet-container .leaflet-control-attribution { padding: 2px 8px; background: rgba(0, 0, 0, .72); color: #d6d6dc; font-size: 12px; } .pl-map.leaflet-container .leaflet-control-attribution a { color: #fff; }
+.pl-pin { border: 3px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 1px 5px rgba(0, 0, 0, .6); }
+.pl-many span { display: grid; place-items: center; width: 38px; height: 38px; border: 2px solid #fff; border-radius: 50%; background: #17181d; color: #fff; font: 700 13px/1 var(--font-ui); box-shadow: 0 1px 6px rgba(0, 0, 0, .6); }
+:is(.pl-pin, .pl-many):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.leaflet-container .pl-popup :is(.leaflet-popup-content-wrapper, .leaflet-popup-tip) { background: #1c1d23; color: #f2f2f5; }
+.pl-popup .leaflet-popup-content { margin: 12px; }
+.pl-card { display: grid; gap: 4px; min-width: 200px; }
+.pl-card img { width: 100%; min-height: 110px; border-radius: 6px; background: #2a2b33; }
+.pl-card strong { font-size: 16px; } .pl-card .pl-show { color: #fff; font-weight: 600; }
+.pl-links { display: flex; flex-wrap: wrap; gap: 4px 14px; } .leaflet-container .pl-links a { color: #a9c8ff; }
+.pl-list { list-style: none; max-height: 320px; margin: 14px 0; padding: 0; overflow-y: auto; }
+.pl-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 16px; min-height: 38px; border-bottom: 1px solid var(--border); }
+.pl-name { padding: 8px 0; border: 0; background: none; color: var(--text); font: 500 15px/1.3 var(--font-ui); text-align: left; }
+button.pl-name { cursor: pointer; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 4px; } button.pl-name:hover { text-decoration-color: currentColor; }
+.pl-when, .pl-note, .pl-credit { color: var(--muted); font: 400 14px/1.45 var(--font-ui); }
+.pl-credit { margin-top: 12px; font-size: 13px; } .pl-credit a { color: inherit; }
+#st-places { margin-top: 16px; }

@@ -315,7 +315,32 @@ type ContentReason {
   sources: [String!]!
 }
 
+"A real place seen in a show or film (places.py). Anitabi's are CC BY-NC-SA: show `origin`, linked, beside each."
+type Place {
+  id: ID!
+  name: String!
+  lat: Float
+  lon: Float
+  "A country or region: to be named, not pinned."
+  broad: Boolean!
+  "anitabi or wikidata"
+  source: String!
+  season: Int
+  episode: Int
+  second: Int
+  image: String
+  origin: String
+  originUrl: String
+  "The user has watched it."
+  seen: Boolean!
+}
+
+"{shows: [[id, title, type]], points: [[place id, lat, lon, index in shows]]}"
+scalar PlacesSeen
+
 type Show {
+  "How many real places are known: showPlaces lists them."
+  placeCount: Int!
   "All its seasons together, the heaviest first."
   contentBadges: [ContentBadge!]!
   "Not asked yet, or too long ago: lookUpContentBadges would ask."
@@ -1890,6 +1915,11 @@ type Query {
   syncOverview(refresh: Boolean = false): SyncOverview!
   "What each service holds for one show, every level (sync_status.py). Reads Sonarr, Radarr and Jellyfin; the lists too when their last reading is over five minutes old, or refresh is set."
   showSync(showId: ID!, refresh: Boolean = false): [SyncRow!]!
+  "The real places of one show or film, by episode."
+  showPlaces(showId: ID!): [Place!]!
+  "The places of everything watched, for a map; `place` tells the rest of one."
+  placesSeen: PlacesSeen!
+  place(id: ID!): Place
   "The Statistics page: a row per show of the library, and the watch history per day (stats.py)."
   statsPage: StatsPage!
   "The viewings of one day at home (as statsPage counts them), or every one of a show or season, newest first: [{ids, show, title, type, season, episode, name, mins, at, day, timed, batch}]. Several ids are reports of one viewing; `batch` ones were marked in one go, so their day says nothing."
@@ -2663,6 +2693,8 @@ type Mutation {
   fillShowFacts: FilmDatesResult!
   "What is in the shows and films, an hour's share of each source (content_badges.py). Ops calls it hourly."
   fillContentBadges: FilmDatesResult!
+  "The real places in shows and films, an hour's share (places.py). Ops calls it hourly."
+  fillPlaces: FilmDatesResult!
   "Asks what is not known of one show, or too old. Called when its page opens."
   lookUpContentBadges(showId: ID!): Show!
   "Puts a badge on or takes it off by hand; without `shown`, back to what the sources say."

@@ -73,8 +73,8 @@ class UndoFailedMutation(Extension):
 
 # These step aside while they run (pieces.py) and report their own slow pieces.
 _IN_PIECES = {"reconcileArrState", "pollMemoryAlpha", "pollScoreSync", "syncJellyfinWatched",
-              "fillShowFacts", "fillContentBadges", "pollUntrackedShows", "browseSeasonalAnime",
-              "searchArrCandidates"}
+              "fillShowFacts", "fillContentBadges", "fillPlaces", "pollUntrackedShows",
+              "browseSeasonalAnime", "searchArrCandidates"}
 
 
 class TransactionBoundaryMiddleware:

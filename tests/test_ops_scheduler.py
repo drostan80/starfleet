@@ -181,6 +181,9 @@ class _FakeClient:
     async def fill_content_badges(self) -> dict:
         return {"filled": 0, "remaining": 0}
 
+    async def fill_places(self) -> dict:
+        return {"filled": 0, "remaining": 0}
+
     async def fill_show_facts(self) -> dict:
         return {"filled": 0, "remaining": 0}
 

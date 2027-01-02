@@ -3,7 +3,7 @@
  * lcars content_badges.py). Wherever something comes from Does the Dog Die, credit() stands beside
  * it: their terms ask for those words, linked and in view, on every page that shows their data.
  */
-import { gql } from './api.js?v=50';
+import { gql } from './api.js?v=51';
 
 const MASK = '<path d="M4 5c5-1.700 11-1.700 16 0v6c0 5-3.500 8.700-8 10.200C7.500 19.700 4 16 4 11z"/>';
 const ICONS = {

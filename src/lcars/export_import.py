@@ -65,6 +65,7 @@ EXPORT_IMPORT_TABLES = [
     "franchise_member",
     "show_tag",
     "next_up_override",
+    "content_badge_hand",  # the user's own; what the sources say is asked again
     # polymorphic, no real FK (§5.6) — last, so it never blocks anything
     "pending_review",
 ]

@@ -1,10 +1,11 @@
 /* The Statistics page: everything drawn here from one query (`statsPage`). The type buttons at the
  * top apply to the whole page; each chart keeps its own "titles / hours / score" choice. */
 import { bootstrapConfig, applyAppName } from './config.js?v=7';
-import { initSearch } from './search.js?v=28';
-import { gql } from './api.js?v=50';
-import './score-ask.js?v=14';
-import { openWatchLog } from './watch-log.js?v=3';
+import { initSearch } from './search.js?v=29';
+import { gql } from './api.js?v=51';
+import { seenMap } from './places.js?v=2';
+import './score-ask.js?v=15';
+import { openWatchLog } from './watch-log.js?v=4';
 
 applyAppName();
 await bootstrapConfig();
@@ -199,6 +200,7 @@ function build() {
   paints = out;
 }
 let paints = [];
+const places = seenMap($('st-places'));
 function top(box, by, m, n, what) {
   let rows = [...by].filter(([, l]) => m !== 'score' || l.filter((s) => s.score != null).length >= 5).map(([name, l]) => ({ name, l, v: measure(l, m) })).filter((r) => r.v).sort((a, b) => b.v - a.v);
   if (!rows.length) return empty(box, `No ${what} known for this type yet.`);
@@ -302,7 +304,7 @@ function clock(box, _m, w) {
 
 /* ── Start ── */
 document.querySelectorAll('#st-type .view-mode').forEach((b) => b.addEventListener('click', () => {
-  type = b.dataset.v; document.querySelectorAll('#st-type .view-mode').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', x === b); }); build(); note();
+  type = b.dataset.v; document.querySelectorAll('#st-type .view-mode').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', x === b); }); build(); note(); places.type(type);
 }));
 function note() {
   const l = shows(), unknown = sum(l, (s) => Math.max(0, s.watched - s.known));

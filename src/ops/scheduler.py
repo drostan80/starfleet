@@ -351,6 +351,7 @@ async def run_daily_and_weekly_once(client: LcarsClient) -> int:
     film_dates = await run_film_dates_once(client)
     show_facts = await run_show_facts_once(client)
     content_badges = await run_content_badges_once(client)
+    places = await run_places_once(client)
     # pollSeasonSubdivision left this tick 2026-12-23: it asked AniList about every season (66 s,
     # the site frozen meanwhile) for a count nothing reads since 10-05 (`lcars rulecheck` R1.11w).
     # score_sync re-enabled 2026-09-20 — was paused 2026-09-12 over a false-
@@ -387,6 +388,7 @@ async def run_daily_and_weekly_once(client: LcarsClient) -> int:
         + film_dates
         + show_facts
         + content_badges
+        + places
         + score_sync
         + identity_mismatch
     )
@@ -430,6 +432,15 @@ async def run_content_badges_once(client: LcarsClient) -> int:
         return (await client.fill_content_badges())["filled"]
     except Exception:
         logger.exception("content_badges: failed, will retry next tick")
+        return 0
+
+
+async def run_places_once(client: LcarsClient) -> int:
+    """One batch of real places, same as the content badges above."""
+    try:
+        return (await client.fill_places())["filled"]
+    except Exception:
+        logger.exception("places: failed, will retry next tick")
         return 0
 
 

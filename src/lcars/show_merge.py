@@ -422,6 +422,13 @@ def merge_shows(conn, winner_id: str, loser_id: str, matched_on: str) -> str:
             )
             moved["next_up_override"] = True
 
+    # content_badge_hand — the user's own badges; the winner's stand where both have a say.
+    moved["content_badge_hand"] = [r["badge"] for r in conn.execute(
+        "SELECT badge FROM content_badge_hand WHERE show_id = ? AND badge NOT IN"
+        " (SELECT badge FROM content_badge_hand WHERE show_id = ?)", (loser_id, winner_id))]
+    conn.execute("UPDATE OR IGNORE content_badge_hand SET show_id = ? WHERE show_id = ?",
+                 (winner_id, loser_id))
+
     # status_change / score_change / tracked_change — append-only history,
     # no natural per-slot conflict, each row has its own prefixed id.
     for table in ("status_change", "score_change", "tracked_change"):
@@ -623,6 +630,9 @@ def reverse_show_merge(conn, merge_id: str, changed_by: str) -> dict:
         conn.execute("BEGIN IMMEDIATE")
     conn.execute("PRAGMA defer_foreign_keys = ON")
 
+    for badge in moved.get("content_badge_hand", []):  # merges before 2027-01-02 have none
+        conn.execute("UPDATE OR IGNORE content_badge_hand SET show_id = ?"
+                     " WHERE show_id = ? AND badge = ?", (loser_id, winner_id, badge))
     if moved["show_external_id"]:
         placeholders = ",".join("?" * len(moved["show_external_id"]))
         conn.execute(
