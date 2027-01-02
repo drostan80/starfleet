@@ -542,7 +542,7 @@ class LcarsClient:
 
     async def fill_places(self) -> dict:
         """The real places of the shows and films (fillPlaces), an hour's share per call."""
-        data = await self._request(
+        data = await self._query(
             "mutation { fillPlaces { filled remaining } }", timeout=300.0)
         return data["fillPlaces"]
 

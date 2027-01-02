@@ -3,6 +3,10 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.80 — 2027-01-02
+
+- The hourly look-up of real places did not run by itself.
+
 ## v0.4.79 — 2027-01-02
 
 - Badges for anime also use Does the Dog Die, beside AniList and MAL: flashing lights, and more precise reasons where people voted.

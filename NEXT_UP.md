@@ -6,7 +6,10 @@ Rules live in RULEBOOK.md (absolute); items marked "decision" below are open to 
 
 ## State
 
-- **Prod (tiny): v0.4.77 LIVE** (2027-01-02; tag `v0.4.77`; CI `test success` + `docker success`; snapshot `lcars.db.bak-20270102-pre-0.4.77`; compose backup `starfleet.yml.bak-0.4.76`; migrations `f2a3b4c5d6e7`, `a3b4c5d6e7f8`): skip intro / outro in mpv, content badges, Attribution. The user still has to install the mpv helper 2.1 from Settings.
+- **Prod (tiny): v0.4.79 LIVE** (2027-01-02 11:21 UTC; snapshot `lcars.db.bak-20270102-pre-0.4.79`; compose backup `starfleet.yml.bak-0.4.77`; migration `b4c5d6e7f8a9`). Places of the airing shows filled by hand. **v0.4.80** tagged: ops could not call `fillPlaces` (`_request` instead of `_query`).
+  - Does the Dog Die takes about 4.5 s for some answers, and holds LCARS that long several times an hour (six in the 11:22 run), not once as first noted.
+- 📝 **Proposed, awaiting the user's go (2027-01-02):** one pass of Does the Dog Die over the 1,418 finished titles, last in the queue; a weekly review of every badge first seen two weeks ago or more and not validated, wrong ones clicked, the rest validated in one go; a validated badge never changes and only the icon is kept (their reasons still go after 30 days); opening a page adds, never removes a validated one. Also: finished anime asked again after six months, two an hour at most when nothing else waits (places, AniList, MAL).
+- **v0.4.77 (before it)** (2027-01-02; tag `v0.4.77`; CI `test success` + `docker success`; snapshot `lcars.db.bak-20270102-pre-0.4.77`; compose backup `starfleet.yml.bak-0.4.76`; migrations `f2a3b4c5d6e7`, `a3b4c5d6e7f8`): skip intro / outro in mpv, content badges, Attribution. The user still has to install the mpv helper 2.1 from Settings.
   - Backfill seen running: by hand 10:04, then by ops itself 10:05 UTC; AniList, MAL, Does the Dog Die, TMDB and Wikidata all answered.
   - Seen: a slow Does the Dog Die answer held LCARS for 5.0 s (the fill asks it on the one thread).
   - Old bug fixed in v0.4.78: `provisional_episodes._delete_episode` left `air_candidate_change` rows behind, so the deletion failed (nine placeholders in three shows); it now uses `removal.purge_children`. `PRAGMA foreign_key_check` still lists older orphans in `absolute_number_change`, harmless, not touched.

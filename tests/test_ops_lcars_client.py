@@ -627,3 +627,24 @@ async def test_raises_on_timeout():
     with pytest.raises(LcarsError, match="Timed out"):
         await client.refresh_show_metadata("s-abc123")
     await client.aclose()
+
+
+def test_every_call_of_the_client_exists():
+    """The scheduler's tests use a stand-in: a misspelt call only showed live (2027-01-02)."""
+    import inspect
+    import re
+
+    called = set(re.findall(r"self\.(_?[a-z]\w*)\(", inspect.getsource(LcarsClient)))
+    assert called and not {name for name in called if not hasattr(LcarsClient, name)}
+
+
+async def test_the_hourly_fills_send_their_mutation():
+    def handler(request):
+        for name in ("fillPlaces", "fillContentBadges"):
+            if name in request.content.decode():
+                return httpx.Response(200, json={"data": {name: {"filled": 3, "remaining": 1}}})
+        raise AssertionError(request.content)
+
+    client = _client(handler)
+    assert (await client.fill_places())["filled"] == 3
+    assert (await client.fill_content_badges())["filled"] == 3
