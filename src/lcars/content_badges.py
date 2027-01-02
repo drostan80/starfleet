@@ -1,8 +1,10 @@
 """Content badges (user 2027-01-02): what is in a show or film, to choose by mood.
 
 An icon is rough; behind it are its reasons, about twenty in all. Anime: AniList's tags and genres,
-MAL's genres and rating. Films and TV: the votes of Does the Dog Die (ddd_client.py). Films: TMDB's
-keywords for a scene after the credits. Everything: Wikidata for the Bechdel test.
+MAL's genres and rating, season by season. Everything: the votes of Does the Dog Die
+(ddd_client.py), for the title as a whole; on anime they add to the two others (user 2027-01-02),
+and are the only word on flashing lights. Films: TMDB's keywords for a scene after the credits.
+Everything: Wikidata for the Bechdel test.
 
 Who is asked when (the user's order for Does the Dog Die, adjusted to its terms): what airs now
 every two weeks, then what is to come, then the rest still to watch every four; a finished title
@@ -29,7 +31,7 @@ BADGES = {
 }
 SPOILERS = {"suicide", "animal death", "sad ending"}
 AIRING_DAYS, REST_DAYS, KEEP_DAYS, ONCE_MORE_DAYS = 14, 28, 30, 28
-DDD_BATCH, MAL_BATCH, TMDB_BATCH = 8, 20, 10
+DDD_BATCH, MAL_BATCH, TMDB_BATCH = 12, 20, 10  # two requests a new title, 30 a minute
 DDD_KEEP = 500  # of the 5,000 a month: for the pages opened and the refresh button
 
 ON, PALE, LISTED = 2, 1, 0
@@ -227,8 +229,8 @@ def set_by_hand(conn, show_id: str, badge: str, shown: bool | None) -> None:
 
 # ── Asking ─────────────────────────────────────────────────────────────────────
 
-_TV = """
-    SELECT s.id, s.media_shape = 'movie' AS movie, s.status,
+_TITLES = """
+    SELECT s.id, s.media_shape = 'movie' AS movie, s.status, s.tracking_space = 'anime' AS anime,
         (SELECT external_id FROM show_external_id x WHERE x.show_id = s.id AND service = 'imdb')
             AS imdb,
         (SELECT external_id FROM show_external_id x WHERE x.show_id = s.id AND service = 'tmdb')
@@ -236,11 +238,12 @@ _TV = """
         c.ref, c.checked_at
     FROM show s LEFT JOIN content_badge_check c
         ON c.show_id = s.id AND c.entry = 0 AND c.source = 'ddd'
-    WHERE s.tracked = 1 AND s.tracking_space = 'tv'"""
+    WHERE s.tracked = 1"""
 
 
 def _ddd_due(conn) -> list:
-    """Airing, to come, then the rest still to watch. Finished titles wait for their page."""
+    """Airing, to come, then the rest still to watch; anime after all the others, since AniList
+    and MAL have spoken of it (user 2027-01-02). Finished titles wait for their page."""
     at = util.utc_iso_offset
     rows = conn.execute(f"""
         SELECT * FROM (SELECT t.*, CASE
@@ -251,10 +254,10 @@ def _ddd_due(conn) -> list:
             WHEN NOT t.movie AND NOT EXISTS (SELECT 1 FROM episode e WHERE e.show_id = t.id
                 AND e.season > 0 AND e.air_date_utc < :now) THEN 1
             ELSE 2 END AS grp
-            FROM ({_TV} AND s.status IN ('watching', 'planned')) t JOIN show s ON s.id = t.id)
+            FROM ({_TITLES} AND s.status IN ('watching', 'planned')) t JOIN show s ON s.id = t.id)
         WHERE (imdb IS NOT NULL OR tmdb IS NOT NULL) AND (checked_at IS NULL
             OR checked_at < CASE grp WHEN 0 THEN :airing ELSE :rest END)
-        ORDER BY grp, checked_at IS NOT NULL, checked_at, id""", {
+        ORDER BY anime, grp, checked_at IS NOT NULL, checked_at, id""", {
         "m30": at(-30)[:10], "p30": at(30)[:10], "m14": at(-14), "p14": at(14), "now": at(0),
         "airing": at(-AIRING_DAYS), "rest": at(-REST_DAYS)}).fetchall()
     return rows
@@ -387,11 +390,11 @@ def wanted(conn, show_id: str, hours: float | None = None) -> dict | None:
     cfg = config.get_current()
     seen = {(r["source"], r["entry"]): r["checked_at"] for r in conn.execute(
         "SELECT * FROM content_badge_check WHERE show_id = ?", (show_id,))}
-    tv = conn.execute(_TV + " AND s.id = ?", (show_id,)).fetchone()
+    title = conn.execute(_TITLES + " AND s.id = ?", (show_id,)).fetchone()
     want: dict = {}
-    if tv and cfg.doesthedogdie_api_key and (tv["imdb"] or tv["tmdb"]) and old(
+    if title and cfg.doesthedogdie_api_key and (title["imdb"] or title["tmdb"]) and old(
             seen.get(("ddd", 0)), ONCE_MORE_DAYS):
-        want["ddd"] = dict(tv)
+        want["ddd"] = dict(title)
     always = 10 ** 5  # asked once; again only by the button
     for r in _entries(conn, show_id):
         for source, entry in (("anilist", r["anilist_id"]), ("mal", r["mal_id"])):

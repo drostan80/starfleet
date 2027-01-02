@@ -218,3 +218,19 @@ def test_what_airs_now_comes_first_among_anime(conn):  # noqa: F811
         assert [d[0] for d in places._anime_due(conn)] == want
     finally:
         places._ids = before
+
+
+def test_anime_is_asked_too_and_the_votes_add_to_the_others(conn):  # noqa: F811
+    conn.execute("INSERT INTO show_external_id (show_id, service, external_id, url, created_at)"
+                 " VALUES (?, 'imdb', 'tt9', '', '')", (S,))
+    _show(conn, "s-tv0001", "watching", imdb="tt8")
+    _ep(conn, S, 1)  # the anime airs now, and still comes after the other
+    assert [r["id"] for r in content_badges._ddd_due(conn)] == ["s-tv0001", S]
+    content_badges.store(conn, S, 1, "anilist", [
+        ("sexual_violence", "sexual assault", None, content_badges.ON)])
+    content_badges.store(conn, S, 0, "ddd", content_badges.from_ddd(
+        {182: _t(22, 2, "Implied"), 167: _t(30, 2)}))
+    got = _of(conn)
+    assert list(got) == ["sexual_violence", "flashing"] and not got["sexual_violence"]["pale"]
+    (reason,) = got["sexual_violence"]["reasons"]
+    assert reason["level"] == "implied" and reason["sources"] == ["anilist", "ddd"]

@@ -31,11 +31,12 @@ def line(name, wanted, have):
 
 
 entries = cb._entries(c)
+TITLES = getattr(cb, "_TITLES", None) or cb._TV  # v0.4.78 and before: films and TV only
 for source, column in (("anilist", "anilist_id"), ("mal", "mal_id")):
     line(f"badges {source}", [(r["show_id"], r[column]) for r in entries if r[column]],
          done.get(source, set()))
 line("badges ddd", [(r["id"], 0) for r in c.execute(
-    cb._TV + " AND s.status IN ('watching', 'planned')") if r["imdb"] or r["tmdb"]],
+    TITLES + " AND s.status IN ('watching', 'planned')") if r["imdb"] or r["tmdb"]],
     done.get("ddd", set()))
 line("badges tmdb films", [(r[0], 0) for r in c.execute(
     "SELECT s.id FROM show s JOIN show_external_id x ON x.show_id = s.id AND x.service = 'tmdb'"
