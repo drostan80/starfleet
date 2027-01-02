@@ -3,6 +3,14 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.78 — 2027-01-02
+
+- Real places: under the synopsis, a button opens a map and a list. For anime, the spots fans found, with the episode and usually a
+  picture; for films and TV, where they were filmed. Those of episodes you have not watched wait until you ask.
+- Stats: "Places you have seen", a world map of everything you watched, at the bottom. Anime places fill in over about three days.
+- Placeholder episodes whose air time had changed could not be removed when TheTVDB dropped or replaced them.
+- Badges set by hand follow when two shows are merged, and are part of the export.
+
 ## v0.4.77 — 2027-01-02
 
 - Badges: small icons for what is in a show or film (sexual violence, porn, full gore, psychological, erotic, nudity, violence, ecchi,
