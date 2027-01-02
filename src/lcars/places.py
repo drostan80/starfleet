@@ -18,7 +18,7 @@ from pathlib import Path
 
 import httpx
 
-from lcars import list_page, util
+from lcars import content_badges, list_page, util
 
 log = logging.getLogger(__name__)
 
@@ -161,13 +161,14 @@ def store(conn, show_id: str, source: str, entry: int, places: list[dict]) -> No
 
 
 def _anime_due(conn) -> list[tuple[str, int, int]]:
-    """(show, entry, Bangumi id): what is being watched, then watched, then the rest. A finished
+    """(show, entry, Bangumi id): what airs now, what is being watched, then watched,
+    then the rest. A finished
     show is asked once; the others every four weeks, since spots come as it airs."""
     ids, old = _bangumi(), util.utc_iso_offset(-AGAIN_DAYS)
     seen = {(r[0], r[1]): r[2] for r in conn.execute(
         "SELECT show_id, entry, checked_at FROM place_check WHERE source = 'anitabi'")}
     order = {"watching": 0, "completed": 1, "paused": 2, "planned": 3}
-    found = {}
+    found, now = {}, content_badges.airing(conn)
     for show_id, status, anilist, mal in conn.execute(
             "SELECT s.id, s.status, z.anilist_id, z.mal_id FROM show s JOIN season z"
             " ON z.show_id = s.id WHERE s.tracked = 1 AND s.status <> 'skipped'"
@@ -181,7 +182,8 @@ def _anime_due(conn) -> list[tuple[str, int, int]]:
         entry = anilist or -(mal or 0)
         at = seen.get((show_id, entry))
         if bangumi and (at is None or (at < old and status in ("watching", "planned"))):
-            found[(show_id, entry)] = (order.get(status, 4), at or "", show_id, entry, bangumi)
+            turn = -1 if show_id in now else order.get(status, 4)
+            found[(show_id, entry)] = (turn, at or "", show_id, entry, bangumi)
     return [f[2:] for f in sorted(found.values())]
 
 

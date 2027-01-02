@@ -280,22 +280,33 @@ def _entries(conn, show_id: str | None = None) -> list:
         args * 2).fetchall()
 
 
+def airing(conn) -> set[str]:
+    """The shows to watch with an episode in the two weeks before or after today: the user's first
+    in every fill (2027-01-02)."""
+    return {r[0] for r in conn.execute(
+        "SELECT DISTINCT s.id FROM show s JOIN episode e ON e.show_id = s.id WHERE s.tracked = 1"
+        " AND s.status IN ('watching', 'planned') AND e.season > 0"
+        " AND e.air_date_utc BETWEEN ? AND ?",
+        (util.utc_iso_offset(-14), util.utc_iso_offset(14)))}
+
+
 def _anime_due(conn, source: str) -> list[tuple[str, int]]:
-    """Never asked, or still to be watched and asked four weeks ago."""
+    """Never asked, or still to be watched and asked four weeks ago; what airs now first."""
     column = "anilist_id" if source == "anilist" else "mal_id"
     seen = {(r[0], r[1]): r[2] for r in conn.execute(
         "SELECT show_id, entry, checked_at FROM content_badge_check WHERE source = ?", (source,))}
     status = dict(conn.execute("SELECT id, status FROM show").fetchall())
-    old = util.utc_iso_offset(-REST_DAYS)
+    old, now = util.utc_iso_offset(-REST_DAYS), airing(conn)
     out = []
     for r in _entries(conn):
         if (entry := r[column]) is None:
             continue
         at = seen.get((r["show_id"], entry))
         if at is None or (at < old and status[r["show_id"]] in ("watching", "planned")):
-            out.append((status[r["show_id"]] not in ("watching", "planned"), at is not None,
+            out.append((r["show_id"] not in now,
+                        status[r["show_id"]] not in ("watching", "planned"), at is not None,
                         r["show_id"], entry))
-    return [(s, e) for _, _, s, e in sorted(out)]
+    return [(s, e) for *_, s, e in sorted(out)]
 
 
 def fill_steps(conn):

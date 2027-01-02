@@ -198,3 +198,23 @@ def test_an_hour_of_the_anime_fill(conn, monkeypatch):  # noqa: F811
     conn.execute("UPDATE content_badge_check SET checked_at = ?", (util.utc_iso_offset(-29),))
     conn.execute("UPDATE show SET status = 'completed'")
     assert pieces.all_at_once(content_badges.fill_steps(conn))["filled"] == 0  # once is enough
+
+
+def test_what_airs_now_comes_first_among_anime(conn):  # noqa: F811
+    from lcars import places
+
+    for n, (sid, status, days) in enumerate((("s-aaa001", "watching", -400),
+                                             ("s-bbb001", "completed", -400),
+                                             ("s-zzz001", "planned", 3)), 50):
+        _show(conn, sid, status, space="anime")
+        _ep(conn, sid, days)
+        conn.execute("INSERT INTO season (id, show_id, season_number, kind, source, status,"
+                     " anilist_id, created_at, updated_at) VALUES (?, ?, 1, 'tvdb_season',"
+                     " 'manual', ?, ?, '', '')", ("z-" + sid[2:], sid, status, n))
+    want = ["s-zzz001", "s-aaa001", "s-bbb001"]
+    assert [s for s, _ in content_badges._anime_due(conn, "anilist")] == want
+    places._ids, before = {"anilist": {"50": 1, "51": 2, "52": 3}, "mal": {}}, places._ids
+    try:
+        assert [d[0] for d in places._anime_due(conn)] == want
+    finally:
+        places._ids = before
