@@ -534,6 +534,12 @@ class LcarsClient:
             "mutation { fillShowFacts { filled remaining } }", timeout=300.0)
         return data["fillShowFacts"]
 
+    async def fill_content_badges(self) -> dict:
+        """What is in the shows and films (fillContentBadges), an hour's share per call."""
+        data = await self._query(
+            "mutation { fillContentBadges { filled remaining } }", timeout=300.0)
+        return data["fillContentBadges"]
+
     async def poll_show_merges(self) -> dict:
         """§5.0, B.14 — the cross-service show-duplicate *discovery*
         sweep (pollShowMerges): fuzzy title match every tracked

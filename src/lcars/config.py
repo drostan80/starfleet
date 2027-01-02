@@ -184,6 +184,10 @@ class Config:
     tvdb_api_key: str | None = None
     # fanart.tv — banners and backgrounds (fanart_client.py); optional.
     fanart_api_key: str | None = None
+    # Does the Dog Die (ddd_client.py): the hourly fill and pages opened; the refresh button's own.
+    # One allowance for both, whatever the key.
+    doesthedogdie_api_key: str | None = None
+    doesthedogdie_refresh_api_key: str | None = None
     # B.10 — mal_client_secret is genuinely optional even once configured
     # (module docstring above); mal_access_token/mal_refresh_token are
     # LCARS's own, minted via `lcars mal-login` (cli.py) and kept fresh by
@@ -309,6 +313,9 @@ def load_config(config_path: Path = CONFIG_PATH) -> Config:
             cfg.tmdb_api_key = parser["lcars"].get("tmdb_api_key", fallback=None)
             cfg.tvdb_api_key = parser["lcars"].get("tvdb_api_key", fallback=None)
             cfg.fanart_api_key = parser["lcars"].get("fanart_api_key", fallback=None)
+            cfg.doesthedogdie_api_key = parser["lcars"].get("doesthedogdie_api_key", fallback=None)
+            cfg.doesthedogdie_refresh_api_key = parser["lcars"].get(
+                "doesthedogdie_refresh_api_key", fallback=None)
             cfg.list_adds_enabled = parser["lcars"].getboolean("list_adds_enabled", fallback=False)
             cfg.list_intake_enabled = parser["lcars"].getboolean(
                 "list_intake_enabled", fallback=False)
@@ -375,6 +382,10 @@ def load_config(config_path: Path = CONFIG_PATH) -> Config:
     cfg.tmdb_api_key = _resolve_secret(cfg.tmdb_api_key, "LCARS_TMDB_API_KEY")
     cfg.tvdb_api_key = _resolve_secret(cfg.tvdb_api_key, "LCARS_TVDB_API_KEY")
     cfg.fanart_api_key = _resolve_secret(cfg.fanart_api_key, "LCARS_FANART_API_KEY")
+    cfg.doesthedogdie_api_key = _resolve_secret(
+        cfg.doesthedogdie_api_key, "LCARS_DOESTHEDOGDIE_API_KEY")
+    cfg.doesthedogdie_refresh_api_key = _resolve_secret(
+        cfg.doesthedogdie_refresh_api_key, "LCARS_DOESTHEDOGDIE_REFRESH_API_KEY")
     cfg.mal_client_id = _resolve_secret(cfg.mal_client_id, "LCARS_MAL_CLIENT_ID")
     cfg.mal_client_secret = _resolve_secret(cfg.mal_client_secret, "LCARS_MAL_CLIENT_SECRET")
     cfg.mal_access_token = _resolve_secret(cfg.mal_access_token, "LCARS_MAL_ACCESS_TOKEN")

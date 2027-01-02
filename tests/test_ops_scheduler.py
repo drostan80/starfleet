@@ -178,6 +178,9 @@ class _FakeClient:
     async def poll_anilist_activity(self) -> dict:
         return self._anilist_activity_result
 
+    async def fill_content_badges(self) -> dict:
+        return {"filled": 0, "remaining": 0}
+
     async def fill_show_facts(self) -> dict:
         return {"filled": 0, "remaining": 0}
 

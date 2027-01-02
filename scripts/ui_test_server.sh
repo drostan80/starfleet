@@ -37,13 +37,14 @@ RK=$(ssh $TINY 'sqlite3 -readonly /opt/appdata/maintainerr/maintainerr.sqlite "s
 JK=$(ssh $TINY 'cat /opt/appdata/lcars/secrets/jellyfin_api_key' | tr -d '[:space:]')
 MK=$(ssh $TINY 'docker exec lcars python -c "from lcars import config; print(config.load_config().tmdb_api_key or str())"')
 VK=$(ssh $TINY 'docker exec lcars python -c "from lcars import config; print(config.load_config().tvdb_api_key or str())"')
+DK=$(ssh $TINY 'docker exec lcars python -c "import configparser,pathlib; p=configparser.ConfigParser(interpolation=None); p.read(pathlib.Path.home()/\".config/starfleet/lcars/lcars.ini\"); print(p[\"lcars\"].get(\"doesthedogdie_api_key\", str()))"')
 export LCARS_DB_PATH=$DB LCARS_WEB_ROOT="$(pwd)/ui/src" LCARS_EXTERNAL_WRITES=capture \
   LCARS_AUTOMATION_FROZEN=0 \
   LCARS_ANILIST_ACCESS_TOKEN= LCARS_MAL_ACCESS_TOKEN= \
   LCARS_SONARR_URL=http://192.168.1.77:8989 LCARS_SONARR_API_KEY="$SK" \
   LCARS_RADARR_URL=http://192.168.1.77:7878 LCARS_RADARR_API_KEY="$RK" \
   LCARS_JELLYFIN_URL=http://192.168.1.77:8096 LCARS_JELLYFIN_USER=media LCARS_JELLYFIN_API_KEY="$JK" \
-  LCARS_TMDB_API_KEY="$MK" LCARS_TVDB_API_KEY="$VK"
+  LCARS_TMDB_API_KEY="$MK" LCARS_TVDB_API_KEY="$VK" LCARS_DOESTHEDOGDIE_API_KEY="$DK"
 unset LCARS_BEARER_TOKEN
 echo "3/4 fill in the Jellyfin ids (reads only)"
 .venv/bin/python - <<PY

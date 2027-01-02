@@ -9,12 +9,12 @@
  * - Month: prev/next step by a month; the grid is whole Mon–Sun weeks around the month
  */
 
-import './score-ask.js?v=13';
+import './score-ask.js?v=14';
 import { getConfig, requireConfig, bootstrapConfig, rewriteHost, applyAppName } from './config.js?v=7';
-import { takeWatchBack } from './unwatch.js?v=20';
-import { gql, fetchEpisodesInRange, addWatchEvent, setStatus, getShowArtAssets } from './api.js?v=49';
-import { openArtPicker } from './art-picker.js?v=26';
-import { airEditable } from './air-edit.js?v=12';
+import { takeWatchBack } from './unwatch.js?v=21';
+import { gql, fetchEpisodesInRange, addWatchEvent, setStatus, getShowArtAssets } from './api.js?v=50';
+import { openArtPicker } from './art-picker.js?v=27';
+import { airEditable } from './air-edit.js?v=13';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_5 as STATUSES, STATUS_LABELS, STATUS_CLASS, STATUS_COLOR,
@@ -27,7 +27,7 @@ import {
   registerHelpers, buildCardV2, buildBannerRow, buildBannerGroup, buildBannerTile, patchBannerRows,
   markSeasonEnds, detailsOpen, setBannerImage, bannerFor,
 } from './cards-v2.js?v=26';
-import { createSpotlight } from './spotlight.js?v=13';
+import { createSpotlight } from './spotlight.js?v=14';
 
 /* ── Constants ────────────────────────────────────────────── */
 

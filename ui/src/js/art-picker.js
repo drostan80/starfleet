@@ -6,7 +6,7 @@
  */
 
 import { ask } from './dialog.js?v=2';
-import { fetchShowArt, selectArtAsset, addManualArtUrl, deleteArtAsset } from './api.js?v=49';
+import { fetchShowArt, selectArtAsset, addManualArtUrl, deleteArtAsset } from './api.js?v=50';
 
 /* ── Helpers ─────────────────────────────────────────────── */
 

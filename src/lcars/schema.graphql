@@ -296,7 +296,30 @@ enum ResolvedByClient {
 # 5.1 show
 # ---------------------------------------------------------------------------
 
+"A rough sign of what is in a show or film (content_badges.py)."
+type ContentBadge {
+  key: String!
+  label: String!
+  "Only implied, say those who know: a paler icon."
+  pale: Boolean!
+  byHand: Boolean!
+  reasons: [ContentReason!]!
+}
+
+type ContentReason {
+  reason: String!
+  "The source's own word for how strong it is."
+  level: String
+  spoiler: Boolean!
+  "anilist, mal, ddd (Does the Dog Die: credit it wherever this shows), tmdb, wikidata"
+  sources: [String!]!
+}
+
 type Show {
+  "All its seasons together, the heaviest first."
+  contentBadges: [ContentBadge!]!
+  "Not asked yet, or too long ago: lookUpContentBadges would ask."
+  contentUnknown: Boolean!
   id: ID!
   mediaShape: MediaShape!
   trackingSpace: TrackingSpace!
@@ -2638,6 +2661,12 @@ type Mutation {
   fillFilmDates: FilmDatesResult!
   "Length and genres for TV shows and films that have none, a batch per call (show_facts.py). Ops calls it hourly."
   fillShowFacts: FilmDatesResult!
+  "What is in the shows and films, an hour's share of each source (content_badges.py). Ops calls it hourly."
+  fillContentBadges: FilmDatesResult!
+  "Asks what is not known of one show, or too old. Called when its page opens."
+  lookUpContentBadges(showId: ID!): Show!
+  "Puts a badge on or takes it off by hand; without `shown`, back to what the sources say."
+  setContentBadge(showId: ID!, badge: String!, shown: Boolean): Show!
 
   """
   NEXT_UP.md, 2026-09-19 — "faster list-page cover art" catch-up pass:

@@ -12,10 +12,11 @@
  * Choosing a picture here never touches the art LCARS has selected: there, a background and the
  * show's banner are one choice, so it would replace the banner on every page.
  */
-import { gql, fetchEpisodesInRange, setScore, setSeasonScore } from './api.js?v=49';
+import { gql, fetchEpisodesInRange, setScore, setSeasonScore } from './api.js?v=50';
+import { badgeRow, credit, lookUp, smallBadges } from './badges.js?v=1';
 import { buildBar } from './cards-v2.js?v=26';
 import { minutesOf } from './minutes.js?v=1';
-import { getKeep, setKeep } from './keep.js?v=21';
+import { getKeep, setKeep } from './keep.js?v=22';
 import { parseScore, wheelScore } from './score-input.js?v=1';
 import { plainText } from './plain-text.js?v=1';
 
@@ -40,6 +41,7 @@ const SHOW_QUERY = `
     show(id: $id) {
       id displayTitle titleEnglish status score mediaShape trackingSpace durationMinutes
       watchedEpisodeCount totalEpisodes synopsis genresRaw
+      contentUnknown contentBadges { key label pale byHand reasons { reason level spoiler sources } }
       studioCredits(first: 5) { edges { node { studio { name } } } }
       artAssets { id seasonId kind url language }
       externalIds(first: 20) { edges { node { service externalId url } } }
@@ -113,6 +115,8 @@ export function createSpotlight(H) {
   let readingBack = null;              // the promise of the past being read
   let unfolded = null;                 // the show whose long description is open
   let loadingArt = null;               // the picture on its way
+  let dogs = null;                     // the credit over the list, when its icons need one
+  const asked = new Set();             // shows whose content was looked up in this visit
   let sizes = null;                    // watches how high the menu and the list's bar are
   const lastArt = new Map();           // show id → the picture it had last time
   const keeps = new Map();             // show id → kept or not (null: not in Sonarr/Radarr)
@@ -220,7 +224,10 @@ export function createSpotlight(H) {
       });
       shot.append(play);
     }
-    r.append(pick, top, shot, el('div', 'spot-title', english(ep.show)));
+    const name = el('div', 'spot-name'), content = smallBadges(ep.show);
+    name.append(el('div', 'spot-title', english(ep.show)));
+    if (content) name.append(content);
+    r.append(pick, top, shot, name);
     r.classList.toggle('seen', row.eps.every((x) => x.state === 'WATCHED'));
     r.addEventListener('click', () => select(main, true));
     return r;
@@ -254,6 +261,7 @@ export function createSpotlight(H) {
     earlier.hidden = from <= FLOOR;
     earlier.textContent = `Earlier than ${H.fmtShortDate(new Date(from))}`;
     list.querySelectorAll('.spot-row').forEach((r) => seen.observe(r));
+    dogs.hidden = !list.querySelector('.cb-small[data-ddd="1"]');
     mark();
     if (filtered && inView) centre(todayBox);
     else {
@@ -712,7 +720,11 @@ export function createSpotlight(H) {
     if (studios.length) two.push(studios.join(', '));
     const first = Math.min(...detail.episodes.filter((e) => e.season > 0 || isMovie(ep)).map((e) => timeOf(e) ?? Infinity));
     if (Number.isFinite(first)) two.push(`${first <= Date.now() ? 'started' : 'starts'} ${H.fmtShortDate(new Date(first))}`);
-    box.append(el('p', 'spot-line', two.join(' · ')));
+    box.append(el('p', 'spot-line', two.join(' · ')), badgeRow(show, () => drawDetail()));
+    if (show.contentUnknown && !asked.has(show.id)) { // once per visit
+      asked.add(show.id);
+      lookUp(show).then((changed) => { if (changed && detail?.show === show) drawDetail(); });
+    }
     if (show.synopsis) {
       const text = el('p', 'spot-synopsis', plainText(show.synopsis)), more = el('button', 'spot-more');
       more.type = 'button';
@@ -819,7 +831,9 @@ export function createSpotlight(H) {
     earlier.type = 'button';
     earlier.addEventListener('click', readBack);
     list.addEventListener('scroll', () => { if (list.scrollTop < 300) readBack(); }, { passive: true });
-    side.append(head, list);
+    dogs = credit([{ reasons: [{ sources: ['ddd'] }] }]);
+    dogs.hidden = true;
+    side.append(head, dogs, list);
     root.append(pane, side);
     container.replaceChildren(root);
     // one above the other, the bar with these buttons stays under the menu: how high both are

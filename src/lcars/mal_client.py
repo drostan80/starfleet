@@ -193,10 +193,16 @@ _ANIME_DETAIL_FIELDS = (
 )
 
 
+def fetch_content(mal_id: int, client_id: str, client: httpx.Client | None = None) -> dict | None:
+    """Genres and rating of one entry (content_badges.py)."""
+    return fetch_anime_details(mal_id, client_id, client, fields="genres,rating")
+
+
 def fetch_anime_details(
     mal_id: int,
     client_id: str,
     client: httpx.Client | None = None,
+    fields: str = _ANIME_DETAIL_FIELDS,
 ) -> dict | None:
     """Public metadata for one anime — `GET /v2/anime/{id}?fields=...`,
     authenticated by `X-MAL-CLIENT-ID` header only (no user OAuth token
@@ -225,7 +231,7 @@ def fetch_anime_details(
     try:
         try:
             response = client.get(
-                f"{API_BASE_URL}/anime/{mal_id}?fields={_ANIME_DETAIL_FIELDS}",
+                f"{API_BASE_URL}/anime/{mal_id}?fields={fields}",
                 headers={"X-MAL-CLIENT-ID": client_id},
             )
         except LOST as e:

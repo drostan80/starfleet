@@ -27,6 +27,7 @@ import sqlite3
 import urllib.parse
 import uuid
 
+import httpx
 from ariadne import EnumType, MutationType, ObjectType, QueryType, SubscriptionType
 from graphql import GraphQLError
 
@@ -42,6 +43,7 @@ from lcars import (
     browse,
     browse_tmdb,
     config,
+    content_badges,
     db,
     episode_movie_link,
     events,
@@ -1678,6 +1680,16 @@ def _computed_display_title(show) -> str:
     return override or show[f"title_{show['primary_title']}"]
 
 
+@show_type.field("contentBadges")
+def resolve_content_badges(obj, info):
+    return content_badges.of_show(db.get_connection(), obj["id"])
+
+
+@show_type.field("contentUnknown")
+def resolve_content_unknown(obj, info):
+    return content_badges.wanted(db.get_connection(), obj["id"]) is not None
+
+
 @show_type.field("displayTitle")
 def resolve_display_title(obj, info):
     return _computed_display_title(obj)
@@ -3165,6 +3177,44 @@ async def resolve_fill_show_facts(_, info):
     """Lengths and genres of TV shows and films without (show_facts.py), a batch per call."""
     conn = db.get_connection()
     return await pieces.run(conn, "fillShowFacts", show_facts.fill_steps(conn))
+
+
+@mutation.field("fillContentBadges")
+async def resolve_fill_content_badges(_, info):
+    """An hour's share of the content badges (content_badges.py)."""
+    conn = db.get_connection()
+    if content_badges.bechdel_due(conn):
+        try:
+            content_badges.store_bechdel(
+                conn, await asyncio.to_thread(content_badges.fetch_bechdel))
+        except (httpx.HTTPError, ValueError, KeyError) as e:
+            log.warning("badges: Wikidata: %s", e)
+    return await pieces.run(conn, "fillContentBadges", content_badges.fill_steps(conn))
+
+
+@mutation.field("lookUpContentBadges")
+async def resolve_look_up_content_badges(_, info, show_id):
+    """A page opened: what is not known yet, or too old, is asked now."""
+    conn = db.get_connection()
+    _require_show(conn, show_id)
+    want = content_badges.wanted(conn, show_id)
+    if want:
+        for found in await asyncio.to_thread(content_badges.ask, want):
+            content_badges.store(conn, show_id, *found)
+        conn.commit()
+    return _get_show(conn, show_id)
+
+
+@mutation.field("setContentBadge")
+def resolve_set_content_badge(_, info, show_id, badge, shown=None):
+    conn = db.get_connection()
+    _require_show(conn, show_id)
+    try:
+        content_badges.set_by_hand(conn, show_id, badge, shown)
+    except ValueError as e:
+        raise GraphQLError(str(e)) from None
+    conn.commit()
+    return _get_show(conn, show_id)
 
 
 @mutation.field("reconcileEpisodeMovieLinks")

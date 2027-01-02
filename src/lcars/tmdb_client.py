@@ -93,6 +93,10 @@ class TmdbClient:
             return self._get(f"movie/{tmdb_id}")
         return self._get(f"tv/{tmdb_id}", params={"append_to_response": "season/1"})
 
+    def movie_keywords(self, tmdb_id: int) -> set[str]:
+        return {k["name"] for k in (self._get(f"movie/{tmdb_id}/keywords") or {}).get("keywords")
+                or []}
+
     def movie_release_date(self, tmdb_id: int) -> str | None:
         """The film's release day (`YYYY-MM-DD`), None when TMDB has none yet."""
         return (self._get(f"movie/{tmdb_id}") or {}).get("release_date") or None

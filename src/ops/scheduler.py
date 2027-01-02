@@ -350,6 +350,7 @@ async def run_daily_and_weekly_once(client: LcarsClient) -> int:
     tvdb_backfill = await run_tvdb_backfill_once(client)
     film_dates = await run_film_dates_once(client)
     show_facts = await run_show_facts_once(client)
+    content_badges = await run_content_badges_once(client)
     # pollSeasonSubdivision left this tick 2026-12-23: it asked AniList about every season (66 s,
     # the site frozen meanwhile) for a count nothing reads since 10-05 (`lcars rulecheck` R1.11w).
     # score_sync re-enabled 2026-09-20 — was paused 2026-09-12 over a false-
@@ -385,6 +386,7 @@ async def run_daily_and_weekly_once(client: LcarsClient) -> int:
         + tvdb_backfill
         + film_dates
         + show_facts
+        + content_badges
         + score_sync
         + identity_mismatch
     )
@@ -419,6 +421,15 @@ async def run_show_facts_once(client: LcarsClient) -> int:
         return (await client.fill_show_facts())["filled"]
     except Exception:
         logger.exception("show_facts: failed, will retry next tick")
+        return 0
+
+
+async def run_content_badges_once(client: LcarsClient) -> int:
+    """One batch of content badges, same as the film dates above."""
+    try:
+        return (await client.fill_content_badges())["filled"]
+    except Exception:
+        logger.exception("content_badges: failed, will retry next tick")
         return 0
 
 

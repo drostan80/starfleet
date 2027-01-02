@@ -23,29 +23,30 @@ import {
   linkShowExternalId, unlinkShowExternalId, refreshShowMetadata,
   setEpisodeNumber, splitSeason, setDisplayTitle, searchAniList,
   amendShowArrLink, linkAniDb, gql,
-} from './api.js?v=49';
+} from './api.js?v=50';
 import {
   fmtEpBadge, availState, showBanner, hideBanner, launchMpv, episodeCtx,
   onStatusChange, airChangeBadge, isDateOnly,
-} from './calendar.js?v=104';
+} from './calendar.js?v=105';
 import { buildWatchedToggle, loadShowWatched } from './watched-toggle.js?v=1';
 import {
   buildStatusBtn, refreshStatusBtn,
   STATUSES_6, STATUS_LABELS, withConfirmation, STATUS_ICON_CLASS,
 } from './status-picker.js?v=4';
-import { renderKeepBadge, remindKeep } from './keep.js?v=21';
+import { renderKeepBadge, remindKeep } from './keep.js?v=22';
+import { badgeRow, lookUp } from './badges.js?v=1';
 import { SVC_ICONS, _mpvSvg, _jellyfinSvg, _downloadSvg } from './icons.js?v=18';
 import { startDownload } from './downloads.js?v=7';
 import { fmtMinutes, minutesOf } from './minutes.js?v=1';
-import { openRemoval } from './remove.js?v=14';
-import { syncPart } from './sync.js?v=9';
+import { openRemoval } from './remove.js?v=15';
+import { syncPart } from './sync.js?v=10';
 import { ask, askFields, askFor } from './dialog.js?v=2';
 import { plainText } from './plain-text.js?v=1';
-import { takeWatchBack } from './unwatch.js?v=20';
-import { openArtPicker } from './art-picker.js?v=26';
-import { openAirEditor, airEditable } from './air-edit.js?v=12';
+import { takeWatchBack } from './unwatch.js?v=21';
+import { openArtPicker } from './art-picker.js?v=27';
+import { openAirEditor, airEditable } from './air-edit.js?v=13';
 import { planCards } from './season-order.js?v=1';
-import { finder, searchLink, SEARCHED } from './ext-search.js?v=2';
+import { finder, searchLink, SEARCHED } from './ext-search.js?v=3';
 
 /* ── Constants ───────────────────────────────────────────── */
 
@@ -1169,6 +1170,13 @@ function renderHero(show, root, cfg) {
     detailsRow.appendChild(el('span', 'sp-detail-item', detailItems[i]));
   }
   header.appendChild(detailsRow);
+
+  // What is in it
+  const content = el('div');
+  const drawContent = () => content.replaceChildren(badgeRow(show, drawContent));
+  drawContent();
+  header.appendChild(content);
+  lookUp(show).then((changed) => { if (changed) drawContent(); });
 
   // Show-level external IDs (inline badges — editable)
   const extRow = el('div', 'sp-ext-inline');

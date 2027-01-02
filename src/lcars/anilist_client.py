@@ -432,6 +432,15 @@ def fetch_media_statuses(anilist_ids, client: httpx.Client | None = None) -> dic
     return out
 
 
+def fetch_content(anilist_ids: list[int], client: httpx.Client | None = None) -> dict[int, dict]:
+    """{id: {isAdult, genres, tags}} of up to 50 entries, in one call (content_badges.py)."""
+    data = _graphql_request(
+        "query($ids: [Int]) { Page(perPage: 50) { media(id_in: $ids, type: ANIME) {"
+        " id isAdult genres tags { name rank } } } }",
+        {"ids": anilist_ids[:50]}, token=None, client=client)
+    return {m["id"]: m for m in (data.get("Page") or {}).get("media") or []}
+
+
 def search_media(query: str, client: httpx.Client | None = None) -> list[dict]:
     """Search AniList's anime catalog by title — public, no auth needed.
 

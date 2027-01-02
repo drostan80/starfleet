@@ -19,6 +19,7 @@ import time
 from lcars import (
     air_sources,
     anidb,
+    content_badges,
     freeze,
     metadata,
     numbering,
@@ -122,6 +123,18 @@ def refresh_show_data(conn, show_id: str) -> dict:
             except Exception as e:
                 log.exception("refresh %s: Syoboi step failed", show_id)
                 step("Syoboi", False, str(e))
+
+    try:
+        want = content_badges.wanted(conn, show_id, hours=24)
+        found = content_badges.ask(want, button=True) if want else []
+        for row in found:
+            content_badges.store(conn, show_id, *row)
+        conn.commit()
+        if found:
+            step("Content badges", True, "read again")
+    except Exception as e:
+        log.exception("refresh %s: content badges failed", show_id)
+        step("Content badges", False, str(e))
 
     if anime:  # the next episodes TVDB doesn't list yet, from Syoboi's numbered broadcasts
         try:

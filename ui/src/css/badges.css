@@ -1,0 +1,51 @@
+/* Content badges (js/badges.js). Their colours mean something: the same in every design, light or dark. */
+.cb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cb { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 12px 0 9px; border: 1px solid; border-radius: 6px;
+  font: 600 14px/1 var(--font-ui); white-space: nowrap; text-shadow: none; }
+button.cb { cursor: pointer; }
+button.cb:hover { filter: brightness(1.18); }
+.cb:focus-visible, .cb-edit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cb-icon { display: inline-flex; font-size: 13px; }
+.cb-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cb-ecchi { color: #ffc2dc; border-color: #8f5f76; background: #2a1a22; }
+.cb-nudity { color: #ff9cc8; border-color: #a5577f; background: #3a1a2a; }
+.cb-erotic { color: #fff; border-color: #d63384; background: #a82565; }
+.cb-porn { color: #fff; border-color: #c77dff; background: #7b2cbf; }
+.cb-violence { color: #ffc09a; border-color: #94674c; background: #2e1d14; }
+.cb-gore { color: #fff; border-color: #e5383b; background: #a4161a; }
+.cb-psychological { color: #b9d4ff; border-color: #6c84ab; background: #16243c; }
+.cb-sexual_violence { color: #1a1206; border-color: #ffd60a; background: #f5b800; }
+.cb-flashing { color: #ffe97a; border-color: #94852f; background: #2b270c; }
+.cb-sad { color: #a9c1ff; border-color: #4c63a8; background: #0b1230; }
+.cb-happy { color: #9cf0b4; border-color: #3f8f58; background: #0f2a18; }
+.cb-after_credits, .cb-bechdel { color: #dcdce2; border-color: #66666f; background: #202127; }
+.cb.pale { border-style: dashed; background: #201c10; }
+.cb-sexual_violence.pale { color: #ffd75e; border-color: #a78a2c; }
+.cb-none { color: var(--muted); font-size: 14px; }
+.cb-edit { min-width: 34px; min-height: 34px; border: 1px dashed var(--border); border-radius: 6px; background: none; color: var(--muted);
+  font: 600 16px/1 var(--font-ui); cursor: pointer; }
+.cb-edit:hover { color: var(--text); border-color: var(--muted); }
+.cb-credit { color: var(--muted); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.cb-credit:hover { color: var(--text); }
+
+.cb-small { display: inline-flex; flex: none; gap: 5px; }
+.cb-small .cb { min-height: 26px; min-width: 28px; padding: 0 5px; justify-content: center; }
+.cb-small .cb-icon { font-size: 11px; }
+.cb-small svg { width: 16px; height: 16px; }
+.sp-body .cb-row, .sp-header .cb-row { margin: 10px 0 4px; }
+
+.cb-reasons { list-style: none; margin: 12px 0; padding: 0; }
+.cb-reasons li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--border); }
+.cb-what { font-size: 16px; font-weight: 600; }
+.cb-level { margin-left: 10px; color: var(--muted); font-size: 14px; font-weight: 400; }
+.cb-from { color: var(--muted); font-size: 13px; }
+.cb-spoiler { min-height: 34px; padding: 0 12px; border: 1px dashed var(--border); border-radius: 6px; background: none; color: var(--text); font: 500 14px/1 var(--font-ui); cursor: pointer; }
+.cb-error { color: #ff8f8f; }
+
+/* Spotlight */
+.spot-show .cb-row { margin: 12px 0 4px; }
+.spot-row .spot-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.spot-row .spot-name .spot-title { margin-top: 0; min-width: 0; }
+.spot-side > .cb-credit { padding: 0 20px 8px; }
+.spot-side > .cb-credit[hidden] { display: none; }
+@media (max-width: 900px) { .spot-side > .cb-credit { padding-inline: 16px; } }

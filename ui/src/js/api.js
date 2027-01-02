@@ -116,6 +116,7 @@ const CALENDAR_SHOWS_QUERY = `
       id displayTitle titleEnglish status score mediaShape trackingSpace tracked
       totalEpisodes posterUrl bannerUrl watchedEpisodeCount availableEpisodeCount
       durationMinutes
+      contentBadges { key label pale reasons { sources } }
       specialPosterUrl ovaPosterUrl bonusMoviePosterUrl
       externalIds(first: 20) {
         edges { node { service externalId url } }
@@ -351,6 +352,7 @@ const SHOW_DETAIL_QUERY = `
       status score totalEpisodes mediaShape trackingSpace tracked
       watchedEpisodeCount availableEpisodeCount
       posterUrl bannerUrl synopsis genresRaw durationMinutes
+      contentUnknown contentBadges { key label pale byHand reasons { reason level spoiler sources } }
       posterArtNotFoundAt bannerArtNotFoundAt
       specialPosterUrl ovaPosterUrl bonusMoviePosterUrl
       availableViaRadarr filePathRadarr jellyfinUrl
