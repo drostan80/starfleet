@@ -136,6 +136,16 @@ def test_a_provisional_episode_tvdb_skipped_goes_unless_it_was_watched(conn):
     assert numbers(conn, provisional=0) == [1, 2, 3, 5]
 
 
+def test_one_whose_air_time_changed_can_be_removed_too(conn):
+    pe.sync_show(conn, "s-pv0001", AFTER_E2)
+    for (episode_id,) in conn.execute("SELECT id FROM episode WHERE provisional = 1").fetchall():
+        conn.execute("INSERT INTO air_candidate_change (id, episode_id, source, seen_at)"
+                     " VALUES (?, ?, 'syoboi', ?)", ("c" + episode_id, episode_id, T))
+    conn.execute("UPDATE show SET status = 'dropped'")
+    assert pe.sync_show(conn, "s-pv0001", AFTER_E2)["removed"] == 3 and numbers(conn) == []
+    assert conn.execute("SELECT COUNT(*) FROM air_candidate_change").fetchone()[0] == 0
+
+
 def test_never_more_than_six_beyond_what_tvdb_lists(conn):
     # a season that finished airing while TVDB still listed one placeholder
     conn.execute("DELETE FROM episode WHERE episode = 2")

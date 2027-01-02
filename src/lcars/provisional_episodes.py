@@ -33,7 +33,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 
-from lcars import ids, util
+from lcars import ids, removal, util
 
 log = logging.getLogger(__name__)
 
@@ -70,9 +70,7 @@ def _anidb_cap(conn, show_id: str) -> int | None:
 
 
 def _delete_episode(conn, episode_id: str) -> None:
-    for table in ("episode_air_candidate", "air_date_change", "episode_external_id",
-                  "episode_anidb_mapping", "episode_movie_link"):
-        conn.execute(f"DELETE FROM {table} WHERE episode_id = ?", (episode_id,))
+    removal.purge_children(conn, "episode", "id = ?", (episode_id,))
     conn.execute("DELETE FROM episode WHERE id = ?", (episode_id,))
 
 

@@ -210,7 +210,7 @@ def _forget_baselines(conn, entries: list[dict]) -> None:
                          (e["service"], e["id"]))
 
 
-def _purge_children(conn, parent: str, where: str, args: tuple) -> None:
+def purge_children(conn, parent: str, where: str, args: tuple) -> None:
     """Delete every row pointing at these `parent` rows, whatever table it is in: read from the
     database itself, so a table added later is not forgotten."""
     tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
@@ -241,11 +241,11 @@ def purge_show(conn, show_id: str) -> None:
                      " AND entity_id IN (SELECT id FROM episode WHERE show_id = ?))",
                      (show_id, show_id))
     conn.execute("DELETE FROM watch_event WHERE show_id = ?", one)
-    _purge_children(conn, "episode", "show_id = ?", one)
+    purge_children(conn, "episode", "show_id = ?", one)
     conn.execute("DELETE FROM episode WHERE show_id = ?", one)
-    _purge_children(conn, "season", "show_id = ?", one)
+    purge_children(conn, "season", "show_id = ?", one)
     conn.execute("DELETE FROM season WHERE show_id = ?", one)
-    _purge_children(conn, "show", "id = ?", one)
+    purge_children(conn, "show", "id = ?", one)
     conn.execute("DELETE FROM show WHERE id = ?", one)
 
 
@@ -281,7 +281,7 @@ def remove_individual_season(conn, season_id: str, *, confirm: str | None,
     try:
         conn.execute("DELETE FROM pending_review WHERE entity_type = 'season' AND entity_id = ?",
                      (season_id,))
-        _purge_children(conn, "season", "id = ?", (season_id,))
+        purge_children(conn, "season", "id = ?", (season_id,))
         conn.execute("DELETE FROM season WHERE id = ?", (season_id,))
         _forget_baselines(conn, entries)
         conn.commit()
