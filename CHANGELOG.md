@@ -3,6 +3,16 @@
 Newest first. One plain-language line per change; written by hand for every release and shown on the
 Settings page (parsed by `src/lcars/changelog.py`: a `## vX.Y.Z — date` heading, then `- ` lines).
 
+## v0.4.77 — 2027-01-02
+
+- Badges: small icons for what is in a show or film (sexual violence, porn, full gore, psychological, erotic, nudity, violence, ecchi,
+  flashing lights), its mood (a sad or a happy mask), something after the credits, and the Bechdel test. On the show page and in
+  Spotlight; a click gives the name and the reasons, possible spoilers hidden until you tap. They fill in over about three days.
+- Badges can be corrected: "+" adds one, "Not right: take it off" removes one. What you choose stays.
+- Spotlight's column shows up to three of them, and "…" when the details have more warnings.
+- mpv: Tab skips the intro or the outro, for anime whose times are known. Install the mpv helper again from Settings to get it.
+- Settings: Attribution, at the end, says where the data comes from.
+
 ## v0.4.76 — 2027-01-01
 
 - The app's offline page sums up what is on the device: episodes and films to watch, how long they last, the space used and left.
