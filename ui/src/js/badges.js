@@ -70,14 +70,16 @@ export function smallBadges(show) {
   return box;
 }
 
-/** Icon and word, each opening its reasons. `onChange(show)` after one is put on or taken off. */
+/** Icons, each opening its name and reasons (no words beside them: user 2027-01-02). `onChange(show)` after one is put on or taken off. */
 export function badgeRow(show, onChange) {
-  const row = el('div', 'cb-row');
+  const row = el('div', 'cb-row cb-icons');
   const badges = show.contentBadges || [];
   for (const b of badges) {
     const n = el('button', `cb cb-${b.key}${b.pale ? ' pale' : ''}`);
     n.type = 'button';
-    n.append(icon(b.key), el('span', null, b.label));
+    n.append(icon(b.key));
+    n.title = b.pale ? `${b.label}: only implied` : b.label;
+    n.setAttribute('aria-label', n.title);
     n.setAttribute('aria-haspopup', 'dialog');
     n.addEventListener('click', () => openReasons(show, b, onChange));
     row.append(n);

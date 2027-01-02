@@ -21,6 +21,10 @@ button.cb:hover { filter: brightness(1.18); }
 .cb-after_credits, .cb-bechdel { color: #dcdce2; border-color: #66666f; background: #202127; }
 .cb.pale { border-style: dashed; background: #201c10; }
 .cb-sexual_violence.pale { color: #ffd75e; border-color: #a78a2c; }
+/* icons alone: big enough for a finger */
+.cb-icons .cb, .cb-icons .cb-edit { width: 40px; min-height: 40px; padding: 0; justify-content: center; }
+.cb-icons .cb-icon { font-size: 14px; }
+.cb-icons .cb-icon svg { width: 22px; height: 22px; }
 .cb-none { color: var(--muted); font-size: 14px; }
 .cb-edit { min-width: 34px; min-height: 34px; border: 1px dashed var(--border); border-radius: 6px; background: none; color: var(--muted);
   font: 600 16px/1 var(--font-ui); cursor: pointer; }
@@ -43,7 +47,8 @@ button.cb:hover { filter: brightness(1.18); }
 .cb-error { color: #ff8f8f; }
 
 /* Spotlight */
-.spot-show .cb-row { margin: 12px 0 4px; }
+.spot-show .cb-row { margin: 12px 0 0; }
+.spot-show .cb-row + p { margin-top: 12px; }
 .spot-row .spot-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
 .spot-row .spot-name .spot-title { margin-top: 0; min-width: 0; }
 .spot-side > .cb-credit { padding: 0 20px 8px; }
