@@ -93,6 +93,18 @@ type SyncRow {
   canFollow: Boolean!
 }
 
+enum SkipKind {
+  INTRO
+  OUTRO
+}
+
+"Seconds from the start of the file."
+type SkipTime {
+  kind: SkipKind!
+  start: Float!
+  end: Float!
+}
+
 type ListEntryIds {
   anilistId: Int
   malId: Int
@@ -1875,6 +1887,8 @@ type Query {
   removalPreview(showId: ID, seasonId: ID): RemovalPreview!
 
   episode(id: ID!): Episode
+  "Where the intro and outro of an episode (or, without season and episode, a film) are, for a file of `length` seconds. From AniSkip, kept; empty when it knows none for a file of that length."
+  skipTimes(showId: ID!, season: Int, episode: Int, length: Float!): [SkipTime!]!
   "B.17 — a single season by id, added so a generic pending_review consumer (Data's own review screen) can resolve a season-entity review's `entityId` to a real show/season-number label without needing a second, wider query. Mirrors show(id:)/episode(id:) — no equivalent existed before this, since every other season access went through Show.seasons."
   season(id: ID!): Season
   "§8 — episodes airing in the next N days."

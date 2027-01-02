@@ -13,6 +13,9 @@ are tried, at most SHARE_TIMEOUT seconds, so one that hangs costs a short wait a
 An episode watched to 90 % is marked watched in Starfleet when mpv closes, or when the next one
 takes its place (its position is followed through mpv's own socket). A mark that cannot be sent is
 kept on disk, with the time it was watched, and sent once the server answers.
+
+While the intro or outro of an anime plays, Tab skips it (Starfleet has the times from AniSkip, when
+they fit this file). Outside them Tab does what it always did.
 """
 import json
 import os
@@ -30,7 +33,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
-VERSION = "2.0"  # Settings compares this with the installed one: raise it with every change
+VERSION = "2.1"  # Settings compares this with the installed one: raise it with every change
 
 PORT = 19450
 CONFIG = os.path.join(
@@ -45,6 +48,8 @@ SHARE_TYPES = ("cifs", "smb3", "nfs", "nfs4", "fuse.sshfs", "fuse.rclone")
 SAME_AGAIN = 3.0  # a second click on the same episode within this is ignored
 STARTED = 2.0  # mpv still running after this: it plays
 WATCHED = 90.0  # as in the Android app
+SKIP_KEY = "TAB"
+SKIP_SHOWN = 8000  # ms the offer stays on the picture; the key works until the intro is over
 MAX_BODY = 64 * 1024
 
 
@@ -251,7 +256,7 @@ class Player:
         return code == 0, said
 
     def follow(self, proc, folder, episode):
-        seen = furthest(proc, f"{folder}/socket")
+        seen = furthest(proc, f"{folder}/socket", episode)
         proc.wait()
         shutil.rmtree(folder, ignore_errors=True)
         log(f"[mpv] closed at {seen:.0f}%")
@@ -259,8 +264,8 @@ class Player:
             marks.add(episode)
 
 
-def furthest(proc, path):
-    """The furthest position (%) mpv reached, until it closes."""
+def furthest(proc, path, episode=None):
+    """The furthest position (%) mpv reached, until it closes. Offers the skips on the way."""
     most, sock = 0.0, None
     try:
         end = time.monotonic() + 5
@@ -274,7 +279,14 @@ def furthest(proc, path):
                 time.sleep(0.1)
         if sock is None:
             return most
-        sock.sendall(b'{"command": ["observe_property", 1, "percent-pos"]}\n')
+
+        def tell(*command):
+            sock.sendall(json.dumps({"command": command}).encode() + b"\n")
+
+        skips = Skips(tell, episode) if episode else None
+        for i, name in enumerate(("percent-pos", "duration", "time-pos") if skips
+                                 else ("percent-pos",), 1):
+            tell("observe_property", i, name)
         with sock.makefile("rb") as lines:
             for line in lines:
                 try:
@@ -283,6 +295,8 @@ def furthest(proc, path):
                     continue
                 if said.get("name") == "percent-pos" and isinstance(said.get("data"), int | float):
                     most = max(most, said["data"])
+                elif skips:
+                    most = max(most, skips.hear(said))
     except OSError:
         pass
     finally:
@@ -291,23 +305,85 @@ def furthest(proc, path):
     return most
 
 
+class Skips:
+    """Offers to skip the intro and outro of the episode playing."""
+
+    def __init__(self, tell, episode):
+        self.tell, self.episode = tell, episode
+        self.length = None
+        self.times = []
+        self.now = None  # the one playing
+        # a key section of its own, on only during an intro or outro: the user's own Tab stays
+        tell("define-section", "starfleet-skip", f"{SKIP_KEY} script-message starfleet-skip",
+             "force")
+
+    def ask(self):
+        self.times = skip_times(self.episode, self.length)
+        log(f"[skip] {len(self.times)} known for this file")
+
+    def hear(self, said):
+        """→ the position (%) a skip went to, else 0."""
+        data = said.get("data")
+        if said.get("name") == "duration" and self.length is None and data:
+            self.length = data
+            # in a thread: the film does not wait for the answer
+            threading.Thread(target=self.ask, daemon=True).start()
+        elif said.get("name") == "time-pos" and isinstance(data, int | float):
+            # its last second is not worth a skip
+            now = next((t for t in self.times if t["start"] <= data < t["end"] - 1), None)
+            if now is not self.now:
+                self.now = now
+                if now:
+                    self.tell("enable-section", "starfleet-skip")
+                    self.tell("show-text", f"Skip {now['kind'].lower()}: {SKIP_KEY.title()}",
+                              SKIP_SHOWN)
+                else:
+                    self.tell("disable-section", "starfleet-skip")
+                    self.tell("show-text", "", 1)
+        elif (said.get("event") == "client-message" and said.get("args") == ["starfleet-skip"]
+                and self.now):
+            self.tell("seek", self.now["end"], "absolute+exact")
+            return 100.0 * self.now["end"] / self.length
+        return 0.0
+
+
+def graphql(server, token, query, variables):
+    """Starfleet's answer. OSError or ValueError: none."""
+    ask = urllib.request.Request(
+        server + "/", data=json.dumps({"query": query, "variables": variables}).encode(),
+        method="POST", headers={"Content-Type": "application/json",
+                                "Authorization": f"Bearer {token}", "X-LCARS-Client": "mpv-helper"})
+    try:
+        with urllib.request.urlopen(ask, timeout=10) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:  # an error with an answer says why
+        return json.loads(e.read())
+
+
+def skip_times(episode, length):
+    try:
+        said = graphql(
+            episode["server"], episode["token"],
+            "query($showId: ID!, $season: Int, $episode: Int, $length: Float!) {"
+            " skipTimes(showId: $showId, season: $season, episode: $episode, length: $length)"
+            " { kind start end } }",
+            {**{k: episode[k] for k in ("showId", "season", "episode")}, "length": length})
+        return [{"kind": str(t["kind"]), "start": float(t["start"]), "end": float(t["end"])}
+                for t in (said.get("data") or {}).get("skipTimes") or []]
+    except (OSError, ValueError, AttributeError, KeyError, TypeError) as e:
+        log(f"[skip] not asked: {e}")
+        return []
+
+
 def report(mark):
     """Sends one watch: "marked", "refused" (Starfleet does not have the episode), or None."""
-    body = json.dumps({
-        "query": "mutation($showId: ID!, $season: Int, $episode: Int, $watchedAt: DateTime) {"
-                 " addWatchEvent(showId: $showId, season: $season, episode: $episode,"
-                 ' watchedAt: $watchedAt, platform: "mpv-helper") { id } }',
-        "variables": {k: mark[k] for k in ("showId", "season", "episode", "watchedAt")},
-    }).encode()
-    ask = urllib.request.Request(mark["server"] + "/", data=body, method="POST", headers={
-        "Content-Type": "application/json", "Authorization": f"Bearer {mark['token']}",
-        "X-LCARS-Client": "mpv-helper"})
     try:
-        try:
-            with urllib.request.urlopen(ask, timeout=10) as r:
-                said = json.loads(r.read())
-        except urllib.error.HTTPError as e:  # an error with an answer says why
-            said = json.loads(e.read())
+        said = graphql(
+            mark["server"], mark["token"],
+            "mutation($showId: ID!, $season: Int, $episode: Int, $watchedAt: DateTime) {"
+            " addWatchEvent(showId: $showId, season: $season, episode: $episode,"
+            ' watchedAt: $watchedAt, platform: "mpv-helper") { id } }',
+            {k: mark[k] for k in ("showId", "season", "episode", "watchedAt")})
         if ((said.get("data") or {}).get("addWatchEvent") or {}).get("id"):
             return "marked"
         codes = [(e.get("extensions") or {}).get("code") for e in said.get("errors") or []]

@@ -84,6 +84,7 @@ from lcars import (
     show_merge,
     show_refresh,
     shows,
+    skip_times,
     sonarr_client,
     sonarr_sync,
     stats,
@@ -850,6 +851,11 @@ def resolve_shows(_, info, **page_args):
 @query.field("episode")
 def resolve_episode(_, info, id):
     return _get_episode(db.get_connection(), id)
+
+
+@query.field("skipTimes")
+async def resolve_skip_times(_, info, show_id, length, season=None, episode=None):
+    return await skip_times.times(db.get_connection(), show_id, season, episode, length)
 
 
 @query.field("season")
@@ -2110,20 +2116,8 @@ def resolve_episode_season_entity(obj, info):
 def resolve_episode_list_entry(obj, info):
     """The AniList / MAL entry this very episode belongs to: its part's (or special's) when one
     holds its number, else its season's. Null when neither has one."""
-    conn = db.get_connection()
-    row = None
-    if obj["absolute_number"] is not None:
-        row = conn.execute(
-            "SELECT z.anilist_id, z.mal_id FROM season z JOIN season_span s ON s.season_id = z.id"
-            " WHERE z.show_id = ? AND z.kind IN ('part', 'special')"
-            " AND ? BETWEEN s.abs_from AND s.abs_to"
-            " AND (z.anilist_id IS NOT NULL OR z.mal_id IS NOT NULL)"
-            " ORDER BY s.abs_to - s.abs_from LIMIT 1",
-            (obj["show_id"], obj["absolute_number"])).fetchone()
-    if row is None and obj["season_id"] is not None:
-        row = conn.execute("SELECT anilist_id, mal_id FROM season WHERE id = ?",
-                           (obj["season_id"],)).fetchone()
-    return dict(row) if row and (row["anilist_id"] or row["mal_id"]) else None
+    row = skip_times.list_entry(db.get_connection(), obj)
+    return {"anilist_id": row["anilist_id"], "mal_id": row["mal_id"]} if row else None
 
 
 @episode_type.field("linkedMovieShow")

@@ -140,7 +140,7 @@ EPISODE = {"url": URL, "showId": "s-1", "season": 1, "episode": 2, "token": "t",
 @pytest.mark.parametrize("seen, sent", [(95.0, 1), (60.0, 0)])
 def test_an_episode_seen_to_the_end_is_reported_to_that_server_only(h, monkeypatch, seen, sent):
     told = []
-    monkeypatch.setattr(h, "furthest", lambda proc, path: seen)
+    monkeypatch.setattr(h, "furthest", lambda proc, path, episode: seen)
     monkeypatch.setattr(h, "report", lambda mark: told.append(mark) or "marked")
     _ask(h, "POST", "/play", EPISODE)
     _close(h)
@@ -155,7 +155,7 @@ def test_an_episode_seen_to_the_end_is_reported_to_that_server_only(h, monkeypat
 
 def test_starting_the_next_one_reports_the_one_it_replaces(h, monkeypatch):
     told = []
-    monkeypatch.setattr(h, "furthest", lambda proc, path: 95.0)
+    monkeypatch.setattr(h, "furthest", lambda proc, path, episode: 95.0)
     monkeypatch.setattr(h, "report", lambda mark: told.append(mark["episode"]) or "marked")
     _ask(h, "POST", "/play", EPISODE)
     _ask(h, "POST", "/play", {**EPISODE, "url": URL.replace("S01E01", "S01E03"), "episode": 3})
@@ -232,3 +232,39 @@ def test_the_installer_installs_updates_adds_an_address_and_removes(tmp_path):
         assert not (helper.exists() or unit.exists() or config.exists())
     finally:
         web.shutdown()
+
+
+def test_tab_skips_only_during_the_intro_and_outro(h, monkeypatch):
+    monkeypatch.setattr(h, "skip_times", lambda episode, length: [
+        {"kind": "INTRO", "start": 10.0, "end": 100.0},
+        {"kind": "OUTRO", "start": 800.0, "end": 1000.0}])
+    told = []
+    s = h.Skips(lambda *c: told.append(c), {"showId": "s-1"})
+    key = {"event": "client-message", "args": ["starfleet-skip"]}
+
+    def at(t):
+        told.clear()
+        s.hear({"name": "time-pos", "data": t})
+        return [c[0] for c in told]
+
+    s.hear({"name": "duration", "data": None})
+    s.hear({"name": "duration", "data": 1000.0})
+    for _ in range(100):
+        if s.times:
+            break
+        time.sleep(0.02)
+    assert at(5.0) == [] and s.hear(key) == 0
+    assert at(10.0) == ["enable-section", "show-text"]
+    assert at(11.0) == []  # offered once
+    assert s.hear(key) == 10.0 and told == [("seek", 100.0, "absolute+exact")]
+    assert at(100.0) == ["disable-section", "show-text"]
+    assert at(850.0)[0] == "enable-section"
+    assert s.hear(key) == 100.0  # the outro skipped: seen to the end
+
+
+@pytest.mark.parametrize("answer", [{"errors": [{}]}, {"data": None}, [], {"data": {
+    "skipTimes": [{"kind": "INTRO"}]}}])
+def test_an_older_server_or_an_odd_answer_offers_no_skip(h, monkeypatch, answer):
+    monkeypatch.setattr(h, "graphql", lambda *a: answer)
+    assert h.skip_times({"server": HERE, "token": "t", "showId": "s-1", "season": 1,
+                         "episode": 1}, 1440.0) == []
