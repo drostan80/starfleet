@@ -27,7 +27,7 @@ export const LABELS = { sexual_violence: 'Sexual violence', porn: 'Porn', gore: 
   nudity: 'Nudity', violence: 'Violence', sad: 'Sad', happy: 'Happy', ecchi: 'Ecchi', flashing: 'Flashing lights', after_credits: 'After the credits',
   bechdel: 'Bechdel test' };
 const SOURCES = { anilist: 'AniList', mal: 'MyAnimeList', ddd: 'Does the Dog Die', tmdb: 'TMDB', wikidata: 'Wikidata' };
-const NOT_IN_LISTS = new Set(['flashing', 'after_credits', 'bechdel']);
+const NOT_WARNINGS = new Set(['after_credits', 'bechdel']);
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -53,12 +53,15 @@ export function credit(badges) {
   return a;
 }
 
-/** Icons only, three at most, for a list; those only implied and the practical ones stay out. */
+/** Icons only, three at most, for a list; those only implied and the practical ones stay out.
+ * "…" when the details have more to warn of (user 2027-01-02). */
 export function smallBadges(show) {
-  const some = (show.contentBadges || []).filter((b) => !b.pale && !NOT_IN_LISTS.has(b.key)).slice(0, 3);
-  if (!some.length) return null;
+  const all = (show.contentBadges || []).filter((b) => !NOT_WARNINGS.has(b.key));
+  const some = all.filter((b) => !b.pale && b.key !== 'flashing').slice(0, 3);
+  const more = all.filter((b) => !some.includes(b));
+  if (!all.length) return null;
   const box = el('span', 'cb-small');
-  box.dataset.ddd = fromDdd(some) ? '1' : '';
+  box.dataset.ddd = fromDdd(all) ? '1' : '';
   for (const b of some) {
     const s = el('span', `cb cb-${b.key}`);
     s.title = b.label;
@@ -66,6 +69,13 @@ export function smallBadges(show) {
     s.setAttribute('aria-label', b.label);
     s.append(icon(b.key));
     box.append(s);
+  }
+  if (more.length) {
+    const m = el('span', 'cb-more', '…');
+    m.title = `Also: ${more.map((b) => b.label).join(', ')}`;
+    m.setAttribute('role', 'img');
+    m.setAttribute('aria-label', m.title);
+    box.append(m);
   }
   return box;
 }

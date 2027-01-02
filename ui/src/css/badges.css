@@ -35,6 +35,7 @@ button.cb:hover { filter: brightness(1.18); }
 .cb-small { display: inline-flex; flex: none; gap: 5px; }
 .cb-small .cb { min-height: 26px; min-width: 28px; padding: 0 5px; justify-content: center; }
 .cb-small .cb-icon { font-size: 11px; }
+.cb-more { align-self: center; padding: 0 2px; color: var(--text); font: 700 18px/1 var(--font-ui); }
 .cb-small svg { width: 16px; height: 16px; }
 .sp-body .cb-row, .sp-header .cb-row { margin: 10px 0 4px; }
 
